@@ -21,7 +21,7 @@ def text(name, d=BK):
 
 def test_the_shell_scripts_parse():
     files = glob.glob(os.path.join(BK, '*.sh'))
-    assert len(files) == 4
+    assert len(files) == 5
     for f in files:
         subprocess.run(['bash', '-n', f], check=True)
         assert os.access(f, os.X_OK), f
@@ -77,5 +77,22 @@ def test_rman_backup():
 def test_the_doc():
     d = text('ODIGIES_BACKUP.md', DOCS)
     for c in ('disk.ps1', 'nfs_server.sh', 'nfs_client.sh', 'rman_setup.sh --now', 'restore database validate',
-              'list backup summary'):
+              'list backup summary', 'rman_setup_rac.sh --now', 'actimeo=0'):
         assert c in d, c
+
+
+def test_rac():
+    c = text('nfs_client.sh')
+    assert 'rac1|rac2) DIR=BANKRAC; OPTS="$OPTS,actimeo=0"' in c and 'acregmax=0' in c
+    s = text('rman_setup_rac.sh')
+    assert 'die "as root' in s and 'rac1|rac2)' in s and 'acregmax=0' in s
+    for c in ('recovery window of 7 days', "configure snapshot controlfile name to '+DATA/",
+              'backed up 1 times to device type disk', "using file ''+DATA''", 'BK_DB=$DB'):
+        assert c in s, c
+    assert 'applied on all standby' not in s  # no standby for the RAC
+    for t in ("'Sun *-*-* 02:30' level0", "'Mon..Sat *-*-* 02:30' level1", "'*-*-* 00/4:45' arch"):
+        assert t in s, t
+    b = text('rman_backup.sh')
+    # one node backs up: the lowest open instance
+    assert "min(instance_number) from gv$instance where status = 'OPEN'" in b and 'PRIMARY:OTHER' in b
+    assert 'DEST=${BK_BACKUP_DEST:-/backup/$DB}' in b and 'DB=${BK_DB:-BANK}' in b

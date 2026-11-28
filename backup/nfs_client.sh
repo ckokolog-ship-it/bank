@@ -17,10 +17,23 @@ case $(hostname -s) in db1|db2|rac1|rac2) ;; *) die "this is $(hostname): nfs_cl
 dnf -y -q install nfs-utils >/dev/null
 mkdir -p "$MNT"
 OPTS="rw,hard,rsize=1048576,wsize=1048576,timeo=600,vers=4.2,_netdev,nofail"
+DIR=BANK
+case $(hostname -s) in
+  # RAC: the folder of BANKRAC; actimeo=0 (no cache of the attributes: both nodes see the same backup pieces at once;
+  # Oracle wants it on NFS for a RAC database, else ORA-27054)
+  rac1|rac2) DIR=BANKRAC; OPTS="$OPTS,actimeo=0" ;;
+esac
 sed -i "\\#[[:space:]]${MNT}[[:space:]]#d" /etc/fstab
 echo "$EM:$MNT $MNT nfs $OPTS 0 0" >> /etc/fstab
 systemctl daemon-reload
 findmnt -n "$MNT" >/dev/null || mount "$MNT" || die "em1 does not share $MNT (on em1: sudo bash ~/nfs_server.sh)"
-runuser -u oracle -- bash -c "f=$MNT/BANK/.check-\$(hostname -s); date > \"\$f\" && rm -f \"\$f\"" \
-  || die "oracle cannot write in $MNT/BANK"
-echo "== $MNT of em1 here: $(df -h --output=size,avail "$MNT" | tail -1). Next: sudo bash ~/rman_setup.sh"
+# (RAC, mounted before without actimeo=0 -- the kernel shows it as acregmax=0: mounted again)
+if [ "$DIR" = BANKRAC ] && ! findmnt -n -o OPTIONS "$MNT" | grep -q 'acregmax=0'; then
+  umount "$MNT" || die "$MNT is busy: nothing on it may run (lsof $MNT), then again"
+  mount "$MNT"
+fi
+runuser -u oracle -- bash -c "f=$MNT/$DIR/.check-\$(hostname -s); date > \"\$f\" && rm -f \"\$f\"" \
+  || die "oracle cannot write in $MNT/$DIR"
+NEXT=rman_setup.sh
+[ "$DIR" = BANKRAC ] && NEXT=rman_setup_rac.sh
+echo "== $MNT of em1 here: $(df -h --output=size,avail "$MNT" | tail -1). Next: sudo bash ~/$NEXT"
