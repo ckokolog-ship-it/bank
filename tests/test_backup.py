@@ -90,6 +90,7 @@ def test_rac():
               'backed up 1 times to device type disk', "using file ''+DATA''", 'BK_DB=$DB'):
         assert c in s, c
     assert 'applied on all standby' not in s  # no standby for the RAC
+    assert 'database_role || status from v$database, v$instance' in s and '|| :' not in s  # ORA-01745
     for t in ("'Sun *-*-* 02:30' level0", "'Mon..Sat *-*-* 02:30' level1", "'*-*-* 00/4:45' arch"):
         assert t in s, t
     b = text('rman_backup.sh')

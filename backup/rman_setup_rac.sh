@@ -30,7 +30,8 @@ findmnt -n /backup >/dev/null || die "no /backup here: sudo bash ~/nfs_client.sh
 findmnt -n -o OPTIONS /backup | grep -q 'acregmax=0' || die "/backup without actimeo=0: sudo bash ~/nfs_client.sh (the new one)"
 runuser -u oracle -- test -w "$DEST" || die "oracle cannot write in $DEST"
 D() { runuser -l oracle -c "export ORACLE_HOME=$DB_HOME ORACLE_SID=$SID PATH=$DB_HOME/bin:\$PATH; $*"; }
-STATE=$(printf 'set heading off feedback off pages 0\nselect database_role || :%s || status from v$database, v$instance;\n' "''" \
+# (no ':' in the SQL: sqlplus takes :x for a bind variable -- ORA-01745)
+STATE=$(printf 'set heading off feedback off pages 0\nselect database_role || status from v$database, v$instance;\n' \
   | D "sqlplus -s / as sysdba" | tr -d '[:space:]')
 [ "$STATE" = PRIMARYOPEN ] || die "the instance $SID does not answer ($(grep -m1 -o 'ORA-[0-9]*' <<<"$STATE" || echo "$STATE")): srvctl status database -db $DB (as oracle)"
 echo "== $H: $DB ($SID) open"
