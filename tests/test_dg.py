@@ -109,8 +109,10 @@ def test_the_listener_starts_with_the_database():
     # after a power off of db1 the database came up, its listener not: the reinstate could not reach it
     for f in ('primary.sh', 'standby.sh', 'oracle_unit.sh'):
         s = text(f)
-        assert 'ExecStartPre=-$ORACLE_HOME/bin/lsnrctl start' in s, f
-        assert s.index('ExecStartPre=-') < s.index('ExecStart=$ORACLE_HOME/bin/dbstart'), f
+        assert "ExecStartPre=-/usr/bin/bash -c '$ORACLE_HOME/bin/lsnrctl start'" in s, f
+        assert s.index('ExecStartPre=-') < s.index("ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart"), f
+        # SELinux: systemd never runs a file of /u01 itself (203/EXEC on db2)
+        assert not re.search(r'^Exec\w*=-?\$ORACLE_HOME', s, re.M), f
 
 
 def test_observer_knows_the_host_names():
