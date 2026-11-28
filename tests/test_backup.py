@@ -58,6 +58,7 @@ def test_rman_setup():
     for c in ('recovery window of 7 days', 'controlfile autobackup on',
               'applied on all standby backed up 1 times', 'enable block change tracking', "'BASIC'"):
         assert c in s, c
+    assert '[ "$ROLE" = PRIMARY ] && RETENTION=' in s  # RMAN-05021 on the standby
     assert 'PRIMARY|PHYSICALSTANDBY)' in s and 'sudo systemctl start oracle-bank' in s
     assert 'User=oracle' in s and 'RequiresMountsFor=/backup' in s
     for t in ("'Sun *-*-* 01:30' level0", "'Mon..Sat *-*-* 01:30' level1", "'*-*-* 00/4:15' arch"):
@@ -67,7 +68,7 @@ def test_rman_setup():
 def test_rman_backup():
     s = text('rman_backup.sh')
     assert 'database_role' in s and '"$ROLE" = PRIMARY' in s
-    assert "catalog start with '$DEST/' noprompt;\ncrosscheck backup;\n$WHAT" in s
+    assert "recovery window of 7 days;\ncatalog start with '$DEST/' noprompt;\ncrosscheck backup;\n$WHAT" in s
     assert 'delete noprompt obsolete' in s and 'exit 1' in s
     # / as sysdba: never a password
     assert not re.search(r'target\s+\S+/\S+@', s) and 'password' not in s.lower()
