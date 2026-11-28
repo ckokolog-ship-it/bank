@@ -26,10 +26,13 @@ findmnt -n /backup >/dev/null || die "no /backup here: sudo bash ~/nfs_client.sh
 runuser -u oracle -- test -w "$DEST" || die "oracle cannot write in $DEST"
 O() { runuser -l oracle -c "$*"; }
 ROLE=$(printf 'set heading off feedback off pages 0\nselect database_role from v$database;\n' | O "sqlplus -s / as sysdba" | tr -d '[:space:]')
-echo "== $(hostname -s): BANK $ROLE"
+case $ROLE in
+  PRIMARY|PHYSICALSTANDBY) echo "== $(hostname -s): BANK $ROLE" ;;
+  *) die "the database BANK does not answer on $(hostname -s) ($(grep -m1 -o 'ORA-[0-9]*' <<<"$ROLE" || echo "$ROLE")): sudo systemctl start oracle-bank, then again" ;;
+esac
 
 echo "== 1. RMAN: retention 7 days, autobackup of the control file, compressed, to $DEST"
-O "rman target /" <<RMAN
+O "rman target /" <<RMAN || die "RMAN configure failed (above): nothing else done"
 configure retention policy to recovery window of 7 days;
 configure controlfile autobackup on;
 configure controlfile autobackup format for device type disk to '$DEST/cf_%F';
