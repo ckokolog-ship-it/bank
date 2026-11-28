@@ -394,6 +394,10 @@ scp dg/oracle_unit.sh chris@192.168.178.222:
 
 και σε κάθε VM: `sudo bash ~/oracle_unit.sh`.
 
+Αν μετά από boot η βάση δεν ανέβηκε μόνη της και το `journalctl -u oracle-bank -b` γράφει «Failed to locate executable
+… Permission denied» (`status=203/EXEC`), φταίει το SELinux: δεν αφήνει το systemd να τρέξει απευθείας τα αρχεία του
+`/u01`. Το `oracle_unit.sh` (από το #75) τα τρέχει μέσα από το bash, που επιτρέπεται: ξανατρέξ' το στο VM.
+
 Για επιστροφή στην αρχική κατάσταση, χωρίς απώλεια:
 
 ```

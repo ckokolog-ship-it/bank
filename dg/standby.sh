@@ -146,11 +146,13 @@ RemainAfterExit=yes
 User=oracle
 Group=oinstall
 Environment=ORACLE_HOME=$ORACLE_HOME
-# the listener first, always (dbstart alone left it down after a power off: no reinstate, no redo)
-ExecStartPre=-$ORACLE_HOME/bin/lsnrctl start
-ExecStart=$ORACLE_HOME/bin/dbstart $ORACLE_HOME
-ExecStop=$ORACLE_HOME/bin/dbshut $ORACLE_HOME
-ExecStopPost=-$ORACLE_HOME/bin/lsnrctl stop
+# the listener first, always (dbstart alone left it down after a power off: no reinstate, no redo).
+# Through bash: SELinux (enforcing) does not let systemd run the files of /u01 itself (default_t: "Failed to
+# locate executable ... Permission denied", 203/EXEC); bash (bin_t) may, as unconfined_service_t.
+ExecStartPre=-/usr/bin/bash -c '$ORACLE_HOME/bin/lsnrctl start'
+ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart $ORACLE_HOME'
+ExecStop=/usr/bin/bash -c '$ORACLE_HOME/bin/dbshut $ORACLE_HOME'
+ExecStopPost=-/usr/bin/bash -c '$ORACLE_HOME/bin/lsnrctl stop'
 TimeoutStartSec=600
 TimeoutStopSec=600
 
