@@ -9,7 +9,9 @@
 | Δευτέρα–Σάββατο 01:30 | level 1 cumulative: ό,τι άλλαξε από το level 0 (block change tracking: γρήγορο) | `/backup/BANK` |
 | κάθε 4 ώρες (:15) | τα archived logs που δεν έχουν backup | `/backup/BANK` |
 
-- Retention: **recovery window 7 ημερών** (ό,τι δεν χρειάζεται πια, σβήνεται μόνο του μετά από κάθε backup).
+- Retention: **recovery window 7 ημερών**. Μετά από κάθε backup το `delete obsolete` σβήνει από το `/backup` ό,τι δεν
+  χρειάζεται πια για επαναφορά σε οποιοδήποτε σημείο των τελευταίων 7 ημερών (backups, archived logs, autobackups του
+  control file). Στην πράξη μένουν 1–2 level 0 και τα level 1 / archived logs από τότε. Τα logs στο `logs/`: 30 ημέρες.
 - Το control file και το spfile: autobackup μετά από κάθε backup (`/backup/BANK/cf_*`).
 - Συμπιεσμένα (BASIC: χωρίς επιπλέον άδεια), 2 κανάλια.
 - Τα timers είναι **και στους δύο** (db1, db2), αλλά backup παίρνει **μόνο ο primary**: μετά από switchover ή
