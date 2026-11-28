@@ -108,4 +108,43 @@ exit
 | `FAILED: …log` | λάθος του RMAN: το log λέει ποιο (`RMAN-…`, `ORA-…`) |
 | `ORA-19809` / `ORA-19804` | γέμισε το recovery area: `delete noprompt archivelog all;` στον primary, μετά ένα `arch` |
 
-Το RAC (BANKRAC) και η βάση του EM (EMCDB) έχουν ήδη τους φακέλους τους στο `/backup`: έρχονται στο επόμενο βήμα.
+| `/backup without actimeo=0` (rac1, rac2) | τρέξε ξανά το νέο `nfs_client.sh` |
+| `ORA-27054` (RAC) | το `/backup` χωρίς `actimeo=0`: όπως πάνω |
+| `ORA-00245` (RAC) | το snapshot control file όχι σε κοινό δίσκο: ξανά `rman_setup_rac.sh` |
+
+## 7. Το RAC: BANKRAC (rac1, rac2)
+
+Ίδια λογική με τη BANK, στον φάκελο `/backup/BANKRAC`, μία ώρα αργότερα (να μη γράφουν μαζί στον δίσκο του em1):
+
+| Πότε | Τι |
+|---|---|
+| Κυριακή 02:30 | level 0 |
+| Δευτέρα–Σάββατο 02:30 | level 1 cumulative |
+| κάθε 4 ώρες (:45) | τα archived logs και των δύο threads |
+
+- Τα timers είναι και στους δύο κόμβους· το backup το παίρνει **ένας**: το ανοιχτό instance με τον μικρότερο αριθμό
+  (το `BANKRAC1` του rac1· το `BANKRAC2` όταν ο rac1 είναι κάτω).
+- Το `/backup` στους κόμβους του RAC με `actimeo=0` (το θέλει η Oracle για RAC σε NFS: αλλιώς `ORA-27054`).
+- Το snapshot control file και το block change tracking στο `+DATA` (κοινά και για τα δύο instances).
+- Δεν υπάρχει standby: τα archived logs σβήνονται μόλις έχουν backup.
+
+Από το **forms1** (ως oracle):
+
+```bash
+cd ~/bank && git pull
+for h in 192.168.178.231 192.168.178.232; do scp backup/nfs_client.sh backup/rman_setup_rac.sh backup/rman_backup.sh chris@$h: ; done
+```
+
+Στον **rac2** και μετά στον **rac1** (ως chris):
+
+```bash
+sudo bash ~/nfs_client.sh
+sudo bash ~/rman_setup_rac.sh
+```
+
+και στον rac1 ένα πρώτο level 0 τώρα: `sudo bash ~/rman_setup_rac.sh --now`
+
+Έλεγχος (rac1, ως oracle): `rman target /`, `list backup summary;`, `restore database validate;` — και
+`ls -lh /backup/BANKRAC /backup/BANKRAC/logs`. Στον rac2 τα timers τρέχουν και γράφουν «another instance … backs up».
+
+Η βάση του EM (EMCDB) έχει ήδη τον φάκελό της στο `/backup`: έρχεται στο επόμενο βήμα.
