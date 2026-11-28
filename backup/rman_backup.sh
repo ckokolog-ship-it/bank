@@ -71,6 +71,8 @@ else
   echo "== the database $DB does not answer ($(grep -m1 -o 'ORA-[0-9]*' <<<"$ROLE" || echo "$ROLE")): no backup" >&2
   exit 1
 fi
+# the logs of the backups: 30 days kept (the backups themselves: RMAN, delete obsolete above)
+find "$DEST/logs" -maxdepth 1 -name '*.log' -mtime +30 -delete 2>/dev/null || true
 # RMAN: its errors in the log (RMAN-00569 the banner of an error stack)
 if grep -qE 'RMAN-00569|RMAN-03009|RMAN-03002|ORA-[0-9]+' "$LOG"; then
   echo "== $(date '+%F %T') FAILED: $LOG" >&2

@@ -70,6 +70,7 @@ def test_rman_backup():
     assert 'database_role' in s and '"$ROLE" = PRIMARY' in s
     assert "recovery window of 7 days;\ncatalog start with '$DEST/' noprompt;\ncrosscheck backup;\n$WHAT" in s
     assert 'delete noprompt obsolete' in s and 'exit 1' in s
+    assert "-name '*.log' -mtime +30 -delete" in s  # the logs do not grow for ever
     # / as sysdba: never a password
     assert not re.search(r'target\s+\S+/\S+@', s) and 'password' not in s.lower()
 
