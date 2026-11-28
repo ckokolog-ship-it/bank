@@ -50,7 +50,7 @@ crosscheck backup;
 delete noprompt archivelog all;
 RMAN
 else
-  echo "== the database is $ROLE: no backup" >&2
+  echo "== the database BANK does not answer ($(grep -m1 -o 'ORA-[0-9]*' <<<"$ROLE" || echo "$ROLE")): no backup" >&2
   exit 1
 fi
 # RMAN: its errors in the log (RMAN-00569 the banner of an error stack)

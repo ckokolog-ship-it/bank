@@ -58,6 +58,7 @@ def test_rman_setup():
     for c in ('recovery window of 7 days', 'controlfile autobackup on',
               'applied on all standby backed up 1 times', 'enable block change tracking', "'BASIC'"):
         assert c in s, c
+    assert 'PRIMARY|PHYSICALSTANDBY)' in s and 'sudo systemctl start oracle-bank' in s
     assert 'User=oracle' in s and 'RequiresMountsFor=/backup' in s
     for t in ("'Sun *-*-* 01:30' level0", "'Mon..Sat *-*-* 01:30' level1", "'*-*-* 00/4:15' arch"):
         assert t in s, t
