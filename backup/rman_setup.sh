@@ -32,8 +32,12 @@ case $ROLE in
 esac
 
 echo "== 1. RMAN: retention 7 days, autobackup of the control file, compressed, to $DEST"
+# (the retention: only on a current control file -- RMAN-05021 on the standby; rman_backup.sh sets it again on the
+# primary before every backup, so after a switchover the new primary has it too)
+RETENTION=
+[ "$ROLE" = PRIMARY ] && RETENTION='configure retention policy to recovery window of 7 days;'
 O "rman target /" <<RMAN || die "RMAN configure failed (above): nothing else done"
-configure retention policy to recovery window of 7 days;
+$RETENTION
 configure controlfile autobackup on;
 configure controlfile autobackup format for device type disk to '$DEST/cf_%F';
 configure device type disk parallelism 2 backup type to compressed backupset;

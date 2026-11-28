@@ -35,6 +35,7 @@ if [ "$ROLE" = PRIMARY ]; then
     arch) WHAT="backup archivelog all not backed up 1 times;" ;;
   esac
   rman target / <<RMAN
+configure retention policy to recovery window of 7 days;
 catalog start with '$DEST/' noprompt;
 crosscheck backup;
 $WHAT
