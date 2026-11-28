@@ -238,8 +238,9 @@ Type=forking
 User=oracle
 Group=oinstall
 Environment=ORACLE_HOME=$ORACLE_HOME
-ExecStart=$ORACLE_HOME/bin/dbstart $ORACLE_HOME
-ExecStop=$ORACLE_HOME/bin/dbshut $ORACLE_HOME
+# through bash: SELinux does not let systemd run the files of /u01 itself (203/EXEC at boot)
+ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart $ORACLE_HOME'
+ExecStop=/usr/bin/bash -c '$ORACLE_HOME/bin/dbshut $ORACLE_HOME'
 RemainAfterExit=yes
 TimeoutSec=600
 

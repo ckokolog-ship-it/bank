@@ -147,4 +147,35 @@ sudo bash ~/rman_setup_rac.sh
 Έλεγχος (rac1, ως oracle): `rman target /`, `list backup summary;`, `restore database validate;` — και
 `ls -lh /backup/BANKRAC /backup/BANKRAC/logs`. Στον rac2 τα timers τρέχουν και γράφουν «another instance … backs up».
 
-Η βάση του EM (EMCDB) έχει ήδη τον φάκελό της στο `/backup`: έρχεται στο επόμενο βήμα.
+## 8. Η βάση του EM: EMCDB (em1)
+
+Στο em1 ο δίσκος είναι τοπικός (`/backup`, χωρίς NFS), φάκελος `/backup/EMCDB`:
+
+| Πότε | Τι |
+|---|---|
+| Κυριακή 03:30 | level 0 |
+| Δευτέρα–Σάββατο 03:30 | level 1 cumulative |
+| κάθε 4 ώρες (:30) | τα archived logs |
+
+- Το `dbca` του `em_host.sh` έφτιαξε την EMCDB **χωρίς archive log**. Το `rman_setup_em.sh` το ανοίγει μία φορά:
+  σταματά τον EM (`emctl stop oms -all`), κάνει restart τη βάση σε mount, `alter database archivelog`, την ανοίγει και
+  ξεκινά ξανά τον EM. **Η κονσόλα του EM είναι κάτω για 5–10 λεπτά.** Αν δεν υπάρχει recovery area, βάζει
+  `/u01/app/oracle/fast_recovery_area` (20 GB).
+- Διορθώνει και το `oracle-em.service` για το SELinux (μέσα από το bash, όπως στο Data Guard), ώστε η βάση να ανεβαίνει
+  μόνη της με το em1.
+
+Από το **forms1** (ως oracle):
+
+```bash
+cd ~/bank && git pull
+scp backup/rman_setup_em.sh backup/rman_backup.sh chris@192.168.178.236:
+```
+
+Στο **em1** (ως chris):
+
+```bash
+sudo bash ~/rman_setup_em.sh --now
+```
+
+Έλεγχος (em1, ως oracle): `export ORACLE_SID=EMCDB`, `rman target /`, `list backup summary;`,
+`restore database validate;`. Και η κονσόλα: `https://em1.home.lan:7803/em`.

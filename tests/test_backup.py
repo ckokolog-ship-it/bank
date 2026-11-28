@@ -21,7 +21,7 @@ def text(name, d=BK):
 
 def test_the_shell_scripts_parse():
     files = glob.glob(os.path.join(BK, '*.sh'))
-    assert len(files) == 5
+    assert len(files) == 6
     for f in files:
         subprocess.run(['bash', '-n', f], check=True)
         assert os.access(f, os.X_OK), f
@@ -77,7 +77,7 @@ def test_rman_backup():
 def test_the_doc():
     d = text('ODIGIES_BACKUP.md', DOCS)
     for c in ('disk.ps1', 'nfs_server.sh', 'nfs_client.sh', 'rman_setup.sh --now', 'restore database validate',
-              'list backup summary', 'rman_setup_rac.sh --now', 'actimeo=0'):
+              'list backup summary', 'rman_setup_rac.sh --now', 'actimeo=0', 'rman_setup_em.sh --now'):
         assert c in d, c
 
 
@@ -97,3 +97,20 @@ def test_rac():
     # one node backs up: the lowest open instance
     assert "min(instance_number) from gv$instance where status = 'OPEN'" in b and 'PRIMARY:OTHER' in b
     assert 'DEST=${BK_BACKUP_DEST:-/backup/$DB}' in b and 'DB=${BK_DB:-BANK}' in b
+
+
+def test_emcdb():
+    s = text('rman_setup_em.sh')
+    assert 'die "as root' in s and '"$(hostname -s)" = em1' in s and 'findmnt -n /backup' in s
+    # archive log mode: EM stopped first, started again
+    assert s.index('stop oms -all') < s.index('alter database archivelog') < s.index('$EMCTL start oms')
+    assert 'startup mount' in s and "log_mode || '/' || status" in s and '|| :' not in s
+    for c in ('recovery window of 7 days', 'backed up 1 times to device type disk', 'BK_DB=$DB',
+              "using file ''$ORACLE_BASE/oradata/$DB/bct_$DB.chg'' reuse"):
+        assert c in s, c
+    for t in ("'Sun *-*-* 03:30' level0", "'Mon..Sat *-*-* 03:30' level1", "'*-*-* 00/4:30' arch"):
+        assert t in s, t
+    assert "/usr/bin/bash -c" in s  # oracle-em through bash (SELinux)
+    h = open(os.path.join(BK, '..', 'em', 'em_host.sh'), encoding='utf-8').read()
+    assert "ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart" in h
+    assert not re.search(r'^Exec\w*=\$ORACLE_HOME', h, re.M)
