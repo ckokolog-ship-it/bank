@@ -1,0 +1,365 @@
+# Το εργαστήριο: χάρτης, APIs, Forms και στήσιμο των περιβαλλόντων Oracle
+
+Ένα κείμενο για όλο το εργαστήριο. Δείχνει τι τρέχει πού, πώς μιλάς με κάθε εφαρμογή, και με ποια σειρά στήνονται
+τα περιβάλλοντα Oracle. Τις λεπτομέρειες τις έχουν οι αναλυτικές οδηγίες κάθε κομματιού. Εδώ υπάρχει ο σύνδεσμος
+προς αυτές και τα βασικά.
+
+**Περιεχόμενα**
+
+1. [Τα μηχανήματα](#1-τα-μηχανήματα)
+2. [Οι βάσεις](#2-οι-βάσεις)
+3. [Οι εφαρμογές και οι θύρες](#3-οι-εφαρμογές-και-οι-θύρες)
+4. [Τα APIs στο k3s](#4-τα-apis-στο-k3s)
+5. [Οι Forms και οι κλήσεις τους στη βάση](#5-οι-forms-και-οι-κλήσεις-τους-στη-βάση)
+6. [Το στήσιμο των περιβαλλόντων Oracle, με τη σειρά](#6-το-στήσιμο-των-περιβαλλόντων-oracle-με-τη-σειρά)
+7. [Οι κωδικοί: πού βρίσκεται ο καθένας](#7-οι-κωδικοί-πού-βρίσκεται-ο-καθένας)
+8. [Ο έλεγχος της ημέρας](#8-ο-έλεγχος-της-ημέρας)
+9. [Προβλήματα που έχουμε ήδη δει](#9-προβλήματα-που-έχουμε-ήδη-δει)
+
+---
+
+## 1. Τα μηχανήματα
+
+| Μηχάνημα | IP | Τι τρέχει | Οδηγίες |
+|---|---|---|---|
+| **forms1** | 192.168.178.200 | WebLogic με Forms και Reports 14, η βάση FREE (`FREEPDB1`), Docker (εκεί χτίζονται τα images), ο observer του Data Guard | [ODIGIES_FORMS](ODIGIES_FORMS.md), [ODIGIES_DG §9](ODIGIES_DG.md) |
+| **db1** | 192.168.178.221 | η βάση **BANK**, συνήθως primary του Data Guard (`BANK_DB1`) | [ODIGIES_DG](ODIGIES_DG.md) |
+| **db2** | 192.168.178.222 | η βάση **BANK**, συνήθως standby (`BANK_DB2`), Active Data Guard | [ODIGIES_DG](ODIGIES_DG.md) |
+| **rac1**, **rac2** | 192.168.178.231, .232 | η RAC βάση **BANKRAC** (Grid Infrastructure, ASM: `+DATA`, `+RECO`) | [ODIGIES_RAC](ODIGIES_RAC.md) |
+| rac-scan | 192.168.178.235 | το όνομα SCAN του RAC (`rac-scan.home.lan`) | |
+| **em1** | 192.168.178.236 | Enterprise Manager 24ai και η βάση του (**EMCDB**). Έχει και τον δίσκο των backups (`/backup`, NFS) | [ODIGIES_EM](ODIGIES_EM.md), [ODIGIES_BACKUP](ODIGIES_BACKUP.md) |
+| **k3s1**, **k3s2**, **k3s3** | 192.168.178.211, .212, .213 | το cluster του k3s (k3s1: ο server) με όλες τις εφαρμογές web | [ODIGIES_K8S](ODIGIES_K8S.md) |
+
+Όλα τα μηχανήματα έχουν Oracle Linux. Ο χρήστης σύνδεσης είναι ο **chris**, και τα scripts τρέχουν με `sudo`. Ο
+χρήστης **oracle** (uid 54321 σε όλα) δεν έχει `sudo`.
+
+## 2. Οι βάσεις
+
+| Βάση | Πού | PDBs | Υπηρεσίες (για σύνδεση) | Ποιος τη χρησιμοποιεί |
+|---|---|---|---|---|
+| **BANK** (Data Guard) | db1 / db2 | `BANKPDB` | `bank_rw` (στον primary), `bank_ro` (στον standby) | η τράπεζα: φόρμες, bk-api, ATM, reports |
+| | | `PROPOPDB` | `propo_rw` | PROPO στο k3s (Αποθήκευση στη βάση, auth) |
+| | | `MMPDB` | `mm_rw`, `mm_ro` | mini market: φόρμες, mm-api στο k3s |
+| **BANKRAC** | rac1 / rac2 | `BANKPDB` | `bank_rac` (`rac-scan.home.lan:1521`) | η τράπεζα στο RAC |
+| **EMCDB** | em1 | `EMREP` | | το repository του Enterprise Manager |
+| **FREE** | forms1 | `FREEPDB1` | | τα schemas του WebLogic (RCU) και η αρχική βάση της τράπεζας |
+| PostgreSQL 16 | k3s (`cafe-db`) | | `cafe-db:5432` μέσα στο cluster | Cafe POS |
+
+Η σύνδεση στο Data Guard δίνει **και τους δύο** hosts, με τη σειρά. Έτσι απαντά όποιος είναι primary, χωρίς αλλαγή
+μετά από switchover ή failover:
+
+```
+(DESCRIPTION=(CONNECT_TIMEOUT=5)(RETRY_COUNT=20)(RETRY_DELAY=3)
+  (ADDRESS_LIST=(LOAD_BALANCE=off)(FAILOVER=on)
+    (ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.221)(PORT=1521))
+    (ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.222)(PORT=1521)))
+  (CONNECT_DATA=(SERVICE_NAME=bank_rw)))
+```
+
+Η ίδια μορφή ισχύει για τις `propo_rw` και `mm_rw` ([ODIGIES_DG §11–14](ODIGIES_DG.md)).
+
+## 3. Οι εφαρμογές και οι θύρες
+
+Στο k3s κάθε εφαρμογή ανοίγει τη θύρα της σε **κάθε** κόμβο (ServiceLB), οπότε δουλεύει από .211, .212 και .213.
+
+| Εφαρμογή | Διεύθυνση | Στο k3s | Βάση | Repo |
+|---|---|---|---|---|
+| **Τράπεζα** (σελίδες, REST, ATM) | `http://192.168.178.211/` (θύρα 80, Traefik) | namespace `bank` | BANK (`bank_rw`) | bank |
+| **PROPO** | `http://192.168.178.211:3000/` | namespace `propo` | BANK (`propo_rw`) | PROPOApplication |
+| **Mini market** | `http://192.168.178.211:8300/` | namespace `mm` | BANK (`mm_rw`) | mini-market |
+| **Cafe POS** | `http://192.168.178.211:8100/` | namespace `cafe` | PostgreSQL στο cluster | cafe-pos |
+| **WheelLab** | `http://192.168.178.211:8200/` | namespace `wheellab` | καμία | WheelLab |
+| Forms (τράπεζα) | `http://forms1.home.lan:9001/forms/frmservlet?config=bank&form=BK_MAIN` | | BANK | bank |
+| Forms (mini market) | `http://forms1.home.lan:9001/forms/frmservlet?config=mm&form=MM_MAIN` | | BANK (`MM_DB` → `mm_rw`) | mini-market |
+| Reports | `http://forms1.home.lan:9012/reports/rwservlet?bank` (και `?mm`) | | | bank, mini-market |
+| Enterprise Manager | `https://em1.home.lan:7803/em` (χρήστης SYSMAN) | | EMCDB | bank (`em/`) |
+
+Κάθε εφαρμογή στο k3s ανεβαίνει με τον ίδιο τρόπο. Στο **forms1** το `ship.sh` χτίζει το image με Docker και το
+στέλνει σε κάθε κόμβο. Στο **k3s1** το `deploy.sh <tag>` το εφαρμόζει. Tag είναι το commit.
+
+| Εφαρμογή | forms1 (chris) | k3s1 (chris) |
+|---|---|---|
+| Τράπεζα | `sudo -iu oracle git -C bank pull && sudo ~oracle/bank/k8s/ship_image.sh` | `sudo ~/bank-k8s/deploy.sh <tag>` |
+| PROPO | `cd ~/PROPOApplication && sudo ./k3s/ship.sh` | `sudo ~/propo-k3s/deploy.sh <tag>` |
+| Mini market | `cd ~/mini-market && sudo ./k3s/ship.sh` | `sudo ~/mm-k3s/deploy.sh <tag>` |
+| Cafe POS | `cd ~/cafe-pos && sudo ./k3s/ship.sh` | `sudo ~/cafe-k3s/deploy.sh <tag>` |
+| WheelLab | `cd ~/wheellab && sudo ./k3s/ship.sh` | `sudo ~/wheellab-k3s/deploy.sh <tag>` |
+
+Κάθε `deploy.sh` έχει επίσης `--status` (τα pods και σε ποιον κόμβο τρέχουν) και `--undo` (επιστροφή στην
+προηγούμενη έκδοση).
+
+## 4. Τα APIs στο k3s
+
+Όλα μιλούν JSON. Όλα έχουν `GET /api/health` χωρίς σύνδεση. Οι εφαρμογές με χρήστες θέλουν πρώτα
+`POST /api/auth/login`, και μετά κάθε κλήση με `Authorization: Bearer <token>`.
+
+| Εφαρμογή | Login | Το token στην απάντηση | Διάρκεια | Πλήρης αναφορά |
+|---|---|---|---|---|
+| Τράπεζα | `POST /api/auth/login {username, password}` | `token` | 12 ώρες | [ODIGIES_WEB §5](ODIGIES_WEB.md) |
+| PROPO | `POST /api/auth/login {username, password}` (με 2FA και `/api/auth/mfa`) | `accessToken` | 15 λεπτά (`/api/auth/refresh`) | PROPOApplication: `docs/API_REFERENCE.md`, `docs/AUTH.md`, και ζωντανά στο `/docs` |
+| Mini market | `POST /api/auth/login {username, password}` | `token` | 12 ώρες | mini-market: `docs/ODIGIES_REST.md` |
+| Cafe POS | `POST /api/auth/login {username, password}` ή `POST /api/auth/pin` | `token` | 12 ώρες | cafe-pos: `server/src/main/java/cafe/App.java` (οι διαδρομές) |
+| WheelLab | χωρίς login | | | WheelLab: `docs/api.md` |
+
+### Ένα παράδειγμα με κάθε εφαρμογή
+
+Ο κωδικός ζητείται χωρίς να φαίνεται, και δεν γράφεται στην εντολή ή στο history:
+
+```bash
+login() {  # login <διεύθυνση> <χρήστης> <πεδίο του token>
+  local pw; read -rsp "κωδικός του $2: " pw; echo
+  printf '{"username":"%s","password":"%s"}' "$2" "$pw" \
+    | curl -s -X POST "$1/api/auth/login" -H 'Content-Type: application/json' --data-binary @- \
+    | python3 -c "import sys,json; print(json.load(sys.stdin)['$3'])"
+}
+
+# Τράπεζα: η εργάσιμη ημέρα και 5 πελάτες
+T=$(login http://192.168.178.211 admin token)
+curl -s http://192.168.178.211/api/day -H "Authorization: Bearer $T"
+curl -s "http://192.168.178.211/api/customers?limit=5" -H "Authorization: Bearer $T"
+
+# PROPO: τα αποθηκευμένα δελτία (σελίδες των 50)
+T=$(login http://192.168.178.211:3000 chris accessToken)
+curl -s "http://192.168.178.211:3000/api/store/tickets?start=0&size=50" -H "Authorization: Bearer $T"
+
+# Mini market: είδη και το ταμείο T1
+T=$(login http://192.168.178.211:8300 admin token)
+curl -s "http://192.168.178.211:8300/api/items?q=γάλα&limit=10" -H "Authorization: Bearer $T"
+curl -s http://192.168.178.211:8300/api/pos/T1 -H "Authorization: Bearer $T"
+
+# Cafe POS: η σάλα και οι ανοιχτές παραγγελίες
+T=$(login http://192.168.178.211:8100 admin token)
+curl -s http://192.168.178.211:8100/api/floor -H "Authorization: Bearer $T"
+curl -s http://192.168.178.211:8100/api/orders/open -H "Authorization: Bearer $T"
+
+# WheelLab: χωρίς login (τα σώματα των POST: docs/api.md του WheelLab)
+curl -s http://192.168.178.211:8200/api/health
+```
+
+### Τράπεζα (`bk-api`, θύρα 80)
+
+| Ομάδα | Κλήσεις |
+|---|---|
+| Σύνδεση | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Ημέρα | `GET /api/day`, `POST /api/day/close` (M), `GET /api/check` |
+| Πελάτες | `GET /api/customers?q=&limit=&offset=`, `GET /api/customers/{id}`, `POST /api/customers`, `POST /api/customers/{id}` |
+| Λογαριασμοί | `GET /api/accounts`, `GET /api/accounts/{id}`, `POST /api/accounts`, `…/holders`, `…/status`, `…/od-limit`, `…/close`, `…/branch`, `…/statement?from=&to=`, `…/interest`, `…/limits` |
+| Κινήσεις | `POST /api/movements {kind: DEP, WDR, TRF, OUT, INC}`, `GET /api/entries/{id}`, `POST /api/entries/{id}/reverse` |
+| Προϊόντα | `GET /api/products`, `POST /api/products/{code}/rates`, `…/currencies` |
+| Δάνεια | `GET /api/loans`, `GET /api/loans/{id}`, `GET /api/loans/quote`, `POST /api/loans`, `…/prepay`, `…/payoff` |
+| Νομίσματα | `GET /api/fx`, `GET /api/fx/{code}`, `GET /api/fx/convert`, `POST /api/fx`, `POST /api/fx/{code}/rates` |
+| Υποκαταστήματα, ATM | `GET /api/branches`, `POST /api/branches`, `POST /api/atms/{code}/branch`, και οι σελίδες του ATM στο `/atm/` |
+| Κανόνες, χρήστες | `GET/POST /api/rules`, `GET/POST /api/users` (ADMIN) |
+
+Τα λάθη έχουν τη μορφή `{"error": "BK-119", "message": "..."}`, με status 400 (κανόνας), 401, 403, 404 ή 423 (κλειδωμένος).
+
+### PROPO (θύρα 3000)
+
+Μπροστά είναι ένα nginx (`web`). Αυτό στέλνει το `/api/` στο gateway, και το gateway στα services των παιχνιδιών:
+`lotto-api`, `tzoker-api`, `kino-api`, `super3-api`, `eurojackpot-api` και άλλα. Το `/api/auth/` πάει στο `auth-api`
+(λογαριασμοί στη βάση) και το `/api/store/` στο `propo-api` (τα δελτία στη βάση).
+
+| Ομάδα | Κλήσεις (ενδεικτικά) |
+|---|---|
+| Σύνδεση | `/api/auth/login`, `…/mfa`, `…/refresh`, `…/logout`, `…/me`, `…/password`, `…/totp/*`, `…/users` (admin) |
+| Παιχνίδια | `/api/lotto/*`, `/api/tzoker/*`, `/api/kino/*`, `/api/eurojackpot/*`, `/api/extra5/*`, `/api/super3/*`, `/api/propo/*`, `/api/propogoal/*`, `/api/proto/*` |
+| Μεγάλα συστήματα (σελίδες) | `…/build-paged` → `{id, total}`, και μετά `…/page?id=&start=&size=` |
+| Κληρώσεις, διαλογές | `/api/draws/<παιχνίδι>/latest`, `/api/diaoges/*` |
+| Δελτία στη βάση | `GET /api/store/tickets?game=&format=&from=&to=&minColumns=&maxColumns=&start=0&size=50`, `GET /api/store/tickets/{id}?as=web\|desktop`, `POST /api/store/tickets`, `DELETE /api/store/tickets/{id}`, `GET /api/store/draws/{game}` |
+
+Όλη η λίστα, με παραδείγματα, είναι στο `docs/API_REFERENCE.md` του PROPOApplication. Ζωντανά υπάρχει στο
+`http://192.168.178.211:3000/docs` (OpenAPI).
+
+### Mini market (`mm-api`, θύρα 8300)
+
+| Ομάδα | Κλήσεις (ενδεικτικά) |
+|---|---|
+| Είδη, αποθήκες | `GET /api/items?q=`, `GET /api/items/{barcode ή κωδικός}`, `GET/POST /api/warehouses`, `GET /api/expiry` |
+| Ταμείο | `GET /api/pos`, `GET /api/pos/{ταμείο}`, `…/open`, `…/scan`, `…/lines/{id}`, `…/customer`, `…/points`, `…/pay`, `…/void`, `…/close`, `…/receipt/{id}` |
+| Παραστατικά | `GET/POST /api/docs`, `…/lines`, `…/post`, `…/cancel`, `…/credit`, `GET /api/doc-types` |
+| Πελάτες, προμηθευτές | `GET /api/customers`, `GET /api/suppliers`, καρτέλες `GET /api/ledger/{item\|customer\|supplier}/{id}` |
+| Πληρωμές, παραγγελίες | `GET/POST /api/payments`, `GET/POST /api/orders`, `…/pick`, `…/confirm` |
+| Απογραφές | `GET/POST /api/counts`, `…/scan`, `…/post` |
+| Αναφορές | `/api/reports/sales`, `…/vat`, `…/profit`, `…/stock-value`, `…/trial-*`, `GET /api/day`, `GET /api/chart` |
+
+Οι ρόλοι είναι `CASHIER`, `MANAGER` και `ADMIN`. Όλη η λίστα είναι στο `docs/ODIGIES_REST.md` του mini-market.
+
+### Cafe POS (θύρα 8100)
+
+| Ομάδα | Κλήσεις |
+|---|---|
+| Σύνδεση | `POST /api/auth/login`, `POST /api/auth/pin`, `GET /api/auth/staff`, `GET /api/auth/me`, `POST /api/auth/logout`, `POST /api/auth/password` |
+| Χρήστες, βάρδιες | `GET/POST /api/users`, `GET /api/roles`, `GET /api/shifts/current`, `POST /api/shifts`, `…/movements`, `…/close` |
+| Σάλα | `GET /api/floor`, `POST /api/areas`, `POST /api/tables`, `GET /api/tables/qr` |
+| Κατάλογος | `GET /api/menu` (και `/api/menu/en`), `POST /api/categories`, `POST /api/items`, `POST /api/modifier-groups`, `POST /api/stations` |
+| Παραγγελίες | `GET /api/orders/open`, `POST /api/orders`, `GET /api/orders/{id}`, `…/lines`, `…/payments`, `…/move`, `…/merge`, `…/cancel` |
+| Μπαρ, κουζίνα | `GET /api/stations/{id}/queue`, `POST /api/stations/{id}/ready`, `POST /api/lines/{id}/status`, και ζωντανά το `/api/events` |
+| QR πελάτη (χωρίς login) | `GET /api/public/tables/{token}`, `POST /api/public/tables/{token}/requests` |
+| Αποθήκη | `/api/stock/items`, `…/low`, `…/receipts`, `…/counts`, `…/recipes`, `GET/POST /api/suppliers` |
+| Αναφορές, αντίγραφα | `GET /api/reports`, `GET /api/receipts`, `GET /api/audit`, `GET/POST /api/backups`, `/api/mydata` |
+
+### WheelLab (θύρα 8200)
+
+Δεν έχει login. Ο server δεν κρατά δεδομένα χρηστών: κάθε κλήση φέρνει όλο το δελτίο.
+
+| Ομάδα | Κλήσεις |
+|---|---|
+| MatchX | `POST /api/matchx/count`, `…/build`, `…/check`, `…/check-lines` |
+| ΛΟΤΤΟ, ΚΙΝΟ, My Games | `POST /api/pick/count`, `…/build`, `…/check`, `…/check-lines`, `…/position`, `…/analysis`, `…/frequency`, `…/parse`, `…/text` |
+| Σελίδες γραμμών | `GET /api/lines?id=&start=&size=` (από ένα `build`) |
+
+## 5. Οι Forms και οι κλήσεις τους στη βάση
+
+Οι Forms δεν περνούν από τα REST APIs. Συνδέονται **κατευθείαν στη βάση** και καλούν πακέτα PL/SQL. Έτσι ισχύουν οι
+ίδιοι κανόνες και οι ίδιοι έλεγχοι με το web, γιατί το bk-api και το mm-api καλούν τα ίδια πακέτα.
+
+### Η σύνδεση
+
+- **Τράπεζα:** `config=bank` στο `formsweb.cfg`. Ο χρήστης και ο κωδικός της βάσης είναι στο **wallet** του domain
+  (`forms/bk_wallet.sh`), όχι στο URL. Ο χρήστης της εφαρμογής κάνει login στη φόρμα `BK_LOGIN`
+  (`bk_auth.login`). Η βάση είναι η `bank_rw`.
+- **Mini market:** `config=mm`. Το alias `MM_DB` στο `tnsnames.ora` του domain δείχνει στη `mm_rw`, με τον κωδικό
+  στο wallet (`tools/linux/mm_wallet.sh` του mini-market).
+- Ο desktop client: `java -jar frmsal.jar -url "http://forms1.home.lan:9001/forms/frmservlet?config=bank&form=BK_MAIN"`.
+
+### Τράπεζα: ποια φόρμα καλεί τι
+
+Όλες οι φόρμες μοιράζονται τη βιβλιοθήκη `BK_UI.pls`. Αυτή κάνει τον έλεγχο της σύνδεσης (`bk_auth.check_token`),
+τα δικαιώματα (`bk_auth.at_least`), τα κείμενα (`bk_text.t`) και τα μηνύματα λάθους. Τα λάθη της βάσης
+`BK-1xx` εμφανίζονται όπως είναι.
+
+| Φόρμα | Τι κάνει | Κλήσεις στη βάση |
+|---|---|---|
+| `BK_LOGIN`, `BK_MAIN`, `BK_MENU` | σύνδεση, η αρχική οθόνη, το μενού (menu module) | `bk_auth.login`, `bk_auth.logout`, `bk_core.open_day` |
+| `BK_CUSTOMERS` | πελάτες | `bk_core.new_customer`, `bk_core.afm_ok` |
+| `BK_ACCOUNTS` | λογαριασμοί, καρτέλα | `bk_core.open_account`, `set_status`, `set_od_limit`, `set_account_branch`, `accrue`, `close_account`, `reverse` |
+| `BK_MOVE` | κινήσεις | `bk_core.deposit`, `withdraw`, `transfer`, `transfer_out`, `transfer_in` |
+| `BK_DAY` | ημέρα, κλείσιμο | `bk_core.open_day`, `close_day` |
+| `BK_RULES` | κανόνες κινήσεων | `bk_core.set_rule`, `remove_rule` |
+| `BK_PRODUCTS` | προϊόντα, επιτόκια | `bk_core.set_rate`, `set_currencies` |
+| `BK_CARDS` | χρεωστικές κάρτες | `bk_core.new_card`, `set_card_status`, `bk_auth.new_pin` |
+| `BK_CCARDS` | πιστωτικές κάρτες | `bk_core.cc_open`, `cc_purchase`, `cc_pay`, `cc_set_limit` |
+| `BK_LOANS` | δάνεια | `bk_core.ln_quote`, `ln_rate`, `ln_open`, `ln_prepay`, `ln_payoff` |
+| `BK_FX` | νομίσματα | `bk_core.set_currency`, `set_fx_rate`, `fx_convert` |
+| `BK_BRANCHES` | υποκαταστήματα | `bk_core.set_branch` |
+| `BK_ATMS` | ATM | `bk_core.atm_fill`, `set_atm_branch`, `set_atm_notes` |
+| `BK_USERS` | χρήστες | `bk_auth.create_user`, `set_password`, `set_role`, `set_active`, `unlock`, `bk_core.set_user_branch` |
+| `BK_AI` | ύποπτες κινήσεις (ML) | `bk_ai.scan`, `train`, `review`, `model_info` |
+| `BK_SEARCH` | αναζήτηση με το νόημα (Vector) | `bk_vec.fill_hits`, `category_of`, `model_info` |
+| `BK_ASSIST` | βοηθός ταμία (RAG) | `bk_rag.ask`, `refresh`, `info` |
+
+Τα πακέτα είναι στο `db/`: `BK_CORE.sql`, `BK_AUTH.sql`, `BK_AI.sql`, `BK_VECTOR.sql`, `BK_RAG.sql`, `BK_TEXT.sql`.
+Εξηγούνται στο [ODIGIES_VASI §8](ODIGIES_VASI.md) και στο [ODIGIES_AI](ODIGIES_AI.md). Οι φόρμες φτιάχνονται από το
+`forms/mkforms.py` και μεταγλωττίζονται με το `forms/build_forms.sh` ([ODIGIES_FORMS](ODIGIES_FORMS.md)).
+
+### Mini market
+
+Οι φόρμες είναι οι `MM_MAIN`, `MM_LOGIN`, `MM_POS`, `MM_ITEMS`, `MM_KITS`, `MM_CUSTOMERS`, `MM_INVOICES`,
+`MM_PAYMENTS`, `MM_LEDGER`, `MM_CARDS`, `MM_PROMOS`, `MM_RESERVATIONS` και `MM_REPORTS`. Καλούν:
+
+- **`mm_auth`**: `login`, `logout`, `check_token`, `may_use`, `create_user`, `set_password`, `set_role`,
+  `set_active`, `unlock`, `set_place`.
+- **`mm_core`**:
+
+  | Θέμα | Κλήσεις |
+  |---|---|
+  | Ταμείο | `open_z`, `close_z`, `pay`, `find_item` |
+  | Παραστατικά | `new_doc`, `add_line`, `delete_line`, `post_doc`, `cancel_doc`, `delete_doc`, `credit_note`, `invoice_from`, `add_note`, `deliver_note` |
+  | Πληρωμές | `set_payment`, `cancel_payment` |
+  | Κάρτες με serial | `load_serial`, `sell_serial`, `release_serial`, `reveal_pin` |
+  | Κιτ, παραλλαγές | `assemble_kit`, `set_component`, `make_variant` |
+  | Κρατήσεις | `new_reservation`, `reserve`, `take_deposit`, `cancel_reservation`, `pick`, `set_ready`, `deliver` |
+  | Προσφορές | `new_promo`, `promo_item` |
+  | myDATA | `mydata_queue` |
+  | Παραγγελίες | `order_missing` |
+  | Έλεγχοι | `afm_ok`, `ean_ok` |
+
+Λεπτομέρειες: `docs/ODIGIES_FORMS.md` του mini-market.
+
+### Reports
+
+Τα reports τρέχουν από τον Reports Server του forms1: `http://forms1.home.lan:9012/reports/rwservlet?bank` (και `?mm`).
+Η τράπεζα τα ανοίγει από τη φόρμα των λογαριασμών ([ODIGIES_REPORTS](ODIGIES_REPORTS.md)).
+
+## 6. Το στήσιμο των περιβαλλόντων Oracle, με τη σειρά
+
+Κάθε βήμα έχει τις αναλυτικές του οδηγίες. Εδώ είναι η σειρά, το μηχάνημα, τι κάνεις και πώς το ελέγχεις. Τα
+scripts **ζητούν** τους κωδικούς (δεν φαίνονται) και δεν τους γράφουν σε αρχεία του repo.
+
+| # | Τι | Πού | Οδηγίες | Έλεγχος |
+|---|---|---|---|---|
+| 1 | **forms1**: Oracle Linux, Java, η βάση FREE, WebLogic Infrastructure, Forms και Reports 14, RCU, το domain | forms1 | PROPOApplication: `docs/ORACLE_FORMS.md` (§1–9) | `http://forms1.home.lan:9001/forms/frmservlet` |
+| 2 | Το σχήμα της τράπεζας | forms1 → FREEPDB1 | [ODIGIES_VASI §1](ODIGIES_VASI.md) (`db/INSTALL.sql`) | `select * from bk_check` |
+| 3 | Οι φόρμες και τα reports της τράπεζας | forms1 | [ODIGIES_FORMS](ODIGIES_FORMS.md), [ODIGIES_REPORTS](ODIGIES_REPORTS.md) | η φόρμα `BK_MAIN` |
+| 4 | **Data Guard**: τα VMs db1, db2, το λογισμικό 26ai, η βάση BANK στον db1 | Windows, db1 | [ODIGIES_DG §1–5](ODIGIES_DG.md) (`dg/db_host.sh`, `dg/primary.sh`) | `select database_role from v$database` |
+| 5 | Το σχήμα BANK από το forms1 στον db1 (Data Pump) | forms1 → db1 | [ODIGIES_DG §6](ODIGIES_DG.md) (`dg/export.sh`, `dg/import.sh`) | `bk_check` στον db1 |
+| 6 | Ο standby, ο Broker, Fast-Start Failover, ο observer | db2, db1, forms1 | [ODIGIES_DG §7–10](ODIGIES_DG.md) | `dgmgrl`: `show configuration` → SUCCESS |
+| 7 | Active Data Guard, οι υπηρεσίες `bank_rw` / `bank_ro`, οι εφαρμογές στη νέα βάση | db1, db2, forms1 | [ODIGIES_DG §11–12](ODIGIES_DG.md) | `lsnrctl status`: οι υπηρεσίες |
+| 8 | Τα PDBs `PROPOPDB` και `MMPDB` | db1 | [ODIGIES_DG §13–14](ODIGIES_DG.md) (`dg/pdb.sh`) | `show pdbs` |
+| 9 | **RAC**: τα VMs, οι κοινοί δίσκοι, Grid Infrastructure, η βάση BANKRAC, η τράπεζα στο RAC | i9, rac1, rac2 | [ODIGIES_RAC](ODIGIES_RAC.md) (`rac/*.sh`) | `srvctl status database -db BANKRAC` |
+| 10 | **k3s**: τα VMs, οι κόμβοι, οι εφαρμογές | Windows, k3s1-3, forms1 | [ODIGIES_K8S](ODIGIES_K8S.md), και §3 εδώ | `k3s kubectl get pods -A` |
+| 11 | **Enterprise Manager**: το VM em1, η EMCDB, ο OMS, οι agents, οι στόχοι | i9, em1, όλα | [ODIGIES_EM](ODIGIES_EM.md) (`em/*.sh`) | η κονσόλα, όλοι οι στόχοι πράσινοι |
+| 12 | **Backups**: ο δίσκος στο em1, το NFS, το RMAN για BANK, BANKRAC, EMCDB | i9, em1, db1/2, rac1/2 | [ODIGIES_BACKUP](ODIGIES_BACKUP.md) (`backup/*.sh`) | `list backup summary` |
+
+Κάποια βήματα μπορούν να γίνουν και με άλλη σειρά. Το RAC (9) δεν εξαρτάται από το Data Guard. Το k3s (10) θέλει τις
+βάσεις μόνο για τις εφαρμογές που τις χρησιμοποιούν. Ο EM (11) έρχεται αφού υπάρχουν οι βάσεις που θα παρακολουθεί, και
+τα backups (12) αφού υπάρχουν οι βάσεις και το em1.
+
+## 7. Οι κωδικοί: πού βρίσκεται ο καθένας
+
+Κανένας κωδικός δεν μπαίνει σε αρχείο του repo, ούτε στη γραμμή εντολών. Οι κωδικοί δεν γράφονται ούτε στο chat.
+
+| Κωδικός | Πού βρίσκεται |
+|---|---|
+| SYS / SYSTEM των βάσεων | τον ζητά το `dbca` (στο στήσιμο). RMAN, backups και Data Guard τοπικά δουλεύουν ως `/ as sysdba`, χωρίς κωδικό |
+| BANK, MM, PROPO (χρήστες των εφαρμογών) | Forms: στο wallet του domain. k3s: στα Secrets (`bk-db`, `mm-db`, `propo-db`), που τα ζητά το `deploy.sh` |
+| Cafe POS: βάση | τυχαίος, στο Secret `cafe-db`. Κανείς δεν χρειάζεται να τον ξέρει |
+| Cafe POS: admin | τον ζητά το `deploy.sh` μία φορά, και μένει στο Secret `cafe-admin` |
+| PROPO: κλειδιά του auth | στο Secret `propo-auth-keys` (ποτέ στη βάση) |
+| SYSMAN, weblogic του EM, εγγραφή των agents | τα ζητά το `em_oms.sh` |
+| Το k3s token και το kubeconfig | μόνο στους κόμβους. Δεν μοιράζονται |
+
+Όταν ένα script χρειάζεται κωδικό σε αρχείο (π.χ. response file), το αρχείο είναι 600 και σβήνεται με `shred` στο τέλος.
+
+## 8. Ο έλεγχος της ημέρας
+
+```bash
+# k3s1: όλα τα pods (οι γραμμές που δεν είναι Running ή Completed θέλουν προσοχή)
+sudo k3s kubectl get pods -A | grep -vE 'Running|Completed'
+
+# οι εφαρμογές απαντούν (από οποιοδήποτε μηχάνημα)
+for u in http://192.168.178.211/api/health http://192.168.178.211:3000/api/health \
+         http://192.168.178.211:8300/api/health http://192.168.178.211:8100/api/health \
+         http://192.168.178.211:8200/api/health; do
+  printf '%-45s ' "$u"; curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 "$u"
+done
+
+# db1 (ως oracle): το Data Guard
+echo "show configuration" | dgmgrl -silent /
+
+# rac1 (ως oracle): το RAC
+srvctl status database -db BANKRAC
+
+# em1: ο EM και ο χώρος των backups
+sudo -iu oracle /u01/app/oracle/middleware/bin/emctl status oms
+df -h /backup; ls -lt /backup/*/logs | head
+
+# τα backups: ποια timers τρέχουν (σε db1, db2, rac1, rac2, em1)
+systemctl list-timers 'rman-*' --no-pager
+```
+
+Στον Enterprise Manager όλα αυτά φαίνονται σε μία σελίδα: **Targets → All Targets**, και στη βάση **Availability →
+Backup & Recovery**.
+
+## 9. Προβλήματα που έχουμε ήδη δει
+
+| Τι βλέπεις | Αιτία | Λύση |
+|---|---|---|
+| Μετά από boot η βάση δεν ανεβαίνει, και το `journalctl -u oracle-bank` γράφει `203/EXEC … Permission denied` | το SELinux δεν αφήνει το systemd να τρέξει απευθείας αρχεία του `/u01` | `dg/oracle_unit.sh` (db1, db2)· στο em1 το `backup/rman_setup_em.sh` διορθώνει το `oracle-em` |
+| `ORA-01034` σε script του RMAN | η βάση δεν τρέχει (π.χ. αμέσως μετά από boot) | `sudo systemctl start oracle-bank` (ή `oracle-em`), και ξανά το script |
+| `RMAN-05021` στον standby | το retention δεν ορίζεται σε standby control file | (διορθώθηκε: το retention μπαίνει μόνο στον primary) |
+| `ORA-27054` στο RAC | το `/backup` χωρίς `actimeo=0` | ξανά το `backup/nfs_client.sh` |
+| Ένα pod με `ErrImageNeverPull` | το image δεν έφτασε σε αυτόν τον κόμβο | ξανά το `ship.sh` από το forms1 |
+| `read-only file system` σε Secret του k3s | mount στο `/run/secrets` | τα Secrets μπαίνουν αλλού (π.χ. `/etc/<app>`) |
+| Μια εντολή «δεν βρίσκεται» ή «unknown user oracle» | είσαι σε άλλο μηχάνημα (π.χ. το MobaXterm έκλεισε ένα tab) | `hostname` πριν από κάθε βήμα |
+| Ο Data Guard γράφει `ORA-16853` (apply lag) μετά από boot του standby | ο standby καλύπτει τη διαφορά | περιμένεις λίγα λεπτά, μετά `SUCCESS` |

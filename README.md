@@ -67,6 +67,9 @@ sudo ~oracle/bank/api/install_service.sh --add-user admin ADMIN "Όνομα Επ
 
 | Έγγραφο | Τι έχει |
 |---|---|
+| [docs/ODIGIES_ERGASTIRIO.md](docs/ODIGIES_ERGASTIRIO.md) | **Όλο το εργαστήριο σε ένα κείμενο:** τα μηχανήματα, οι βάσεις, οι εφαρμογές και οι θύρες, όλα τα APIs στο k3s, οι Forms και οι κλήσεις τους στη βάση, η σειρά στο στήσιμο των περιβαλλόντων Oracle, οι κωδικοί, ο έλεγχος της ημέρας |
+| [docs/ODIGIES_BACKUP.md](docs/ODIGIES_BACKUP.md) | Τα backups με RMAN (BANK, BANKRAC, EMCDB) στον δίσκο του em1 (NFS) |
+| [docs/ODIGIES_EM.md](docs/ODIGIES_EM.md) | Oracle Enterprise Manager 24ai: το em1, η βάση του repository, ο OMS, οι agents, οι στόχοι |
 | [docs/ODIGIES_RAC.md](docs/ODIGIES_RAC.md) | Oracle RAC δύο κόμβων στο εργαστήριο (i9): τα VMs, οι κοινοί δίσκοι (ASM), το interconnect, το ssh, και τα επόμενα βήματα (Grid Infrastructure, η RAC βάση, δοκιμές) |
 | [docs/ODIGIES_DG.md](docs/ODIGIES_DG.md) | Η βάση σε Oracle 26ai Enterprise με Data Guard: τα VMs db1 και db2, το λογισμικό (και τα επόμενα βήματα: primary, standby, Fast-Start Failover) |
 | [docs/ODIGIES_K8S.md](docs/ODIGIES_K8S.md) | Το bank σε cluster k3s: τα VMs, οι κόμβοι, η εικόνα, το deploy, οι δοκιμές (νέα έκδοση, πτώση κόμβου, συντήρηση, autoscaler), πώς είναι φτιαγμένο |
