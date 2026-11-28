@@ -14,8 +14,8 @@
 # 3. Block change tracking (its file beside the datafiles).
 # 4. rman_backup.sh to /usr/local/bin, the timers of systemd (as oracle, BK_DB=EMCDB): level0 Sunday 03:30, level1
 #    the other days 03:30, arch every 4 hours at :30 -- after those of BANK and BANKRAC.
-# 5. The unit oracle-em through bash (SELinux: systemd does not run the files of /u01 itself -- 203/EXEC at boot, as
-#    db2 showed).
+# 0. First the unit oracle-em through bash (SELinux: systemd does not run the files of /u01 itself -- 203/EXEC at
+#    boot, as db2 showed); EMCDB started when it is down (after such a boot), and EM after it.
 # Again: what is done already is left.
 set -euo pipefail
 NOW=
@@ -36,7 +36,23 @@ findmnt -n /backup >/dev/null || die "no /backup here: sudo bash ~/nfs_server.sh
 runuser -u oracle -- test -w "$DEST" || die "oracle cannot write in $DEST"
 D() { runuser -l oracle -c "export ORACLE_HOME=$DB_HOME ORACLE_SID=$DB PATH=$DB_HOME/bin:\$PATH; $*"; }
 q() { printf 'set heading off feedback off pages 0\n%s\n' "$1" | D "sqlplus -s / as sysdba" | tr -d '[:space:]'; }
+echo "== 0. the unit oracle-em through bash (SELinux)"
+if [ -f /etc/systemd/system/oracle-em.service ] && grep -qE '^Exec[A-Za-z]*=/u01/' /etc/systemd/system/oracle-em.service; then
+  sed -i -E "s#^(Exec[A-Za-z]*=)(/u01/.*)\$#\\1/usr/bin/bash -c '\\2'#" /etc/systemd/system/oracle-em.service
+  echo "   $(grep -c '^Exec.*bash -c' /etc/systemd/system/oracle-em.service) lines changed"
+else
+  echo "   (already)"
+fi
+systemctl daemon-reload
 STATE=$(q "select log_mode || '/' || status from v\$database, v\$instance;")
+if ! [[ $STATE =~ ARCHIVELOG/OPEN$ ]] && grep -q 'ORA-01034' <<<"$STATE"; then
+  # (down: after a boot of em1 with the unit of before -- 203/EXEC); then EM too (gcstartup found no database)
+  echo "   $DB is down: started (oracle-em), then EM"
+  systemctl reset-failed oracle-em 2>/dev/null || true
+  systemctl start oracle-em || die "systemctl start oracle-em failed: journalctl -u oracle-em -b -n 20"
+  [ -x "$MW/bin/emctl" ] && { runuser -l oracle -c "$MW/bin/emctl start oms" || echo "   (emctl start oms failed: again by hand, as oracle)"; }
+  STATE=$(q "select log_mode || '/' || status from v\$database, v\$instance;")
+fi
 case $STATE in
   ARCHIVELOG/OPEN|NOARCHIVELOG/OPEN) echo "== em1: $DB $STATE" ;;
   *) die "the database $DB does not answer ($(grep -m1 -o 'ORA-[0-9]*' <<<"$STATE" || echo "$STATE")): sudo systemctl start oracle-em, then again" ;;
@@ -140,13 +156,6 @@ timer level0 'Sun *-*-* 03:30' level0
 timer level1 'Mon..Sat *-*-* 03:30' level1
 timer arch '*-*-* 00/4:30' arch
 
-echo "== 5. the unit oracle-em through bash (SELinux)"
-if [ -f /etc/systemd/system/oracle-em.service ] && grep -qE '^Exec[A-Za-z]*=/u01/' /etc/systemd/system/oracle-em.service; then
-  sed -i -E "s#^(Exec[A-Za-z]*=)(/u01/.*)\$#\\1/usr/bin/bash -c '\\2'#" /etc/systemd/system/oracle-em.service
-  echo "   $(grep -c '^Exec.*bash -c' /etc/systemd/system/oracle-em.service) lines changed"
-else
-  echo "   (already)"
-fi
 systemctl daemon-reload
 systemctl enable -q --now $U-level0.timer $U-level1.timer $U-arch.timer
 systemctl list-timers "$U-*" --no-pager

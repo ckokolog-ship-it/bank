@@ -111,6 +111,8 @@ def test_emcdb():
     for t in ("'Sun *-*-* 03:30' level0", "'Mon..Sat *-*-* 03:30' level1", "'*-*-* 00/4:30' arch"):
         assert t in s, t
     assert "/usr/bin/bash -c" in s  # oracle-em through bash (SELinux)
+    # the unit fixed and a down EMCDB started before the check (em1 after a boot: ORA-01034)
+    assert s.index('the unit oracle-em through bash') < s.index('systemctl start oracle-em ||') < s.index('case $STATE in')
     h = open(os.path.join(BK, '..', 'em', 'em_host.sh'), encoding='utf-8').read()
     assert "ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart" in h
     assert not re.search(r'^Exec\w*=\$ORACLE_HOME', h, re.M)
