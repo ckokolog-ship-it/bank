@@ -20,6 +20,17 @@
 
 ## 1. Τα μηχανήματα
 
+Τα VMs τρέχουν σε VirtualBox, σε δύο υπολογιστές με Windows:
+
+| Υπολογιστής | IP | VMs | Άλλα |
+|---|---|---|---|
+| **lenovo-p51** | 192.168.178.54 | **forms1** (το VM «OracleLinux9»), **db1**, **db2**, **k3s1**, **k3s2**, **k3s3** | Ollama, το LLM του βοηθού ταμία (θύρα 11434· [ODIGIES_AI §7](ODIGIES_AI.md)) |
+| **i9** | | **em1**, **rac1**, **rac2** | ο δίσκος των backups (`D:\Oracle\backup\em1-backup.vdi`, [ODIGIES_BACKUP §1](ODIGIES_BACKUP.md)) |
+
+Τα backups των βάσεων του lenovo (db1, db2) γράφονται στον δίσκο του i9. Έτσι, αν χαλάσει ο lenovo, τα backups δεν
+χάνονται μαζί με τις βάσεις. Τα VMs ανοίγουν και κλείνουν από τον VirtualBox Manager του κάθε υπολογιστή (στον
+lenovo και με TightVNC).
+
 | Μηχάνημα | IP | Τι τρέχει | Οδηγίες |
 |---|---|---|---|
 | **forms1** | 192.168.178.200 | WebLogic με Forms και Reports 14, η βάση FREE (`FREEPDB1`), Docker (εκεί χτίζονται τα images), ο observer του Data Guard | [ODIGIES_FORMS](ODIGIES_FORMS.md), [ODIGIES_DG §9](ODIGIES_DG.md) |
