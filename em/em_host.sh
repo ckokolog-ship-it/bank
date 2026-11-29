@@ -53,6 +53,7 @@ cat >> /etc/hosts <<'HOSTS'
 192.168.178.200 forms1.home.lan forms1 # bank-em
 192.168.178.221 db1.home.lan db1 # bank-em
 192.168.178.222 db2.home.lan db2 # bank-em
+192.168.178.223 db3.home.lan db3 # bank-em
 192.168.178.231 rac1.home.lan rac1 # bank-em
 192.168.178.232 rac2.home.lan rac2 # bank-em
 192.168.178.233 rac1-vip.home.lan rac1-vip # bank-em
