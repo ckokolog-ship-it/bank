@@ -1,6 +1,8 @@
 #!/bin/bash
-# standby.sh -- the physical standby of the bank on db2 (its software: dg/db_host.sh; the primary on db1:
-# dg/primary.sh). As root on db2, with the password file of db1 in the home of chris (docs/ODIGIES_DG.md):
+# standby.sh -- a physical standby of the bank: on db2 (BANK_DB2, the target of Fast-Start Failover) or on db3
+# (BANK_DB3, on the i9: the standby of disaster recovery, ASYNC -- docs/ODIGIES_DG.md §15). Its software:
+# dg/db_host.sh; the primary on db1: dg/primary.sh. As root on db2 or db3, with the password file of db1 in the home
+# of chris (docs/ODIGIES_DG.md):
 #
 #   sudo bash ~/standby.sh
 #
@@ -13,13 +15,14 @@ set -euo pipefail
 ORACLE_BASE=/u01/app/oracle
 ORACLE_HOME=$ORACLE_BASE/product/26ai/dbhome_1
 SID=BANK
-UNIQUE=BANK_DB2
+H=$(hostname -s)
+UNIQUE=BANK_${H^^}
 SRC=$(getent passwd "${SUDO_USER:-chris}" | cut -d: -f6)
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"
-case $(hostname -s) in
-  db2) ;;
-  *) die "this is $(hostname): standby.sh is for db2 only (db1: primary.sh)" ;;
+case $H in
+  db2|db3) ;;
+  *) die "this is $(hostname): standby.sh is for db2 and db3 (db1: primary.sh)" ;;
 esac
 [ -x "$ORACLE_HOME/bin/rman" ] || die "no $ORACLE_HOME/bin/rman: first dg/db_host.sh"
 ora() { runuser -l oracle -c "$1"; }
@@ -27,6 +30,9 @@ sqlsys() { runuser -l oracle -c "sqlplus -s / as sysdba"; }
 # running or not: asked to the instance itself (the names of its processes differ by version)
 running() { printf 'set heading off feedback off pages 0\nselect status from v$instance;\n' | sqlsys 2>/dev/null | grep -qE '^(STARTED|MOUNTED|OPEN)'; }
 dgm() { runuser -l oracle -c "dgmgrl -silent /"; }
+# the next step on db1: the broker of db2 (§8), or db3 added to it (§15)
+NEXT="sudo bash ~/broker.sh (docs/ODIGIES_DG.md §8)"
+[ "$H" = db3 ] && NEXT="sudo bash ~/third.sh --broker (docs/ODIGIES_DG.md §15)"
 
 echo "== the password file of db1"
 PW=$ORACLE_HOME/dbs/orapw$SID
@@ -41,7 +47,7 @@ NET=$ORACLE_HOME/network/admin
 cat > "$NET/listener.ora" <<LSNR
 LISTENER =
   (DESCRIPTION_LIST =
-    (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db2.home.lan)(PORT = 1521)))
+    (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = $H.home.lan)(PORT = 1521)))
     (DESCRIPTION = (ADDRESS = (PROTOCOL = IPC)(KEY = EXTPROC1521))))
 # static: RMAN connects to the instance while it is only started (NOMOUNT); the broker starts it when it is down
 SID_LIST_LISTENER =
@@ -54,11 +60,14 @@ BANK_DB1 = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db1.home.lan)(PORT 
   (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANK_DB1)))
 BANK_DB2 = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db2.home.lan)(PORT = 1521))
   (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANK_DB2)(UR = A)))
+BANK_DB3 = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db3.home.lan)(PORT = 1521))
+  (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANK_DB3)(UR = A)))
 # the PDB of the bank on whichever host it is open
 BANKPDB = (DESCRIPTION = (CONNECT_TIMEOUT = 5)(RETRY_COUNT = 3)(FAILOVER = on)
   (ADDRESS_LIST = (LOAD_BALANCE = off)
     (ADDRESS = (PROTOCOL = TCP)(HOST = db1.home.lan)(PORT = 1521))
-    (ADDRESS = (PROTOCOL = TCP)(HOST = db2.home.lan)(PORT = 1521)))
+    (ADDRESS = (PROTOCOL = TCP)(HOST = db2.home.lan)(PORT = 1521))
+    (ADDRESS = (PROTOCOL = TCP)(HOST = db3.home.lan)(PORT = 1521)))
   (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANKPDB)))
 TNS
 chown oracle:oinstall "$NET/listener.ora" "$NET/tnsnames.ora"
@@ -81,7 +90,7 @@ else
   grep -q "^$SID:" /etc/oratab || echo "$SID:$ORACLE_HOME:Y" >> /etc/oratab
 
   echo "== RMAN DUPLICATE FOR STANDBY FROM ACTIVE DATABASE (some 10-30 minutes)"
-  echo "   RMAN asks the password of SYS: twice (target: db1, auxiliary: db2; the same one)"
+  echo "   RMAN asks the password of SYS: twice (target: db1, auxiliary: $H; the same one)"
   RMF=$ORACLE_BASE/dup_standby.rman
   cat > "$RMF" <<RMAN
 run {
@@ -96,25 +105,25 @@ run {
       set control_files = '$ORACLE_BASE/oradata/$UNIQUE/control01.ctl', '$ORACLE_BASE/fast_recovery_area/$UNIQUE/control02.ctl'
       set audit_file_dest = '$ORACLE_BASE/admin/$SID/adump'
       set fal_server = 'BANK_DB1'
-      set local_listener = '(ADDRESS=(PROTOCOL=TCP)(HOST=db2.home.lan)(PORT=1521))'
+      set local_listener = '(ADDRESS=(PROTOCOL=TCP)(HOST=$H.home.lan)(PORT=1521))'
       set log_archive_dest_2 = ''
     nofilenamecheck;
 }
 RMAN
   chown oracle:oinstall "$RMF"
-  ora "rman target sys@BANK_DB1 auxiliary sys@BANK_DB2 cmdfile=$RMF log=$ORACLE_BASE/dup_standby.log" \
+  ora "rman target sys@BANK_DB1 auxiliary sys@$UNIQUE cmdfile=$RMF log=$ORACLE_BASE/dup_standby.log" \
     || die "RMAN failed: $ORACLE_BASE/dup_standby.log (its end: sudo tail -40 $ORACLE_BASE/dup_standby.log)"
   rm -f "$ORACLE_HOME/dbs/init$SID.ora"
 fi
 
 echo "== the broker started"
-sqlsys <<'SQL'
+sqlsys <<SQL
 whenever sqlerror exit failure
 set feedback off
 alter system set dg_broker_start = TRUE scope = both;
 -- the services registered with the listener of this host (the spfile of db1 says LISTENER_BANK: an alias that
 -- only the tnsnames.ora of db1 knows; without it bank_ro was not reachable here: ORA-12514)
-alter system set local_listener = '(ADDRESS=(PROTOCOL=TCP)(HOST=db2.home.lan)(PORT=1521))' scope = both;
+alter system set local_listener = '(ADDRESS=(PROTOCOL=TCP)(HOST=$H.home.lan)(PORT=1521))' scope = both;
 alter system register;
 alter system set standby_file_management = AUTO scope = both;
 SQL
@@ -124,13 +133,13 @@ SQL
 FB=$(printf 'set heading off feedback off pages 0\nselect flashback_on from v$database;\n' | sqlsys | tr -d '[:space:]')
 if [ "$FB" = YES ]; then
   echo "== flashback: on"
-elif echo "show configuration;" | dgm | grep -qi "bank_db2"; then  # (the member: its words may be Greek)
+elif echo "show configuration;" | dgm | grep -qi "${UNIQUE,,}"; then  # (the member: its words may be Greek)
   echo "== flashback: the apply stopped a moment"
-  echo "edit database bank_db2 set state='APPLY-OFF';" | dgm
+  echo "edit database ${UNIQUE,,} set state='APPLY-OFF';" | dgm
   printf 'whenever sqlerror continue\nalter database flashback on;\n' | sqlsys
-  echo "edit database bank_db2 set state='APPLY-ON';" | dgm
+  echo "edit database ${UNIQUE,,} set state='APPLY-ON';" | dgm
 else
-  echo "== flashback: not yet (first the broker: sudo bash ~/broker.sh on db1; then this again)"
+  echo "== flashback: not yet (first the broker on db1: $NEXT; then this again)"
 fi
 
 echo "== the database with the VM: systemd oracle-bank"
@@ -163,4 +172,4 @@ systemctl daemon-reload
 systemctl enable -q oracle-bank
 
 printf 'set lines 160\ncol name for a8\ncol db_unique_name for a12\nselect name, db_unique_name, database_role, open_mode, flashback_on from v$database;\n' | sqlsys
-echo "== $UNIQUE ready. Next on db1: sudo bash ~/broker.sh (docs/ODIGIES_DG.md §8)"
+echo "== $UNIQUE ready. Next on db1: $NEXT"

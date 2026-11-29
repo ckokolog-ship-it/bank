@@ -71,10 +71,10 @@ def test_export_and_import():
 
 def test_standby_and_broker():
     s, b = text('standby.sh'), text('broker.sh')
-    assert 'db2) ;;' in s and 'for standby from active database' in s and "db_unique_name = '$UNIQUE'" in s
+    assert 'db2|db3) ;;' in s and 'for standby from active database' in s and "db_unique_name = '$UNIQUE'" in s
     assert 'orapw$SID' in s and 'BANK_DB2_DGMGRL' in s.replace('${UNIQUE}', 'BANK_DB2')
     # RMAN asks the passwords: never on its command line
-    assert 'rman target sys@BANK_DB1 auxiliary sys@BANK_DB2 ' in s and not re.search(r'sys/\S', s)
+    assert 'rman target sys@BANK_DB1 auxiliary sys@$UNIQUE ' in s and not re.search(r'sys/\S', s)
     assert 'db1) ;;' in b and 'create configuration bank' in b and 'enable configuration' in b
     assert 'dgmgrl -silent /' in b
 
@@ -139,7 +139,7 @@ def test_local_listener_by_address():
     # LISTENER_BANK (dbca) went to db2 with the spfile; its tnsnames.ora did not know it: bank_ro not registered
     assert "(HOST=db1.home.lan)(PORT=1521))'' scope = both" in text('primary.sh')
     s = text('standby.sh')
-    assert s.count("local_listener = '(ADDRESS=(PROTOCOL=TCP)(HOST=db2.home.lan)(PORT=1521))'") == 2
+    assert s.count("local_listener = '(ADDRESS=(PROTOCOL=TCP)(HOST=$H.home.lan)(PORT=1521))'") == 2
 
 
 def test_the_applications_to_bank_rw():
@@ -192,3 +192,24 @@ def test_another_schema_to_its_pdb():
     assert 'grant execute on sys.dbms_crypto to mm;' in i and 'grant read, write on directory data_pump_dir to mm;' in i
     for s in (e, i):
         assert not re.search(r'(?i)identified by|password=', s), 'the passwords: asked by expdp / impdp only'
+
+
+def test_db3_the_third_member():
+    st = text('standby.sh')
+    assert 'db2|db3) ;;' in st and 'UNIQUE=BANK_${H^^}' in st
+    assert 'BANK_DB2' not in st.split('cat > "$NET/tnsnames.ora"')[0].split('UNIQUE=')[1].split('\n')[0]
+    assert 'HOST = $H.home.lan' in st and 'auxiliary sys@$UNIQUE' in st and 'BANK_DB3 = (DESCRIPTION' in st
+    assert 'db2.home.lan)(PORT=1521))' not in st          # the address of the host, not db2's
+    h = text('db_host.sh')
+    assert '192.168.178.223 db3.home.lan db3 # bank-hosts' in h and '.223 (db3)' in h
+    t = text('third.sh')
+    assert 'db1|db2) ;;' in t and '--broker' in t
+    assert "add database BANK_DB3 as connect identifier is BANK_DB3;" in t
+    assert "LogXptMode = 'ASYNC'" in t and "enable database BANK_DB3;" in t
+    assert 'tnsnames.ora.before-db3' in t or '$TNS.before-db3' in t
+    for f in ('adg.sh', 'oracle_unit.sh'):
+        assert 'db1|db2|db3)' in text(f), f
+    d = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
+    for c in ('## 15. Disaster recovery', '-Names db3', '192.168.178.223/24', 'third.sh --broker', 'failover to BANK_DB3;',
+              'disable fast_start failover force;'):
+        assert c in d, c

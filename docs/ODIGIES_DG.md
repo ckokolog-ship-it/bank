@@ -638,3 +638,152 @@ sudo systemctl restart weblogic-forms mm-api
   στον db1 (επόμενο βήμα).
 - **Πίσω στη Free:** το αντίγραφο `tnsnames.ora.<ώρα>.bak` του domain στη θέση του `tnsnames.ora`, και
   `sudo systemctl restart weblogic-forms mm-api` (μόνο αν δεν έχουν γίνει πωλήσεις στο Data Guard στο μεταξύ).
+
+## 15. Disaster recovery: τρίτο μέλος, ο db3 στον i9
+
+Ο db1 και ο db2 είναι στον **ίδιο υπολογιστή** (lenovo-p51). Το Data Guard τους προστατεύει από την πτώση ενός VM, όχι
+από την απώλεια του lenovo. Ο **db3** (192.168.178.223) είναι ένα τρίτο αντίγραφο της BANK, σε **άλλο υπολογιστή**, τον
+i9:
+
+| Μέλος | Πού | Ρόλος | Μεταφορά redo |
+|---|---|---|---|
+| `BANK_DB1` | lenovo | primary | |
+| `BANK_DB2` | lenovo | standby, ο στόχος του Fast-Start Failover | SYNC (`FASTSYNC`): κανένα commit δεν χάνεται |
+| `BANK_DB3` | **i9** | standby του DR | **ASYNC**: ένα commit δεν περιμένει τον άλλο υπολογιστή |
+
+Αν πέσει ένα VM, ο observer κάνει μόνος του failover στον db2, όπως πριν. Αν χαθεί όλος ο lenovo, κάνεις **εσύ**
+failover στον db3 (§15.8).
+
+### 15.1 Η IP είναι ελεύθερη (forms1)
+
+```bash
+ping -c 2 192.168.178.223          # πρέπει να ΜΗΝ απαντά
+```
+
+### 15.2 Το VM (i9, PowerShell)
+
+```powershell
+cd D:\RAC
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\vms.ps1 -Iso "D:\RAC\OracleLinux-R9-U8-x86_64-dvd.iso" -Names db3 -MemoryMB 8192 -Cpus 3 -DiskGB 100 -Adapter "Realtek USB 5GbE Family Controller"
+```
+
+Ζητά καινούργιο κωδικό για τον chris και τον root. Η εγκατάσταση θέλει 10–15 λεπτά. Ο i9 έχει περίπου 16 GB ελεύθερα:
+μετά τον db3 μένουν περίπου 8.
+
+### 15.3 Σταθερή IP (κονσόλα του db3 στο VirtualBox, ως chris)
+
+```bash
+CON=$(nmcli -t -f NAME,DEVICE con show --active | awk -F: '$2!="lo"{print $1; exit}')
+sudo nmcli con mod "$CON" ipv4.method manual ipv4.addresses 192.168.178.223/24 ipv4.gateway 192.168.178.1 ipv4.dns 192.168.178.1
+sudo nmcli con up "$CON"
+ip -4 addr | grep 192.168
+```
+
+### 15.4 Το zip και τα scripts
+
+Το zip της βάσης (`LINUX.X64_2326100_db_home.zip`). Από τον db1, αν είναι ακόμα στο home του chris (`ls ~/*.zip` εκεί),
+με ssh στον db3:
+
+```bash
+scp chris@192.168.178.221:LINUX.X64_2326100_db_home.zip ~/
+```
+
+ή από το PowerShell του lenovo: `scp "L:\Oracle\Oracle 21\LINUX.X64_2326100_db_home.zip" chris@192.168.178.223:`
+
+Από το **forms1** (ως oracle):
+
+```bash
+cd ~/bank && git pull
+scp dg/db_host.sh dg/standby.sh dg/adg.sh chris@192.168.178.223:
+for h in 192.168.178.221 192.168.178.222; do scp dg/third.sh chris@$h: ; done
+```
+
+### 15.5 Το λογισμικό στον db3 (ως chris)
+
+```bash
+sudo bash ~/db_host.sh 192.168.178.223 ~/LINUX.X64_2326100_db_home.zip
+```
+
+Το όνομα `db3`, τα ονόματα των άλλων στο `/etc/hosts`, τα πακέτα του Oracle, η θύρα 1521, και το λογισμικό 26ai
+(software only). Θέλει 15–30 λεπτά.
+
+### 15.6 Ο db1 και ο db2 μαθαίνουν τον db3 (ως chris, σε κάθε έναν)
+
+```bash
+sudo bash ~/third.sh
+```
+
+Προσθέτει τον db3 στο `/etc/hosts` και το `BANK_DB3` στο `tnsnames.ora`. Στο `BANKPDB` ο db3 μπαίνει τρίτη διεύθυνση.
+Το προηγούμενο αρχείο κρατιέται ως `tnsnames.ora.before-db3`.
+
+### 15.7 Ο standby στον db3
+
+**Στον db1**: το password file πάει στον db3, όπως στο §7:
+
+```bash
+sudo cp /u01/app/oracle/product/26ai/dbhome_1/dbs/orapwBANK ~/ && sudo chown chris: ~/orapwBANK
+scp ~/orapwBANK chris@192.168.178.223: && rm ~/orapwBANK
+```
+
+**Στον db3:**
+
+```bash
+sudo bash ~/standby.sh
+```
+
+Το ίδιο script με τον db2: το RMAN αντιγράφει τη βάση από τον db1 μέσα από το δίκτυο (10–30 λεπτά, γιατί περνά από
+υπολογιστή σε υπολογιστή), με `db_unique_name = BANK_DB3`. Ζητά **δύο φορές τον κωδικό του SYS** (τον ίδιο).
+
+**Στον db1**, ο db3 μπαίνει στον Broker:
+
+```bash
+sudo bash ~/third.sh --broker
+```
+
+**Στον db3** ξανά, για το flashback και το Active Data Guard:
+
+```bash
+sudo bash ~/standby.sh
+sudo bash ~/adg.sh
+```
+
+Έλεγχος (db1, ως oracle):
+
+```bash
+echo "show configuration" | dgmgrl -silent /
+```
+
+Πρέπει να δεις τρία μέλη (`BANK_DB1`, `bank_db2`, `BANK_DB3`) και, σε ένα-δύο λεπτά, `SUCCESS`. Στον db3:
+`select database_role, open_mode from v$database;` → `PHYSICAL STANDBY`, `READ ONLY WITH APPLY`.
+
+### 15.8 Αν χαθεί ο lenovo: failover στον db3
+
+Μόνο αν ο db1 **και** ο db2 είναι κάτω, και δεν γυρίζουν σύντομα. Στον db3 (ως oracle):
+
+```bash
+dgmgrl -silent /
+```
+
+```
+disable fast_start failover force;
+failover to BANK_DB3;
+show configuration;
+```
+
+Ο db3 γίνεται primary. Όταν ο lenovo γυρίσει, ο Broker κάνει `reinstate` τον db1 και τον db2 ως standbys (αν έχουν
+flashback): `reinstate database BANK_DB1;`, `reinstate database bank_db2;`. Μετά, με switchover, ο db1 γίνεται πάλι
+primary και ξαναμπαίνει το Fast-Start Failover (`dg/fsfo.sh`).
+
+Οι εφαρμογές (Forms, bk-api και mm-api στο k3s, PROPO) έχουν σήμερα στις διευθύνσεις τους μόνο τον db1 και τον db2. Για να
+βρίσκουν μόνες τους τον db3 μετά από failover, πρέπει να μπει και η τρίτη διεύθυνση στα connect strings. Αυτό είναι το
+επόμενο βήμα.
+
+### 15.9 Backups και Enterprise Manager για τον db3
+
+- **Backups:** ο db3 παίρνει backups μόνο αν γίνει primary. Το NFS πρέπει να τον αφήνει: στο **em1** ξανά το
+  `sudo bash ~/nfs_server.sh` (τώρα και η .223), και στον **db3**:
+  `sudo bash ~/nfs_client.sh` και `sudo bash ~/rman_setup.sh` (scp από το forms1: `backup/nfs_client.sh`,
+  `backup/rman_setup.sh`, `backup/rman_backup.sh`, `backup/rman_status.sh`).
+- **EM:** στον db3 `sudo bash ~/em_agent.sh` (scp `em/em_agent.sh`), και στην κονσόλα ο db3 στο Data Guard
+  ([ODIGIES_EM §5](ODIGIES_EM.md)).

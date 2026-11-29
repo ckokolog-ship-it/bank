@@ -16,10 +16,10 @@ VALIDATE=
 [ "$(id -un)" = oracle ] || { echo "== as oracle: sudo -iu oracle $(readlink -f "$0") $*" >&2; exit 1; }
 H=$(hostname -s)
 case $H in
-  db1|db2) DB=BANK; SID=BANK ;;
+  db1|db2|db3) DB=BANK; SID=BANK ;;
   rac1|rac2) DB=BANKRAC; SID=BANKRAC${H#rac} ;;
   em1) DB=EMCDB; SID=EMCDB ;;
-  *) echo "== this is $H: rman_status.sh is for db1, db2, rac1, rac2, em1" >&2; exit 1 ;;
+  *) echo "== this is $H: rman_status.sh is for db1, db2, db3, rac1, rac2, em1" >&2; exit 1 ;;
 esac
 export ORACLE_HOME=${ORACLE_HOME:-/u01/app/oracle/product/26ai/dbhome_1}
 export ORACLE_SID=$SID PATH=$ORACLE_HOME/bin:$PATH NLS_DATE_FORMAT='YYYY-MM-DD HH24:MI'

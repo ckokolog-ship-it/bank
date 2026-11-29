@@ -5,6 +5,7 @@
 #
 #   sudo ./db_host.sh 192.168.178.221 ~/LINUX.X64_2326100_db_home.zip      db1 (the primary)
 #   sudo ./db_host.sh 192.168.178.222 ~/LINUX.X64_2326100_db_home.zip      db2 (the standby)
+#   sudo ./db_host.sh 192.168.178.223 ~/LINUX.X64_2326100_db_home.zip      db3 (the standby of DR, on the i9)
 #
 # The zip: from the Windows of the laptop (scp, docs/ODIGIES_DG.md). It gives the VM its name (db1, db2: the last
 # number of the address less 220) and a fixed address (best first on the console: docs), the names of the others in
@@ -24,11 +25,11 @@ INVENTORY=/u01/app/oraInventory
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo $0 $*"
 case $(hostname -s) in
-  forms1*|k3s*) die "this is $(hostname): db_host.sh is for the new VMs db1, db2 only" ;;
+  forms1*|k3s*) die "this is $(hostname): db_host.sh is for the new VMs db1, db2, db3 only" ;;
 esac
 [ -f "$ZIP" ] || die "no zip $ZIP (scp it from the Windows: docs/ODIGIES_DG.md)"
 N=$(( ${IP##*.} - 220 ))
-[ "$N" -ge 1 ] 2>/dev/null || die "the address: 192.168.178.221 (db1) or .222 (db2)"
+[ "$N" -ge 1 ] 2>/dev/null || die "the address: 192.168.178.221 (db1), .222 (db2) or .223 (db3)"
 NAME=db$N
 
 echo "== $NAME ($IP): its name, a fixed address"
@@ -40,12 +41,14 @@ if ! ip -4 addr show | grep -q "inet $IP/"; then
   nmcli con up "$CON" >/dev/null
 fi
 
-echo "== /etc/hosts: forms1, db1, db2, the nodes of k3s"
+echo "== /etc/hosts: forms1, db1, db2, db3, em1, the nodes of k3s"
 sed -i '/# bank-hosts$/d' /etc/hosts
 cat >> /etc/hosts <<'HOSTS'
 192.168.178.200 forms1.home.lan forms1 # bank-hosts
 192.168.178.221 db1.home.lan db1 # bank-hosts
 192.168.178.222 db2.home.lan db2 # bank-hosts
+192.168.178.223 db3.home.lan db3 # bank-hosts
+192.168.178.236 em1.home.lan em1 # bank-hosts
 192.168.178.211 k3s1.home.lan k3s1 # bank-hosts
 192.168.178.212 k3s2.home.lan k3s2 # bank-hosts
 192.168.178.213 k3s3.home.lan k3s3 # bank-hosts
