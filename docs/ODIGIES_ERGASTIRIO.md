@@ -15,6 +15,7 @@
 7. [Οι κωδικοί: πού βρίσκεται ο καθένας](#7-οι-κωδικοί-πού-βρίσκεται-ο-καθένας)
 8. [Ο έλεγχος της ημέρας](#8-ο-έλεγχος-της-ημέρας)
 9. [Προβλήματα που έχουμε ήδη δει](#9-προβλήματα-που-έχουμε-ήδη-δει)
+10. [Μετά από διακοπή ρεύματος](#10-μετά-από-διακοπή-ρεύματος)
 
 ---
 
@@ -382,3 +383,49 @@ Backup & Recovery**.
 | Μια εντολή «δεν βρίσκεται» ή «unknown user oracle» | είσαι σε άλλο μηχάνημα (π.χ. το MobaXterm έκλεισε ένα tab) | `hostname` πριν από κάθε βήμα |
 | `em1 does not answer on 4903` (em_agent.sh), ή «emctl: No such file» | ο OMS του EM είναι κάτω· το `emctl` του είναι στο `/u01/app/oracle/middleware/oms_home/bin` | `sudo -iu oracle /u01/app/oracle/middleware/oms_home/bin/emctl start oms` (5–10 λεπτά) |
 | Ο Data Guard γράφει `ORA-16853` (apply lag) μετά από boot του standby | ο standby καλύπτει τη διαφορά | περιμένεις λίγα λεπτά, μετά `SUCCESS` |
+
+## 10. Μετά από διακοπή ρεύματος
+
+Οι υπολογιστές ανάβουν μόνοι τους όταν έρθει το ρεύμα (ρύθμιση του BIOS). Μέσα στα VMs σχεδόν όλα ξεκινούν μόνα τους: οι
+βάσεις (`oracle-bank`, `oracle-em`, το Clusterware του RAC), ο OMS και οι agents, το k3s με όλα τα pods, τα Forms, τα
+timers των backups. Τα **VMs** όμως δεν ξεκινούν μόνα τους με τα Windows: αυτό το κάνει το **`k8s/autostart.ps1`**.
+
+### Μία φορά, σε κάθε υπολογιστή (PowerShell, στον φάκελο με το `autostart.ps1`)
+
+```powershell
+# lenovo-p51: οι βάσεις πρώτα, μετά το forms1, μετά το k3s
+powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "db1,db2;OracleLinux9;k3s1,k3s2,k3s3"
+
+# i9: το em1 πρώτα (ο δίσκος των backups), μετά το RAC, μετά ο db3
+powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "em1;rac1,rac2;db3"
+
+# DR site
+powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "racdr"
+```
+
+- Τα ονόματα είναι αυτά του **VirtualBox Manager** (στον lenovo το forms1 λέγεται `OracleLinux9`).
+- Το `;` χωρίζει τις ομάδες, που ξεκινούν με τη σειρά, με 2 λεπτά ανάμεσα (`-DelaySec`). Το `,` βάζει VMs στην ίδια
+  ομάδα: ξεκινούν μαζί.
+- Ζητά **τον κωδικό του χρήστη των Windows**, μία φορά. Η εργασία τρέχει ως αυτός ο χρήστης (τα VMs του VirtualBox είναι
+  δικά του), και χωρίς να κάνει κανείς login. Τον κωδικό τον κρατούν τα Windows, όχι κάποιο αρχείο.
+- Ένα VM που τρέχει ήδη το αφήνει όπως είναι.
+
+Δοκιμή χωρίς επανεκκίνηση: `Start-ScheduledTask -TaskName 'VirtualBox VMs autostart'`, και μετά το `autostart.log` δίπλα
+στο script. Αφαίρεση: `-Remove`.
+
+### Το `/backup` γίνεται mount μόνο του
+
+Μετά από διακοπή ρεύματος, οι db1, db2, db3 και ο rac1/rac2 μπορεί να ξεκινήσουν πριν από το em1. Το `/backup` είναι
+ρυθμισμένο με **automount** (`backup/nfs_client.sh`): γίνεται mount την πρώτη φορά που θα το χρειαστεί ένα backup,
+όποτε κι αν ανέβει το em1. Για τους hosts που στήθηκαν πριν από αυτό, μία φορά σε καθέναν (ως chris):
+`sudo bash ~/nfs_client.sh` (το νέο, από το forms1).
+
+### Έλεγχος μετά το ρεύμα (σε 10–15 λεπτά)
+
+Ο [έλεγχος της ημέρας](#8-ο-έλεγχος-της-ημέρας) (§8): τα pods, το `show configuration` του Data Guard, το RAC, ο EM.
+Αν ο Data Guard γράφει `WARNING` για λίγα λεπτά, οι standbys καλύπτουν τη διαφορά. Δεν γίνεται failover όταν πέφτουν όλα
+μαζί: ο db1 ξεκινά ξανά ως primary.
+
+Ένα μικρό **UPS** για τον lenovo (εκεί είναι ο primary) καλύπτει τα σύντομα τρεμοπαίγματα του ρεύματος, που είναι και
+τα πιο συχνά.
+
