@@ -29,9 +29,12 @@ for h in 192.168.178.221 192.168.178.222 192.168.178.231 192.168.178.232 192.168
 Μετά, όποτε θες (ως chris):
 
 ```bash
-sudo -iu oracle rman_status.sh              # η εικόνα σε λίγα δευτερόλεπτα
-sudo -iu oracle rman_status.sh --validate   # και διαβάζει τα backups σαν restore (λίγα λεπτά)
+sudo -iu oracle /usr/local/bin/rman_status.sh              # η εικόνα σε λίγα δευτερόλεπτα
+sudo -iu oracle /usr/local/bin/rman_status.sh --validate   # και διαβάζει τα backups σαν restore (λίγα λεπτά)
 ```
+
+Με όλη τη διαδρομή, γιατί στο login του oracle το `PATH` δεν περιέχει το `/usr/local/bin` (το `.bash_profile`
+του oracle βάζει μόνο το Oracle home).
 
 Τι δείχνει:
 

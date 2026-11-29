@@ -2,6 +2,7 @@
 # rman_status.sh -- the state of the backups of the database of this host, as oracle (no password: / as sysdba);
 # only reads, changes nothing (docs/ODIGIES_BACKUP_ELEGXOS.md):
 #
+#   sudo -iu oracle /usr/local/bin/rman_status.sh   (the whole path: /usr/local/bin is not in the PATH of oracle)
 #   rman_status.sh            on db1 or db2 (BANK), rac1 or rac2 (BANKRAC), em1 (EMCDB)
 #   rman_status.sh --validate and a restore ... validate (reads the backups as a restore would: some minutes)
 #
