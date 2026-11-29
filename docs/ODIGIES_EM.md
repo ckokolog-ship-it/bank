@@ -172,8 +172,8 @@ BANKRAC1/BANKRAC2, το ASM, τους listeners και τα SCAN listeners) → 
 
 | Εντολή | |
 |---|---|
-| `/u01/app/oracle/middleware/bin/emctl status oms` | ζει ο EM; |
-| `/u01/app/oracle/middleware/bin/emctl stop oms -all` / `start oms` | σταμάτημα / ξεκίνημα |
+| `/u01/app/oracle/middleware/oms_home/bin/emctl status oms` | ζει ο EM; |
+| `/u01/app/oracle/middleware/oms_home/bin/emctl stop oms -all` / `start oms` | σταμάτημα / ξεκίνημα |
 | `/u01/app/oracle/agent/agent_inst/bin/emctl status agent` | ο agent (στο em1 και σε κάθε μηχάνημα του §4) |
 | `sudo systemctl status oracle-em` | η βάση του repository |
 
