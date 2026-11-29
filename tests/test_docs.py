@@ -60,3 +60,11 @@ def test_the_doc_of_the_passwords():
     assert not re.search(r'-sys_pwd\s+\S|-new_pwd\s+\S', d)
     for link in re.findall(r'\]\(([A-Z_]+\.md)\)', d):
         assert os.path.exists(os.path.join(ROOT, 'docs', link)), link
+
+
+def test_the_repos_of_oracle_on_forms1():
+    # mini-market and PROPOApplication are in the home of oracle on forms1: cd ~/mini-market (chris) found nothing
+    with open(os.path.join(ROOT, 'docs', 'ODIGIES_ERGASTIRIO.md'), encoding='utf-8') as f:
+        d = f.read()
+    assert 'cd ~/mini-market' not in d and 'cd ~/PROPOApplication' not in d
+    assert 'sudo ~oracle/mini-market/k3s/ship.sh' in d and 'sudo ~oracle/PROPOApplication/k3s/ship.sh' in d
