@@ -232,3 +232,10 @@ def test_the_applications_find_db3():
               'switchover to BANK_DB1;', 'enable fast_start failover;'):
         assert c in doc, c
     assert doc.index('switchover to BANK_DB3;') < doc.rindex('switchover to BANK_DB1;') < doc.rindex('enable fast_start failover;')
+
+
+def test_the_dr_drill_disables_fsfo_before_the_validate():
+    # validate database BANK_DB3 said "No" while FSFO was on (db3 is not its target)
+    doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
+    sec = doc[doc.index('### 15.10'):doc.index('### 15.11')]
+    assert sec.index('disable fast_start failover;') < sec.index('validate database BANK_DB3;') < sec.index('switchover to BANK_DB3;')

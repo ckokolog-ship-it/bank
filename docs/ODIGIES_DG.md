@@ -808,22 +808,27 @@ dgmgrl sys@BANK_DB1            # ζητά τον κωδικό του SYS
 
 ```
 show configuration;
+disable fast_start failover;
 validate database BANK_DB3;
 ```
 
-Το `validate` πρέπει να γράφει **«Ready for Switchover: Yes»**. Αν όχι, σταματάς εδώ και κοιτάς τι λέει.
-
-Το Fast-Start Failover επιτρέπει switchover μόνο στον στόχο του (τον db2). Γι' αυτό το κλείνεις για λίγο:
+Πρώτα κλείνει το Fast-Start Failover: όσο είναι ανοιχτό, ο Broker επιτρέπει switchover μόνο στον στόχο του (τον db2), και
+το `validate` του db3 γράφει «Όχι» («η βάση δεν είναι ο τρέχων στόχος»). Μετά το `validate` πρέπει να γράφει
+**«Ready for Switchover: Yes»** («Έτοιμο για εναλλαγή: Ναι»). Αν όχι, σταματάς εδώ, ξανανοίγεις το Fast-Start Failover
+(`enable fast_start failover;`) και κοιτάς τι λέει.
 
 ```
-disable fast_start failover;
 switchover to BANK_DB3;
 show configuration;
 ```
 
+Θέλει 2–5 λεπτά. Για λίγα λεπτά μετά, ο BANK_DB1 μπορεί να γράφει `ORA-16854` (`WARNING`): ξαναξεκίνησε ως standby και
+περιμένει το πρώτο redo από τον άλλο υπολογιστή. Μετά `SUCCESS`.
+
 Τώρα ο **BANK_DB3** είναι primary, στον i9. Έλεγχος των εφαρμογών:
 
 - forms1, ως oracle: `cd ~/bank && bash dg/apps_forms.sh`. Ο έλεγχος στο τέλος πρέπει να γράφει **db3** και **PRIMARY**.
+  Μετά, ως chris: `sudo systemctl restart weblogic-forms`.
 - Η τράπεζα στο k3s (`http://192.168.178.211/`): login, και μια κίνηση.
 - Το mini market (`:8300`) και το PROPO (`:3000`) ανοίγουν.
 
@@ -836,8 +841,11 @@ show configuration;
 show fast_start failover;
 ```
 
-Στο τέλος: `BANK_DB1` primary, **SUCCESS**, και Fast-Start Failover **Enabled** με στόχο τον `bank_db2`. Ο observer
-(forms1) τον βλέπει μόνος του.
+Στο τέλος: `BANK_DB1` primary, **SUCCESS** (μετά από 2–3 λεπτά: πρώτα `ORA-16854` στον bank_db3, όσο ξαναξεκινά ως
+standby), και Fast-Start Failover **Enabled** με στόχο τον `bank_db2`. Ο observer (forms1) τον βλέπει μόνος του.
+
+Η πρώτη δοκιμή (29/11/2026): switchover στον db3 σε περίπου 5 λεπτά, οι Forms (`db3 PRIMARY`), η τράπεζα, το mini market
+και το PROPO δούλεψαν από τον i9, και μετά switchover πίσω.
 
 Αν κάτι μείνει στη μέση (π.χ. ο db1 δεν ξεκινά ως standby), ο Broker το λέει στο `show configuration`. Συνήθως ένα
 `show database BANK_DB1;` δείχνει το λάθος, και ένα `reinstate database BANK_DB1;` το διορθώνει.
