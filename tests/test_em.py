@@ -93,3 +93,14 @@ def test_the_guide():
     assert 'em_host.sh' in g and 'em_oms.sh' in g and '7803/em' in g and 'tmux' in g
     assert 'LINUX.X64_2326100_db_home.zip' in g, 'the way out when 19c does not install on OL9'
     assert 'em_agent.sh' in g and 'Data Guard Administration' in g and 'password dbsnmp' in g and 'BANKRAC' in g
+
+
+def test_the_emctl_of_the_oms_home():
+    # EM 24ai: the OMS in middleware/oms_home -- middleware/bin/emctl did not exist, EM was never stopped or started
+    s = text('em_oms.sh')
+    assert '"$MW/oms_home/bin/emctl"' in s and 'emctl_of' in s
+    b = open(os.path.join(EM, '..', 'backup', 'rman_setup_em.sh'), encoding='utf-8').read()
+    assert '"$MW/oms_home/bin/emctl"' in b and 'EM is down: emctl start oms' in b
+    for d in ('ODIGIES_EM.md', 'ODIGIES_ERGASTIRIO.md'):
+        t = open(os.path.join(EM, '..', 'docs', d), encoding='utf-8').read()
+        assert 'middleware/oms_home/bin/emctl' in t and 'middleware/bin/emctl' not in t, d

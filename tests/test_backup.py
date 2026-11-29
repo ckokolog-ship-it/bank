@@ -104,7 +104,7 @@ def test_emcdb():
     s = text('rman_setup_em.sh')
     assert 'die "as root' in s and '"$(hostname -s)" = em1' in s and 'findmnt -n /backup' in s
     # archive log mode: EM stopped first, started again
-    assert s.index('stop oms -all') < s.index('alter database archivelog') < s.index('$EMCTL start oms')
+    assert s.index('stop oms -all') < s.index('alter database archivelog') < s.index('EM started again')
     assert 'startup mount' in s and "log_mode || '/' || status" in s and '|| :' not in s
     for c in ('recovery window of 7 days', 'backed up 1 times to device type disk', 'BK_DB=$DB',
               "using file ''$ORACLE_BASE/oradata/$DB/bct_$DB.chg'' reuse"):

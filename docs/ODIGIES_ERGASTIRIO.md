@@ -352,7 +352,7 @@ echo "show configuration" | dgmgrl -silent /
 srvctl status database -db BANKRAC
 
 # em1: ο EM και ο χώρος των backups
-sudo -iu oracle /u01/app/oracle/middleware/bin/emctl status oms
+sudo -iu oracle /u01/app/oracle/middleware/oms_home/bin/emctl status oms
 df -h /backup; ls -lt /backup/*/logs | head
 
 # τα backups: ποια timers τρέχουν (σε db1, db2, rac1, rac2, em1)
@@ -373,4 +373,5 @@ Backup & Recovery**.
 | Ένα pod με `ErrImageNeverPull` | το image δεν έφτασε σε αυτόν τον κόμβο | ξανά το `ship.sh` από το forms1 |
 | `read-only file system` σε Secret του k3s | mount στο `/run/secrets` | τα Secrets μπαίνουν αλλού (π.χ. `/etc/<app>`) |
 | Μια εντολή «δεν βρίσκεται» ή «unknown user oracle» | είσαι σε άλλο μηχάνημα (π.χ. το MobaXterm έκλεισε ένα tab) | `hostname` πριν από κάθε βήμα |
+| `em1 does not answer on 4903` (em_agent.sh), ή «emctl: No such file» | ο OMS του EM είναι κάτω· το `emctl` του είναι στο `/u01/app/oracle/middleware/oms_home/bin` | `sudo -iu oracle /u01/app/oracle/middleware/oms_home/bin/emctl start oms` (5–10 λεπτά) |
 | Ο Data Guard γράφει `ORA-16853` (apply lag) μετά από boot του standby | ο standby καλύπτει τη διαφορά | περιμένεις λίγα λεπτά, μετά `SUCCESS` |

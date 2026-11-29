@@ -24,6 +24,9 @@ DB=EMCDB
 ORACLE_BASE=/u01/app/oracle
 DB_HOME=$ORACLE_BASE/product/26ai/dbhome_1
 MW=$ORACLE_BASE/middleware
+# the emctl of the OMS: middleware/oms_home in EM 24ai (middleware/bin in 13c); empty: no OMS here
+EMCTL=
+for e in "$MW/oms_home/bin/emctl" "$MW/bin/emctl"; do [ -x "$e" ] && { EMCTL=$e; break; }; done
 FRA=$ORACLE_BASE/fast_recovery_area
 DEST=/backup/$DB
 SRC=$(dirname "$(readlink -f "$0")")
@@ -50,7 +53,7 @@ if ! [[ $STATE =~ ARCHIVELOG/OPEN$ ]] && grep -q 'ORA-01034' <<<"$STATE"; then
   echo "   $DB is down: started (oracle-em), then EM"
   systemctl reset-failed oracle-em 2>/dev/null || true
   systemctl start oracle-em || die "systemctl start oracle-em failed: journalctl -u oracle-em -b -n 20"
-  [ -x "$MW/bin/emctl" ] && { runuser -l oracle -c "$MW/bin/emctl start oms" || echo "   (emctl start oms failed: again by hand, as oracle)"; }
+  [ -n "$EMCTL" ] && { runuser -l oracle -c "$EMCTL start oms" || echo "   (emctl start oms failed: again by hand, as oracle)"; }
   STATE=$(q "select log_mode || '/' || status from v\$database, v\$instance;")
 fi
 case $STATE in
@@ -72,13 +75,12 @@ exit
 SQL
     echo "   the recovery area: $FRA (20 GB)"
   fi
-  EMCTL=
-  [ -x "$MW/bin/emctl" ] && EMCTL=$MW/bin/emctl
+  [ -n "$EMCTL" ] || echo "   (no emctl of the OMS in $MW: EM not stopped -- it may need emctl start oms after)"
   if [ -n "$EMCTL" ]; then
     echo "   EM stopped for some minutes (emctl stop oms -all)"
     runuser -l oracle -c "$EMCTL stop oms -all" || true
   fi
-  D "sqlplus -s / as sysdba" <<'SQL' || die "archive log mode failed (above); EM: sudo -iu oracle /u01/app/oracle/middleware/bin/emctl start oms"
+  D "sqlplus -s / as sysdba" <<'SQL' || die "archive log mode failed (above); EM: sudo -iu oracle ${EMCTL:-/u01/app/oracle/middleware/oms_home/bin/emctl} start oms"
 whenever sqlerror exit failure
 shutdown immediate
 startup mount
@@ -164,5 +166,10 @@ if [ -n "$NOW" ]; then
   echo "== a first backup now (level 0: some minutes)"
   systemctl start $U@level0.service || die "the backup failed: journalctl -u $U@level0 -n 50"
   systemctl status $U@level0.service --no-pager -n 15 || true
+fi
+# EM up (a reboot of em1, or an archive log mode of before that could not find the OMS: it stayed down)
+if [ -n "$EMCTL" ] && ! runuser -l oracle -c "$EMCTL status oms" 2>/dev/null | grep -qi "is up"; then
+  echo "== EM is down: emctl start oms (5-10 minutes)"
+  runuser -l oracle -c "$EMCTL start oms" || echo "   (emctl start oms failed: again by hand, as oracle: $EMCTL start oms)"
 fi
 echo "== the backups of $DB on em1. Their logs: $DEST/logs"

@@ -17,6 +17,8 @@ SRC=${1:?the folder with the zips V1046951-01.zip ... V1046955-01.zip}
 STAGE=/home/oracle/em-stage
 ORACLE_BASE=/u01/app/oracle
 MW=$ORACLE_BASE/middleware
+# the emctl of the OMS: EM 24ai puts the OMS in middleware/oms_home (the home of 13c: middleware itself)
+emctl_of() { for e in "$MW/oms_home/bin/emctl" "$MW/bin/emctl"; do [ -x "$e" ] && { echo "$e"; return 0; }; done; return 1; }
 AGENT=$ORACLE_BASE/agent
 INVENTORY=/u01/app/oraInventory
 die() { echo "== $*" >&2; exit 1; }
@@ -45,9 +47,9 @@ if [ ! -x "$STAGE/em24100_linux64.bin" ]; then
 fi
 [ -x "$STAGE/em24100_linux64.bin" ] || die "no em24100_linux64.bin after the unzip (its files: $(ls "$STAGE" | tr '\n' ' '))"
 
-if [ -x "$MW/bin/emctl" ]; then
+if EMCTL=$(emctl_of); then
   echo "== EM is installed already ($MW): its state"
-  O "$MW/bin/emctl status oms" || true
+  O "$EMCTL status oms" || true
   exit 0
 fi
 
@@ -154,7 +156,7 @@ O "cd '$STAGE' && ./em24100_linux64.bin -silent -responseFile '$RSP'"
 rc=$?
 set -e
 [ $rc = 0 ] || die "the installer: $rc (its logs: $INVENTORY/logs/, $MW/cfgtoollogs/cfgfw/; the keys of its template: $TPL/new_install.rsp)"
-[ -x "$MW/allroot.sh" ] && "$MW/allroot.sh"
-O "$MW/bin/emctl status oms" || true
+for a in "$MW/oms_home/allroot.sh" "$MW/allroot.sh"; do [ -x "$a" ] && { "$a"; break; }; done
+EMCTL=$(emctl_of) && O "$EMCTL status oms" || true
 echo "== EM ready: https://em1.home.lan:7803/em (or https://192.168.178.236:7803/em), user SYSMAN."
 echo "   Next: the agents on db1, db2, rac1, rac2 (docs/ODIGIES_EM.md §4)."
