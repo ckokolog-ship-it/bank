@@ -84,6 +84,9 @@ ls -lh /backup/BANK /backup/BANK/logs
 
 ## 5. Έλεγχος των backups (στον primary, ως oracle)
 
+Όλοι οι έλεγχοι, το `rman_status.sh` (μία εντολή σε κάθε μηχάνημα) και το σβήσιμο με το χέρι:
+**[ODIGIES_BACKUP_ELEGXOS](ODIGIES_BACKUP_ELEGXOS.md)**.
+
 ```bash
 rman target /
 ```

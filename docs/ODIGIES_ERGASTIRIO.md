@@ -310,7 +310,7 @@ scripts **ζητούν** τους κωδικούς (δεν φαίνονται) �
 | 9 | **RAC**: τα VMs, οι κοινοί δίσκοι, Grid Infrastructure, η βάση BANKRAC, η τράπεζα στο RAC | i9, rac1, rac2 | [ODIGIES_RAC](ODIGIES_RAC.md) (`rac/*.sh`) | `srvctl status database -db BANKRAC` |
 | 10 | **k3s**: τα VMs, οι κόμβοι, οι εφαρμογές | Windows, k3s1-3, forms1 | [ODIGIES_K8S](ODIGIES_K8S.md), και §3 εδώ | `k3s kubectl get pods -A` |
 | 11 | **Enterprise Manager**: το VM em1, η EMCDB, ο OMS, οι agents, οι στόχοι | i9, em1, όλα | [ODIGIES_EM](ODIGIES_EM.md) (`em/*.sh`) | η κονσόλα, όλοι οι στόχοι πράσινοι |
-| 12 | **Backups**: ο δίσκος στο em1, το NFS, το RMAN για BANK, BANKRAC, EMCDB | i9, em1, db1/2, rac1/2 | [ODIGIES_BACKUP](ODIGIES_BACKUP.md) (`backup/*.sh`) | `list backup summary` |
+| 12 | **Backups**: ο δίσκος στο em1, το NFS, το RMAN για BANK, BANKRAC, EMCDB | i9, em1, db1/2, rac1/2 | [ODIGIES_BACKUP](ODIGIES_BACKUP.md) (`backup/*.sh`), έλεγχος και σβήσιμο: [ODIGIES_BACKUP_ELEGXOS](ODIGIES_BACKUP_ELEGXOS.md) | `rman_status.sh` |
 
 Κάποια βήματα μπορούν να γίνουν και με άλλη σειρά. Το RAC (9) δεν εξαρτάται από το Data Guard. Το k3s (10) θέλει τις
 βάσεις μόνο για τις εφαρμογές που τις χρησιμοποιούν. Ο EM (11) έρχεται αφού υπάρχουν οι βάσεις που θα παρακολουθεί, και
