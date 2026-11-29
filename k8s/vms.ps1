@@ -53,10 +53,12 @@ try {
     vb storagectl $n --name SATA --add sata --controller IntelAhci --portcount 1
     vb storageattach $n --storagectl SATA --port 0 --device 0 --type hdd --medium $vdi
     vb storagectl $n --name IDE --add ide
-    # (its output not shown: VBoxManage prints the password in it; chris in wheel: sudo)
+    # (its output not shown: VBoxManage prints the password in it.) chris in wheel (sudo): the post-install command of
+    # VirtualBox runs in the installer, not in the new system (db3, the k3s nodes: "chris is not in the sudoers
+    # file") -- so in its root, /mnt/sysimage (chroot), and the plain one when there is no such folder
     $out = & $vbox unattended install $n --iso=$Iso --user=$User --password-file=$pwFile --full-user-name=$User `
        --hostname="$n.home.lan" --locale=en_US --country=GR --time-zone=Europe/Athens `
-       --post-install-command="usermod -aG wheel $User" --start-vm=headless 2>&1
+       --post-install-command="if [ -d /mnt/sysimage/etc ]; then chroot /mnt/sysimage usermod -aG wheel $User; else usermod -aG wheel $User; fi" --start-vm=headless 2>&1
     if ($LASTEXITCODE -ne 0) { throw "VBoxManage unattended install $n (exit $LASTEXITCODE)" }
     Remove-Variable out
     Write-Host "   installing (headless)"

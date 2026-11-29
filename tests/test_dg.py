@@ -213,3 +213,11 @@ def test_db3_the_third_member():
     for c in ('## 15. Disaster recovery', '-Names db3', '192.168.178.223/24', 'third.sh --broker', 'failover to BANK_DB3;',
               'disable fast_start failover force;'):
         assert c in d, c
+
+
+def test_the_flashback_waits_for_the_member_line():
+    # 'Connected to "BANK_DB3"' matched "bank_db3" before the broker knew db3: the flashback tried too early
+    s = text('standby.sh')
+    assert 'grep -qiE "^[[:space:]]+${UNIQUE,,} - "' in s and 'grep -qi "${UNIQUE,,}"' not in s
+    v = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'k8s', 'vms.ps1'), encoding='utf-8').read()
+    assert 'chroot /mnt/sysimage usermod -aG wheel $User' in v
