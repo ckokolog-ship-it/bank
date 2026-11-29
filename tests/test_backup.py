@@ -137,4 +137,5 @@ def test_the_doc_of_the_checks():
     for c in ('rman_status.sh', 'restore database validate;', 'report need backup;', 'delete obsolete;',
               'crosscheck backup;', 'delete expired backup;', 'RMAN-08137', 'ποτέ με `rm`', 'v$rman_backup_job_details'):
         assert c in d, c
+    assert 'sudo -iu oracle /usr/local/bin/rman_status.sh' in d and 'sudo -iu oracle rman_status.sh' not in d
     assert 'delete force' in d and 'Μην** χρησιμοποιήσεις `delete force`' in d
