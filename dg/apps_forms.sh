@@ -44,11 +44,12 @@ $ALIAS =
   (DESCRIPTION = (CONNECT_TIMEOUT = 5)(TRANSPORT_CONNECT_TIMEOUT = 3)(RETRY_COUNT = 20)(RETRY_DELAY = 3)
     (ADDRESS_LIST = (LOAD_BALANCE = off)(FAILOVER = on)
       (ADDRESS = (PROTOCOL = TCP)(HOST = 192.168.178.221)(PORT = 1521))
-      (ADDRESS = (PROTOCOL = TCP)(HOST = 192.168.178.222)(PORT = 1521)))
+      (ADDRESS = (PROTOCOL = TCP)(HOST = 192.168.178.222)(PORT = 1521))
+      (ADDRESS = (PROTOCOL = TCP)(HOST = 192.168.178.223)(PORT = 1521)))
     (CONNECT_DATA = (SERVICE_NAME = $SERVICE)))
 NEW
 mv "$TNS.new" "$TNS"
-echo "== $ALIAS in $TNS: $SERVICE on db1, db2"
+echo "== $ALIAS in $TNS: $SERVICE on db1, db2, db3"
 
 echo "== a check: /@$ALIAS (the wallet of the domain)"
 DBH=$(awk -F: '/^[A-Za-z0-9_]+:\// {print $2; exit}' /etc/oratab)

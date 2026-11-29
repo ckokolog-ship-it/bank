@@ -775,11 +775,71 @@ show configuration;
 flashback): `reinstate database BANK_DB1;`, `reinstate database bank_db2;`. Μετά, με switchover, ο db1 γίνεται πάλι
 primary και ξαναμπαίνει το Fast-Start Failover (`dg/fsfo.sh`).
 
-Οι εφαρμογές (Forms, bk-api και mm-api στο k3s, PROPO) έχουν σήμερα στις διευθύνσεις τους μόνο τον db1 και τον db2. Για να
-βρίσκουν μόνες τους τον db3 μετά από failover, πρέπει να μπει και η τρίτη διεύθυνση στα connect strings. Αυτό είναι το
-επόμενο βήμα.
+Οι εφαρμογές βρίσκουν τον νέο primary μόνες τους, αφού έχουν και τον db3 στις διευθύνσεις τους (§15.9).
 
-### 15.9 Backups και Enterprise Manager για τον db3
+### 15.9 Οι εφαρμογές βρίσκουν τον db3
+
+Τα connect strings όλων των εφαρμογών έχουν πλέον **και τις τρεις** διευθύνσεις (db1, db2, db3). Με `FAILOVER=on`
+δοκιμάζουν με τη σειρά και συνδέονται όπου τρέχει η υπηρεσία (`bank_rw`, `mm_rw`, `propo_rw`), δηλαδή στον primary. Για
+να το πάρουν, μία φορά μετά το `git pull`:
+
+| Εφαρμογή | Πού | Εντολή |
+|---|---|---|
+| Forms και Reports της τράπεζας | forms1, ως oracle | `cd ~/bank && bash dg/apps_forms.sh` |
+| Forms του mini market | forms1, ως oracle | `cd ~/bank && ALIAS=MM_DB SERVICE=mm_rw CHECK=mm_item bash dg/apps_forms.sh` |
+| bk-api (k3s) | forms1, μετά k3s1 | `sudo ~oracle/bank/k8s/ship_image.sh`, μετά `sudo ~/bank-k8s/deploy.sh <tag>` |
+| mm-api (k3s) | forms1, μετά k3s1 | `sudo ./k3s/ship.sh` (mini-market), μετά `sudo ~/mm-k3s/deploy.sh <tag>` |
+| PROPO (k3s) | forms1, μετά k3s1 | `sudo ~oracle/PROPOApplication/k3s/ship.sh`, μετά `sudo ~/propo-k3s/deploy.sh <tag>` |
+
+### 15.10 Δοκιμή DR: switchover στον db3 και πίσω
+
+Ο μόνος τρόπος να ξέρεις ότι το DR δουλεύει είναι να το δοκιμάσεις. Ένα **switchover** δεν χάνει τίποτα: ο db3 γίνεται
+primary, ο db1 standby, και μετά το ίδιο ανάποδα. Οι εφαρμογές σταματούν για 1–3 λεπτά σε κάθε αλλαγή, οπότε διάλεξε
+μια ώρα χωρίς κίνηση. Πρώτα το §15.9.
+
+Στον **db1**, ως oracle. Το switchover θέλει σύνδεση με κωδικό, γιατί ο Broker ξαναξεκινά βάσεις σε άλλα μηχανήματα:
+
+```bash
+dgmgrl sys@BANK_DB1            # ζητά τον κωδικό του SYS
+```
+
+```
+show configuration;
+validate database BANK_DB3;
+```
+
+Το `validate` πρέπει να γράφει **«Ready for Switchover: Yes»**. Αν όχι, σταματάς εδώ και κοιτάς τι λέει.
+
+Το Fast-Start Failover επιτρέπει switchover μόνο στον στόχο του (τον db2). Γι' αυτό το κλείνεις για λίγο:
+
+```
+disable fast_start failover;
+switchover to BANK_DB3;
+show configuration;
+```
+
+Τώρα ο **BANK_DB3** είναι primary, στον i9. Έλεγχος των εφαρμογών:
+
+- forms1, ως oracle: `cd ~/bank && bash dg/apps_forms.sh`. Ο έλεγχος στο τέλος πρέπει να γράφει **db3** και **PRIMARY**.
+- Η τράπεζα στο k3s (`http://192.168.178.211/`): login, και μια κίνηση.
+- Το mini market (`:8300`) και το PROPO (`:3000`) ανοίγουν.
+
+Πίσω, πάλι στο `dgmgrl sys@BANK_DB1` (ο db1 είναι standby, αλλά το dgmgrl δουλεύει από όποιο μέλος):
+
+```
+switchover to BANK_DB1;
+enable fast_start failover;
+show configuration;
+show fast_start failover;
+```
+
+Στο τέλος: `BANK_DB1` primary, **SUCCESS**, και Fast-Start Failover **Enabled** με στόχο τον `bank_db2`. Ο observer
+(forms1) τον βλέπει μόνος του.
+
+Αν κάτι μείνει στη μέση (π.χ. ο db1 δεν ξεκινά ως standby), ο Broker το λέει στο `show configuration`. Συνήθως ένα
+`show database BANK_DB1;` δείχνει το λάθος, και ένα `reinstate database BANK_DB1;` το διορθώνει.
+
+### 15.11 Backups και Enterprise Manager για τον db3
 
 - **Backups:** ο db3 παίρνει backups μόνο αν γίνει primary. Το NFS πρέπει να τον αφήνει: στο **em1** ξανά το
   `sudo bash ~/nfs_server.sh` (τώρα και η .223), και στον **db3**:
