@@ -68,3 +68,10 @@ def test_the_repos_of_oracle_on_forms1():
         d = f.read()
     assert 'cd ~/mini-market' not in d and 'cd ~/PROPOApplication' not in d
     assert 'sudo ~oracle/mini-market/k3s/ship.sh' in d and 'sudo ~oracle/PROPOApplication/k3s/ship.sh' in d
+
+
+def test_the_power_cut_section():
+    d = doc()
+    for c in ('## 10. Μετά από διακοπή ρεύματος', 'autostart.ps1 -Install -Order "db1,db2;OracleLinux9;k3s1,k3s2,k3s3"',
+              '-Order "em1;rac1,rac2;db3"', 'automount'):
+        assert c in d, c

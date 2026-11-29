@@ -16,7 +16,9 @@ case $(hostname -s) in db1|db2|db3|rac1|rac2) ;; *) die "this is $(hostname): nf
 [ "$(id -u oracle 2>/dev/null)" = 54321 ] || die "the user oracle is not 54321 here: it would not own its backups on em1"
 dnf -y -q install nfs-utils >/dev/null
 mkdir -p "$MNT"
-OPTS="rw,hard,rsize=1048576,wsize=1048576,timeo=600,vers=4.2,_netdev,nofail"
+# x-systemd.automount: mounted at the first use, whenever em1 is up (after a power cut the hosts may start before em1:
+# a plain mount stayed away until a mount -a by hand, and the backups failed till then)
+OPTS="rw,hard,rsize=1048576,wsize=1048576,timeo=600,vers=4.2,_netdev,nofail,x-systemd.automount,x-systemd.mount-timeout=30"
 DIR=BANK
 case $(hostname -s) in
   # RAC: the folder of BANKRAC; actimeo=0 (no cache of the attributes: both nodes see the same backup pieces at once;
@@ -26,11 +28,17 @@ esac
 sed -i "\\#[[:space:]]${MNT}[[:space:]]#d" /etc/fstab
 echo "$EM:$MNT $MNT nfs $OPTS 0 0" >> /etc/fstab
 systemctl daemon-reload
-findmnt -n "$MNT" >/dev/null || mount "$MNT" || die "em1 does not share $MNT (on em1: sudo bash ~/nfs_server.sh)"
-# (RAC, mounted before without actimeo=0 -- the kernel shows it as acregmax=0: mounted again)
-if [ "$DIR" = BANKRAC ] && ! findmnt -n -o OPTIONS "$MNT" | grep -q 'acregmax=0'; then
+AUTO=$(systemd-escape -p --suffix=automount "$MNT")
+# (a plain mount of before, without the automount: away first -- the automount does not start on a mount point)
+if findmnt -n -t nfs,nfs4 "$MNT" >/dev/null && ! findmnt -n -t autofs "$MNT" >/dev/null; then
   umount "$MNT" || die "$MNT is busy: nothing on it may run (lsof $MNT), then again"
-  mount "$MNT"
+fi
+systemctl restart "$AUTO" || die "the automount $AUTO did not start (journalctl -u $AUTO)"
+ls "$MNT/$DIR" >/dev/null 2>&1 || die "em1 does not share $MNT (on em1: sudo bash ~/nfs_server.sh)"
+# (RAC, mounted before without actimeo=0 -- the kernel shows it as acregmax=0: mounted again, by the next use)
+if [ "$DIR" = BANKRAC ] && ! findmnt -n -t nfs,nfs4 -o OPTIONS "$MNT" | grep -q 'acregmax=0'; then
+  umount -t nfs,nfs4 "$MNT" || die "$MNT is busy: nothing on it may run (lsof $MNT), then again"
+  ls "$MNT/$DIR" >/dev/null
 fi
 runuser -u oracle -- bash -c "f=$MNT/$DIR/.check-\$(hostname -s); date > \"\$f\" && rm -f \"\$f\"" \
   || die "oracle cannot write in $MNT/$DIR"

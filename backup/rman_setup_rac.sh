@@ -26,6 +26,7 @@ H=$(hostname -s)
 case $H in rac1|rac2) ;; *) die "this is $(hostname): rman_setup_rac.sh is for rac1 and rac2 (rman_setup.sh: db1, db2)" ;; esac
 SID=$DB${H#rac}
 [ -f "$SRC/rman_backup.sh" ] || die "no rman_backup.sh beside this file ($SRC)"
+ls "$DEST" >/dev/null 2>&1 || true     # (the automount of /backup: mounted at the first use)
 findmnt -n /backup >/dev/null || die "no /backup here: sudo bash ~/nfs_client.sh"
 findmnt -n -o OPTIONS /backup | grep -q 'acregmax=0' || die "/backup without actimeo=0: sudo bash ~/nfs_client.sh (the new one)"
 runuser -u oracle -- test -w "$DEST" || die "oracle cannot write in $DEST"

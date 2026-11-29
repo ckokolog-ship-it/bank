@@ -139,3 +139,14 @@ def test_the_doc_of_the_checks():
         assert c in d, c
     assert 'sudo -iu oracle /usr/local/bin/rman_status.sh' in d and 'sudo -iu oracle rman_status.sh' not in d
     assert 'delete force' in d and 'Μην** χρησιμοποιήσεις `delete force`' in d
+
+
+def test_backup_mounts_by_itself_after_a_power_cut():
+    # the hosts may start before em1: the automount mounts /backup at the first use, not only at the boot
+    c = text('nfs_client.sh')
+    assert 'x-systemd.automount' in c and 'systemd-escape -p --suffix=automount' in c and 'nofail' in c
+    assert c.index('systemctl restart "$AUTO"') < c.index('ls "$MNT/$DIR"')
+    a = open(os.path.join(BK, '..', 'k8s', 'autostart.ps1'), encoding='utf-8').read()
+    assert 'New-ScheduledTaskTrigger -AtStartup' in a and '--type headless' in a and "-split ';'" in a
+    assert 'Get-Credential' in a and '-Password' in a and 'ConvertTo-SecureString' not in a   # no password in a file
+    assert 'runs already' in a and 'Start-Sleep -Seconds $DelaySec' in a
