@@ -133,7 +133,9 @@ SQL
 FB=$(printf 'set heading off feedback off pages 0\nselect flashback_on from v$database;\n' | sqlsys | tr -d '[:space:]')
 if [ "$FB" = YES ]; then
   echo "== flashback: on"
-elif echo "show configuration;" | dgm | grep -qi "${UNIQUE,,}"; then  # (the member: its words may be Greek)
+# (a member: its own line "  bank_db3 - ...", not 'Connected to "BANK_DB3"' -- that one matched before the broker
+# knew db3, and the flashback was tried too early: ORA-16532, ORA-38788)
+elif echo "show configuration;" | dgm | grep -qiE "^[[:space:]]+${UNIQUE,,} - "; then
   echo "== flashback: the apply stopped a moment"
   echo "edit database ${UNIQUE,,} set state='APPLY-OFF';" | dgm
   printf 'whenever sqlerror continue\nalter database flashback on;\n' | sqlsys
