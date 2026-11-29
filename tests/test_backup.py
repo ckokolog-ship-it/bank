@@ -21,7 +21,7 @@ def text(name, d=BK):
 
 def test_the_shell_scripts_parse():
     files = glob.glob(os.path.join(BK, '*.sh'))
-    assert len(files) == 6
+    assert len(files) == 7
     for f in files:
         subprocess.run(['bash', '-n', f], check=True)
         assert os.access(f, os.X_OK), f
@@ -117,3 +117,24 @@ def test_emcdb():
     h = open(os.path.join(BK, '..', 'em', 'em_host.sh'), encoding='utf-8').read()
     assert "ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart" in h
     assert not re.search(r'^Exec\w*=\$ORACLE_HOME', h, re.M)
+
+
+def test_rman_status_only_reads():
+    s = text('rman_status.sh')
+    assert 'set -uo pipefail' in s and '"$(id -un)" = oracle' in s
+    for h in ('db1|db2) DB=BANK', 'rac1|rac2) DB=BANKRAC', 'em1) DB=EMCDB'):
+        assert h in s, h
+    for c in ('report need backup;', 'report obsolete;', 'backup_count = 0', 'v$backup_set', 'restore database validate;'):
+        assert c in s, c
+    # it changes nothing: no delete, no configure, no backup, no alter
+    body = '\n'.join(l for l in s.splitlines() if not l.lstrip().startswith('#'))
+    for w in ('delete ', 'configure ', 'backup incremental', 'alter system', 'alter database', 'shutdown', 'crosscheck'):
+        assert w not in body.lower(), w
+
+
+def test_the_doc_of_the_checks():
+    d = text('ODIGIES_BACKUP_ELEGXOS.md', DOCS)
+    for c in ('rman_status.sh', 'restore database validate;', 'report need backup;', 'delete obsolete;',
+              'crosscheck backup;', 'delete expired backup;', 'RMAN-08137', 'ποτέ με `rm`', 'v$rman_backup_job_details'):
+        assert c in d, c
+    assert 'delete force' in d and 'Μην** χρησιμοποιήσεις `delete force`' in d
