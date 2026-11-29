@@ -46,3 +46,17 @@ def test_no_password_in_it():
     assert 'read -rsp' in d
     assert not re.search(r'"password"\s*:\s*"[^"%]', d)
     assert not re.search(r'-p\s*\S*\s*@', d)
+
+
+def test_the_doc_of_the_passwords():
+    with open(os.path.join(ROOT, 'docs', 'ODIGIES_KODIKOI.md'), encoding='utf-8') as f:
+        d = f.read()
+    for c in ('rd.break', 'touch /.autorelabel', 'password sys', 'bk_wallet.sh', 'delete secret bk-db',
+              '--password', 'propo.auth.AuthAdmin reset-password', 'cafe.tools.ResetPassword',
+              'change_repos_pwd', 'Registration', "accept p char prompt 'Νέος κωδικός: ' hide"):
+        assert c in d, c
+    # the new passwords asked hidden: never "identified by" with a value, never a password on a command line
+    assert 'identified by' not in d.lower()
+    assert not re.search(r'-sys_pwd\s+\S|-new_pwd\s+\S', d)
+    for link in re.findall(r'\]\(([A-Z_]+\.md)\)', d):
+        assert os.path.exists(os.path.join(ROOT, 'docs', link)), link
