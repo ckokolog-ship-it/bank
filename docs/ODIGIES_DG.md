@@ -788,8 +788,11 @@ primary και ξαναμπαίνει το Fast-Start Failover (`dg/fsfo.sh`).
 | Forms και Reports της τράπεζας | forms1, ως oracle | `cd ~/bank && bash dg/apps_forms.sh` |
 | Forms του mini market | forms1, ως oracle | `cd ~/bank && ALIAS=MM_DB SERVICE=mm_rw CHECK=mm_item bash dg/apps_forms.sh` |
 | bk-api (k3s) | forms1, μετά k3s1 | `sudo ~oracle/bank/k8s/ship_image.sh`, μετά `sudo ~/bank-k8s/deploy.sh <tag>` |
-| mm-api (k3s) | forms1, μετά k3s1 | `sudo ./k3s/ship.sh` (mini-market), μετά `sudo ~/mm-k3s/deploy.sh <tag>` |
+| mm-api (k3s) | forms1, μετά k3s1 | `sudo -iu oracle git -C mini-market pull`, `sudo ~oracle/mini-market/k3s/ship.sh`, μετά `sudo ~/mm-k3s/deploy.sh <tag>` |
 | PROPO (k3s) | forms1, μετά k3s1 | `sudo ~oracle/PROPOApplication/k3s/ship.sh`, μετά `sudo ~/propo-k3s/deploy.sh <tag>` |
+
+Έλεγχος στο k3s1: `grep -c 192.168.178.223 ~/bank-k8s/deploy.sh ~/mm-k3s/deploy.sh ~/propo-k3s/deploy.sh`. Και τα
+τρία πρέπει να γράφουν 1.
 
 ### 15.10 Δοκιμή DR: switchover στον db3 και πίσω
 

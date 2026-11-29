@@ -91,10 +91,15 @@ lenovo και με TightVNC).
 | Εφαρμογή | forms1 (chris) | k3s1 (chris) |
 |---|---|---|
 | Τράπεζα | `sudo -iu oracle git -C bank pull && sudo ~oracle/bank/k8s/ship_image.sh` | `sudo ~/bank-k8s/deploy.sh <tag>` |
-| PROPO | `cd ~/PROPOApplication && sudo ./k3s/ship.sh` | `sudo ~/propo-k3s/deploy.sh <tag>` |
-| Mini market | `cd ~/mini-market && sudo ./k3s/ship.sh` | `sudo ~/mm-k3s/deploy.sh <tag>` |
-| Cafe POS | `cd ~/cafe-pos && sudo ./k3s/ship.sh` | `sudo ~/cafe-k3s/deploy.sh <tag>` |
-| WheelLab | `cd ~/wheellab && sudo ./k3s/ship.sh` | `sudo ~/wheellab-k3s/deploy.sh <tag>` |
+| PROPO | `sudo -iu oracle git -C PROPOApplication pull && sudo ~oracle/PROPOApplication/k3s/ship.sh` | `sudo ~/propo-k3s/deploy.sh <tag>` |
+| Mini market | `sudo -iu oracle git -C mini-market pull && sudo ~oracle/mini-market/k3s/ship.sh` | `sudo ~/mm-k3s/deploy.sh <tag>` |
+| Cafe POS | `cd ~/cafe-pos && git pull && sudo ./k3s/ship.sh` | `sudo ~/cafe-k3s/deploy.sh <tag>` |
+| WheelLab | `cd ~/wheellab && git pull && sudo ./k3s/ship.sh` | `sudo ~/wheellab-k3s/deploy.sh <tag>` |
+
+Στο forms1 η τράπεζα, το PROPO και το mini market είναι στο σπίτι του **oracle** (`~oracle/...`): το `git pull` γίνεται
+ως oracle, και το `ship.sh` από τον **chris** με `sudo` και όλη τη διαδρομή (ο oracle δεν έχει `sudo`). Το Cafe POS και
+το WheelLab είναι στο σπίτι του chris. Το connect string της βάσης είναι στο `deploy.sh`, που το φέρνει στο k3s1 το
+`ship.sh`: μετά από μια αλλαγή του, πάντα `ship` και μετά `deploy`.
 
 Κάθε `deploy.sh` έχει επίσης `--status` (τα pods και σε ποιον κόμβο τρέχουν) και `--undo` (επιστροφή στην
 προηγούμενη έκδοση).
