@@ -69,6 +69,7 @@ sudo ~oracle/bank/api/install_service.sh --add-user admin ADMIN "Όνομα Επ
 |---|---|
 | [docs/ODIGIES_ERGASTIRIO.md](docs/ODIGIES_ERGASTIRIO.md) | **Όλο το εργαστήριο σε ένα κείμενο:** τα μηχανήματα, οι βάσεις, οι εφαρμογές και οι θύρες, όλα τα APIs στο k3s, οι Forms και οι κλήσεις τους στη βάση, η σειρά στο στήσιμο των περιβαλλόντων Oracle, οι κωδικοί, ο έλεγχος της ημέρας |
 | [docs/ODIGIES_BACKUP.md](docs/ODIGIES_BACKUP.md) | Τα backups με RMAN (BANK, BANKRAC, EMCDB) στον δίσκο του em1 (NFS) |
+| [docs/ODIGIES_KODIKOI.md](docs/ODIGIES_KODIKOI.md) | Αν ξεχάσεις έναν κωδικό: Linux (chris, root), SYS/SYSTEM, οι χρήστες των εφαρμογών στη βάση (και πού αλλάζουν μετά: wallet, Secrets), τα login των εφαρμογών, ο EM |
 | [docs/ODIGIES_BACKUP_ELEGXOS.md](docs/ODIGIES_BACKUP_ELEGXOS.md) | Ο έλεγχος των backups (`rman_status.sh`, οι εντολές του RMAN, `restore … validate`) και το σβήσιμο με το χέρι |
 | [docs/ODIGIES_EM.md](docs/ODIGIES_EM.md) | Oracle Enterprise Manager 24ai: το em1, η βάση του repository, ο OMS, οι agents, οι στόχοι |
 | [docs/ODIGIES_RAC.md](docs/ODIGIES_RAC.md) | Oracle RAC δύο κόμβων στο εργαστήριο (i9): τα VMs, οι κοινοί δίσκοι (ASM), το interconnect, το ssh, και τα επόμενα βήματα (Grid Infrastructure, η RAC βάση, δοκιμές) |
