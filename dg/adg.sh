@@ -14,7 +14,7 @@
 set -euo pipefail
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"
-case $(hostname -s) in db1|db2) ;; *) die "this is $(hostname): adg.sh is for db1, db2" ;; esac
+case $(hostname -s) in db1|db2|db3) ;; *) die "this is $(hostname): adg.sh is for db1, db2, db3" ;; esac
 ME=$(hostname -s)
 sqlsys() { runuser -l oracle -c "sqlplus -s / as sysdba"; }
 dgm() { runuser -l oracle -c "dgmgrl -silent /"; }

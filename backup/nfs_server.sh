@@ -1,6 +1,6 @@
 #!/bin/bash
 # nfs_server.sh -- on em1, as root: the disk of the backups (backup/disk.ps1 added it on the i9) as /backup, shared by
-# NFS to the hosts of the databases (db1, db2, rac1, rac2) only -- docs/ODIGIES_BACKUP.md:
+# NFS to the hosts of the databases (db1, db2, db3, rac1, rac2) only -- docs/ODIGIES_BACKUP.md:
 #
 #   sudo bash ~/nfs_server.sh
 #
@@ -9,7 +9,7 @@
 # prerequisites of Oracle); /etc/exports for the four addresses (rw, root_squash); firewalld: nfs for them only.
 # Again: what is there is left (a disk with a filesystem is never formatted).
 set -euo pipefail
-CLIENTS=(192.168.178.221 192.168.178.222 192.168.178.231 192.168.178.232)
+CLIENTS=(192.168.178.221 192.168.178.222 192.168.178.223 192.168.178.231 192.168.178.232)
 MNT=/backup
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"

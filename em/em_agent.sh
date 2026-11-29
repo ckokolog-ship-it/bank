@@ -2,7 +2,7 @@
 # em_agent.sh -- the agent of Enterprise Manager on a host of the lab (em/em_oms.sh first: EM on em1), as root, on
 # each one (docs/ODIGIES_EM.md §4):
 #
-#   sudo bash ~/em_agent.sh          on db1, db2, rac1, rac2, forms1
+#   sudo bash ~/em_agent.sh          on db1, db2, db3, rac1, rac2, forms1
 #
 # The host pulls the agent from em1 by itself (AgentPull of EM: no ssh from em1 to it): the name em1 in /etc/hosts,
 # the port of the agent (3872) in firewalld for em1, the script AgentPull.sh from https://em1.home.lan:4903, the
@@ -20,8 +20,8 @@ die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0 $*"
 H=$(hostname -s)
 case $H in
-  db1|db2|rac1|rac2|forms1) ;;
-  *) die "this is $(hostname): em_agent.sh is for db1, db2, rac1, rac2, forms1 (em1 has its own agent already)" ;;
+  db1|db2|db3|rac1|rac2|forms1) ;;
+  *) die "this is $(hostname): em_agent.sh is for db1, db2, db3, rac1, rac2, forms1 (em1 has its own agent already)" ;;
 esac
 id "$OWNER" >/dev/null 2>&1 || die "no user $OWNER on $H"
 if [ -d /u01/app/oracle ]; then BASE=/u01/app/oracle/agent; else BASE=/home/$OWNER/agent; fi
