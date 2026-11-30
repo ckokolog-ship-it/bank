@@ -122,3 +122,11 @@ def test_racdr_the_dr_of_the_rac():
     h = open(os.path.join(RAC, '..', 'dg', 'db_host.sh'), encoding='utf-8').read()
     assert 'NAME=$BK_NAME' in h and '192.168.182.231 racdr.home.lan racdr # bank-hosts' in h
     assert '192.168.178.235 rac-scan.home.lan rac-scan # bank-hosts' in h and 'export ORACLE_SID=$SID' in h
+
+
+def test_racdr_both_nodes_know_bankrac_dr():
+    # the RMAN of racdr landed on BANKRAC2: rac2 without BANKRAC_DR, ORA-12154
+    p = text('racdr_primary.sh')
+    assert 'ssh -o BatchMode=yes -o ConnectTimeout=5 rac2' in p and "rac2 does not know BANKRAC_DR" in p
+    assert p.index('rac2 does not know BANKRAC_DR') < p.index('alter database force logging;')
+    assert 'ip link | grep -m1' not in text('racdr.sh')

@@ -55,6 +55,11 @@ T
 
 --primary)
   [ "$H" = rac1 ] || die "--primary on rac1"
+  # both nodes must know BANKRAC_DR: the RMAN of racdr comes in by the SCAN, to either instance (on rac2 without it:
+  # ORA-12154, Cannot find alias BANKRAC_DR)
+  grep -q '^BANKRAC_DR ' "$DB_HOME/network/admin/tnsnames.ora" || die "not here yet: sudo bash ~/racdr_primary.sh (no option) first"
+  N2=$(runuser -u oracle -- ssh -o BatchMode=yes -o ConnectTimeout=5 rac2 "grep -c '^BANKRAC_DR ' $DB_HOME/network/admin/tnsnames.ora" 2>/dev/null || true)
+  [ "${N2:-0}" -ge 1 ] || die "rac2 does not know BANKRAC_DR: on rac2 sudo bash ~/racdr_primary.sh (no option) first"
   echo "== BANKRAC ready for Data Guard"
   D "sqlplus -s / as sysdba" <<'SQL'
 whenever sqlerror exit failure

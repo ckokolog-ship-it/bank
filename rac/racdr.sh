@@ -35,7 +35,7 @@ if [ "$(nmcli -g 802-3-ethernet.mtu con show "$CON")" != "$MTU" ]; then
   nmcli con mod "$CON" 802-3-ethernet.mtu "$MTU"
   nmcli con up "$CON" >/dev/null
 fi
-ip link | grep -m1 -o "mtu [0-9]*"
+echo "   $CON: mtu $(nmcli -g 802-3-ethernet.mtu con show "$CON")"
 
 echo "== 2. the password file of the RAC"
 PW=$ORACLE_HOME/dbs/orapw$SID
@@ -66,6 +66,7 @@ TNS
 chown oracle:oinstall "$NET/listener.ora" "$NET/tnsnames.ora"
 ora "lsnrctl status >/dev/null 2>&1 && lsnrctl reload >/dev/null || lsnrctl start >/dev/null"
 ora "tnsping BANKRAC" >/dev/null 2>&1 || die "the RAC does not answer (tnsping BANKRAC: rac-scan.home.lan:1521 through the IPsec?)"
+# (RMAN goes back from the RAC to here as BANKRAC_DR, from either instance: both nodes need racdr_primary.sh)
 
 ROLE=""
 if running; then
