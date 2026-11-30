@@ -178,4 +178,9 @@ systemctl daemon-reload
 systemctl enable -q oracle-bank
 
 printf 'set lines 160\ncol name for a8\ncol db_unique_name for a12\nselect name, db_unique_name, database_role, open_mode, flashback_on from v$database;\n' | sqlsys
-echo "== $UNIQUE ready. Next on db1: $NEXT"
+# the next step by what is done (it said --broker even when the broker had this member)
+if echo "show configuration;" | dgm | grep -qiE "^[[:space:]]+${UNIQUE,,} - "; then
+  echo "== $UNIQUE ready, in the broker. Next here: sudo bash ~/adg.sh (READ ONLY WITH APPLY)"
+else
+  echo "== $UNIQUE ready. Next on db1: $NEXT"
+fi

@@ -16,6 +16,7 @@
 8. [Ο έλεγχος της ημέρας](#8-ο-έλεγχος-της-ημέρας)
 9. [Προβλήματα που έχουμε ήδη δει](#9-προβλήματα-που-έχουμε-ήδη-δει)
 10. [Μετά από διακοπή ρεύματος](#10-μετά-από-διακοπή-ρεύματος)
+11. [Το DR site: οι εφαρμογές (appdr)](#11-το-dr-site-οι-εφαρμογές-appdr)
 
 ---
 
@@ -404,7 +405,7 @@ powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "db1,db
 powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "em1;rac1,rac2;db3"
 
 # DR site
-powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "racdr,dbdr"
+powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "racdr,dbdr;appdr"
 ```
 
 - Τα ονόματα είναι αυτά του **VirtualBox Manager** (στον lenovo το forms1 λέγεται `OracleLinux9`).
@@ -432,4 +433,74 @@ powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "racdr,
 
 Ένα μικρό **UPS** για τον lenovo (εκεί είναι ο primary) καλύπτει τα σύντομα τρεμοπαίγματα του ρεύματος, που είναι και
 τα πιο συχνά.
+
+## 11. Το DR site: οι εφαρμογές (appdr)
+
+Στο DR site (192.168.182.x, το άλλο σπίτι) υπάρχουν ήδη οι βάσεις: ο **dbdr** (BANK, [ODIGIES_DG §16](ODIGIES_DG.md)) και
+ο **racdr** (BANKRAC, [ODIGIES_RAC §10](ODIGIES_RAC.md)). Αν χαθεί το lab, χρειάζονται και οι εφαρμογές δίπλα τους. Ο
+**appdr** (192.168.182.211) είναι ένα **k3s ενός κόμβου** με την τράπεζα, το mini market, το PROPO και το WheelLab, στις
+ίδιες θύρες με το lab (80, 8300, 3000, 8200).
+
+- Σε κανονική λειτουργία μπορεί να τρέχει κι αυτό: συνδέεται στον primary στο lab μέσω του IPsec (7 ms).
+- Το `deploy.sh` κάθε εφαρμογής καταλαβαίνει ότι τρέχει στο appdr (από το όνομα του host) και βάζει πρώτο τον **dbdr** στις
+  διευθύνσεις της βάσης. Αν χαθεί το lab, δεν περιμένει πρώτα τα timeouts των τριών διευθύνσεων του lab.
+- Το **Cafe POS** δεν μπαίνει εδώ: η βάση του (PostgreSQL) είναι μέσα στο cluster του lab, χωρίς αντίγραφο στο DR site.
+- Οι **Forms** (WebLogic) δεν μπαίνουν εδώ: θέλουν δικό τους VM. Ένα επόμενο βήμα, αν χρειαστεί.
+
+### 11.1 Το VM (Windows του DR site, PowerShell)
+
+```powershell
+cd C:\RAC
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\vms.ps1 -Iso "C:\RAC\OracleLinux-R9-U8-x86_64-dvd.iso" -Names appdr -MemoryMB 12288 -Cpus 4 -DiskGB 80 -Adapter "Realtek Gaming USB 2.5GbE Family Controller"
+```
+
+### 11.2 Ο κόμβος (κονσόλα του appdr, ως chris)
+
+Από το forms1 (ως oracle): `scp ~/bank/k8s/node.sh chris@<IP του DHCP>:` (η IP του DHCP: `ip -4 addr` στην κονσόλα).
+Στην **κονσόλα** του appdr (η IP αλλάζει, μια σύνδεση ssh θα κοπεί):
+
+```bash
+sudo BK_NAME=appdr BK_GW=192.168.182.1 BK_DNS=192.168.182.1 BK_MTU=1390 bash ~/node.sh server 192.168.182.211
+sudo k3s kubectl get nodes -o wide
+```
+
+### 11.3 Το κλειδί ssh του forms1
+
+Τα `ship.sh` στέλνουν τα images με ssh, ως chris. Από το **forms1** (ως chris):
+
+```bash
+ssh-copy-id chris@192.168.182.211
+ssh chris@192.168.182.211 'sudo -n /usr/local/bin/k3s ctr version >/dev/null && echo import-ok'
+```
+
+### 11.4 Οι εφαρμογές (forms1 ως chris, μετά appdr ως chris)
+
+Τα ίδια `ship.sh` με τη διεύθυνση του appdr στο τέλος (μόνο εκείνος ο κόμβος):
+
+```bash
+sudo -iu oracle git -C bank pull
+sudo ~oracle/bank/k8s/ship_image.sh 192.168.182.211               # appdr: sudo ~/bank-k8s/deploy.sh <tag>
+sudo -iu oracle git -C mini-market pull
+sudo ~oracle/mini-market/k3s/ship.sh 192.168.182.211               # appdr: sudo ~/mm-k3s/deploy.sh <tag>
+sudo -iu oracle git -C PROPOApplication pull
+sudo ~oracle/PROPOApplication/k3s/ship.sh --keys 192.168.182.211   # appdr: sudo ~/propo-k3s/deploy.sh <tag>
+cd ~/wheellab && git pull && sudo ./k3s/ship.sh 192.168.182.211    # appdr: sudo ~/wheellab-k3s/deploy.sh <tag>
+```
+
+- Το `deploy.sh` ζητά, όπως στο lab, τους κωδικούς των χρηστών BANK, MM και PROPO της βάσης.
+- Το PROPO με `--keys`: τα ίδια κλειδιά του auth με το lab, οπότε τα ίδια logins.
+- Έλεγχος: `grep -c 192.168.182.221 ~/bank-k8s/deploy.sh` στο appdr (πρέπει 2: η διεύθυνση του dbdr και στις δύο λίστες).
+
+Μετά, από τον browser: `http://192.168.182.211/` (τράπεζα), `:8300`, `:3000`, `:8200`.
+
+### 11.5 Αν χαθεί το lab
+
+1. Failover της BANK στον **dbdr** ([ODIGIES_DG §16.6](ODIGIES_DG.md)) και της BANKRAC στον **racdr**
+   ([ODIGIES_RAC §10.5](ODIGIES_RAC.md)).
+2. Οι εφαρμογές του appdr βρίσκουν μόνες τους τον νέο primary (`FAILOVER=on`, ο dbdr πρώτος). Αν κολλήσουν σε παλιές
+   συνδέσεις: `sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`).
+3. Οι χρήστες ανοίγουν τις διευθύνσεις του appdr (192.168.182.211) αντί για του lab.
+
+Στο autostart του DR site μπαίνει και ο appdr, μετά τις βάσεις: `-Order "racdr,dbdr;appdr"` (§10).
 

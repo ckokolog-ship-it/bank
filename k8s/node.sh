@@ -7,6 +7,9 @@
 #   sudo ./node.sh agent  192.168.178.212 192.168.178.211       the others: a worker, joined to the server (its
 #   sudo ./node.sh agent  192.168.178.213 192.168.178.211       token asked: on the server sudo cat
 #                                                               /var/lib/rancher/k3s/server/node-token)
+#   sudo BK_NAME=appdr BK_GW=192.168.182.1 BK_DNS=192.168.182.1 BK_MTU=1390 ./node.sh server 192.168.182.211
+#                                                               appdr: the cluster of one node at the DR site
+#                                                               (docs/ODIGIES_ERGASTIRIO.md §11)
 #
 # It gives the VM a fixed address (GW, DNS: 192.168.178.1; the FRITZ!Box: give the same address to the device too,
 # or keep it out of its range of DHCP), its name (k3s1, k3s2, ...: from the last number of the address, 211 -> 1),
@@ -36,7 +39,7 @@ case $ROLE in
 esac
 N=$(( ${IP##*.} - 210 ))
 [ "$N" -ge 1 ] 2>/dev/null || N=${IP##*.}
-NAME=k3s$N
+NAME=${BK_NAME:-k3s$N}
 
 echo "== $NAME ($IP): its name"
 hostnamectl set-hostname "$NAME.home.lan"
@@ -46,6 +49,11 @@ CON=$(nmcli -t -f NAME,DEVICE con show --active | awk -F: '$2 != "lo" && $2 != "
 [ -n "$CON" ] || die "no connection of NetworkManager up"
 nmcli con mod "$CON" ipv4.method manual ipv4.addresses "$IP/$PREFIX" ipv4.gateway "$GW" ipv4.dns "$DNS" ipv6.method auto
 nmcli con up "$CON" >/dev/null
+# the DR site: the MTU of the IPsec between the sites (BK_MTU=1390)
+if [ -n "${BK_MTU:-}" ]; then
+  nmcli con mod "$CON" 802-3-ethernet.mtu "$BK_MTU"
+  nmcli con up "$CON" >/dev/null
+fi
 
 echo "== firewalld: the ports of k3s"
 if systemctl is-active -q firewalld; then
