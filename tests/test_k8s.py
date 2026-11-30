@@ -6,6 +6,7 @@ No cluster, no database: it runs everywhere.
     python3 -m pytest -q tests/test_k8s.py
 """
 import os
+import re
 import subprocess
 
 import pytest
@@ -60,7 +61,7 @@ def test_the_dockerfile():
     assert not [line for line in t.splitlines() if line.startswith('ENV') and 'PASSWORD' in line.upper()]
 
 
-@pytest.mark.parametrize('name', ['node.sh', 'ship_image.sh', 'deploy.sh', 'headlamp.sh'])
+@pytest.mark.parametrize('name', ['node.sh', 'ship_image.sh', 'deploy.sh', 'headlamp.sh', 'lab_update.sh'])
 def test_the_scripts(name):
     subprocess.run(['bash', '-n', os.path.join(K8S, name)], check=True)
 
@@ -77,3 +78,21 @@ def test_the_lessons_of_the_first_install():
     assert 'scp' not in ship.split('set -euo pipefail', 1)[1]
     vms = open(os.path.join(K8S, 'vms.ps1'), encoding='utf-8').read()
     assert '$out = & $vbox unattended install' in vms and 'usermod -aG wheel' in vms
+
+
+def test_lab_update_everything_at_once():
+    """lab_update.sh: every project, its own ship.sh and deploy.sh; one ssh (one sudo) a machine; the DR site but
+    the Cafe POS (no copy of its PostgreSQL there); the database of the mini market only when db/ changed, and
+    stopping there if not OK; the answers at the end"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    for p, ship, kdir, dr in (('bank', 'k8s/ship_image.sh', 'bank-k8s', 'yes'), ('mm', 'k3s/ship.sh', 'mm-k3s', 'yes'),
+                              ('propo', 'k3s/ship.sh', 'propo-k3s', 'yes'), ('cafe', 'k3s/ship.sh', 'cafe-k3s', 'no'),
+                              ('wheel', 'k3s/ship.sh', 'wheellab-k3s', 'yes')):
+        assert re.search(rf'^add {p} +\S+ +\S+ +"{re.escape(ship)}" +{kdir} +{dr} ', t, re.M), p
+    assert 'git -C "$d" pull -q --ff-only' in t
+    assert "changed_in mm db/" in t and "grep -q '== MM INSTALL OK'" in t
+    assert '--no-build "$DR"' in t                                  # the image of the lab, not built again
+    assert t.count('ssh -t ') == 1 and 'sudo bash -c' in t
+    assert 'check' in t and "'%{http_code}'" in t
+    # no password in it: only sudo asks
+    assert not re.search(r'(?i)password\s*=', t)
