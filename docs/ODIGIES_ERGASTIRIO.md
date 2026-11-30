@@ -637,8 +637,18 @@ chris**:
 
 ```bash
 hostname                                      # forms1
-bash ~oracle/bank/k8s/lab_update.sh
+lab_update
 ```
+
+**Μία φορά πριν**, γιατί ο chris δεν διαβάζει το home του oracle (`Permission denied` με το `bash ~oracle/...`):
+
+```bash
+sudo -iu oracle git -C bank pull
+sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
+```
+
+Μετά κρατά μόνο του τον εαυτό του ενημερωμένο: όταν το `git pull` φέρει νέο `lab_update.sh`, το αντιγράφει στο
+`/usr/local/bin` (η νέα έκδοση τρέχει από την επόμενη φορά).
 
 Τι κάνει, με τη σειρά:
 
@@ -657,10 +667,10 @@ bash ~oracle/bank/k8s/lab_update.sh
 
 | Εντολή | Τι |
 |---|---|
-| `bash ~oracle/bank/k8s/lab_update.sh mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`) |
-| `bash ~oracle/bank/k8s/lab_update.sh --no-dr` | όχι στον appdr (π.χ. το DR site κλειστό) |
-| `bash ~oracle/bank/k8s/lab_update.sh --force mm` | build και deploy, ακόμα κι αν δεν άλλαξε τίποτα |
-| `bash ~oracle/bank/k8s/lab_update.sh --check` | μόνο ο έλεγχος: απαντούν όλες; |
+| `lab_update mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`) |
+| `lab_update --no-dr` | όχι στον appdr (π.χ. το DR site κλειστό) |
+| `lab_update --force mm` | build και deploy, ακόμα κι αν δεν άλλαξε τίποτα |
+| `lab_update --check` | μόνο ο έλεγχος: απαντούν όλες; |
 
 Τα Windows του μαγαζιού (η πραγματική βάση του mini market) ενημερώνονται χωριστά, όπως λέει το `ODIGIES_ENIMEROSI.md`
 του mini market.
