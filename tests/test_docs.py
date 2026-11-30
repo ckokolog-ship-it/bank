@@ -75,3 +75,18 @@ def test_the_power_cut_section():
     for c in ('## 10. Μετά από διακοπή ρεύματος', 'autostart.ps1 -Install -Order "db1,db2;OracleLinux9;k3s1,k3s2,k3s3"',
               '-Order "em1;rac1,rac2;db3"', 'automount'):
         assert c in d, c
+
+
+def test_the_dr_site_applications():
+    d = doc()
+    for c in ('## 11. Το DR site: οι εφαρμογές (appdr)', 'BK_NAME=appdr', 'node.sh server 192.168.182.211',
+              'ship_image.sh 192.168.182.211', 'k3s/ship.sh --keys 192.168.182.211', '-Order "racdr,dbdr;appdr"'):
+        assert c in d, c
+    k = open(os.path.join(ROOT, 'k8s', 'deploy.sh'), encoding='utf-8').read()
+    assert 'if [ "$(hostname -s)" = appdr ]' in k
+    # the lab: dbdr the last; appdr: dbdr the first
+    lab, dr = re.findall(r"DG_URL='([^']*)'", k)
+    assert lab.index('192.168.178.221') < lab.index('192.168.182.221')
+    assert dr.index('192.168.182.221') < dr.index('192.168.178.221')
+    n = open(os.path.join(ROOT, 'k8s', 'node.sh'), encoding='utf-8').read()
+    assert 'NAME=${BK_NAME:-k3s$N}' in n and '802-3-ethernet.mtu "$BK_MTU"' in n

@@ -8,12 +8,18 @@
 #   sudo ./deploy.sh --status                the pods (on which node), the service, the Ingress, the autoscaler
 #   sudo ./deploy.sh --undo                  back to the version before
 #
-# The database: BK_DB_URL; by default the service bank_rw of Data Guard on db1, db2 and db3 (the DR on the i9) (docs/ODIGIES_DG.md:
+# The database: BK_DB_URL; by default the service bank_rw of Data Guard on db1, db2, db3 (the i9) and dbdr (the DR site) (docs/ODIGIES_DG.md:
 # whichever is the primary; after a failover the connections wait, RETRY_COUNT, and find db2). The Free of forms1
 # before it: BK_DB_URL=jdbc:oracle:thin:@//192.168.178.200:1521/FREEPDB1.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-DG_URL='jdbc:oracle:thin:@(DESCRIPTION=(CONNECT_TIMEOUT=5)(TRANSPORT_CONNECT_TIMEOUT=3)(RETRY_COUNT=20)(RETRY_DELAY=3)(ADDRESS_LIST=(LOAD_BALANCE=off)(FAILOVER=on)(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.221)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.222)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.223)(PORT=1521)))(CONNECT_DATA=(SERVICE_NAME=bank_rw)))'
+DG_URL='jdbc:oracle:thin:@(DESCRIPTION=(CONNECT_TIMEOUT=5)(TRANSPORT_CONNECT_TIMEOUT=3)(RETRY_COUNT=20)(RETRY_DELAY=3)(ADDRESS_LIST=(LOAD_BALANCE=off)(FAILOVER=on)(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.221)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.222)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.223)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.182.221)(PORT=1521)))(CONNECT_DATA=(SERVICE_NAME=bank_rw)))'
+# the DR site (appdr, 192.168.182.211): the same members, dbdr first -- the one beside it (the lab may be lost: its
+# three addresses would each wait for their timeout first). docs/ODIGIES_ERGASTIRIO.md §11
+if [ "$(hostname -s)" = appdr ]; then
+  DG_URL='jdbc:oracle:thin:@(DESCRIPTION=(CONNECT_TIMEOUT=5)(TRANSPORT_CONNECT_TIMEOUT=3)(RETRY_COUNT=20)(RETRY_DELAY=3)(ADDRESS_LIST=(LOAD_BALANCE=off)(FAILOVER=on)(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.182.221)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.221)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.222)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.223)(PORT=1521)))(CONNECT_DATA=(SERVICE_NAME=bank_rw)))'
+fi
+
 DB_URL=${BK_DB_URL:-$DG_URL}
 # (k3s by its full path: sudo on Oracle Linux does not look in /usr/local/bin)
 K="/usr/local/bin/k3s kubectl"

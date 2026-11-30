@@ -145,7 +145,7 @@ def test_local_listener_by_address():
 def test_the_applications_to_bank_rw():
     a = text('apps_forms.sh')
     assert 'SERVICE_NAME = $SERVICE' in a and 'SERVICE=${SERVICE:-bank_rw}' in a and 'ALIAS=${ALIAS:-BK_DB}' in a
-    assert '192.168.178.221' in a and '192.168.178.222' in a and '192.168.178.223' in a   # db3: the DR
+    assert '192.168.178.221' in a and '192.168.178.222' in a and '192.168.178.223' in a and '192.168.182.221' in a   # db3, dbdr
     # another application (the mini market) with its own alias, service and table of the check
     assert 'ALIAS=MM_DB SERVICE=mm_rw CHECK=mm_item' in a and 'from $CHECK' in a
     assert '.bak' in a and 'RETRY_COUNT' in a and 'PRIMARY' in a
@@ -226,7 +226,7 @@ def test_the_flashback_waits_for_the_member_line():
 def test_the_applications_find_db3():
     # after a failover to db3 (the i9) every application finds the primary there by itself
     d = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'k8s', 'deploy.sh'), encoding='utf-8').read()
-    assert '(HOST=192.168.178.222)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.223)(PORT=1521)))' in d
+    assert '(HOST=192.168.178.222)(PORT=1521))(ADDRESS=(PROTOCOL=TCP)(HOST=192.168.178.223)(PORT=1521))' in d
     doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
     for c in ('### 15.10', 'validate database BANK_DB3;', 'disable fast_start failover;', 'switchover to BANK_DB3;',
               'switchover to BANK_DB1;', 'enable fast_start failover;'):
