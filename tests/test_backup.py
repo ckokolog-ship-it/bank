@@ -150,3 +150,10 @@ def test_backup_mounts_by_itself_after_a_power_cut():
     assert 'New-ScheduledTaskTrigger -AtStartup' in a and '--type headless' in a and "-split ';'" in a
     assert 'Get-Credential' in a and '-Password' in a and 'ConvertTo-SecureString' not in a   # no password in a file
     assert 'runs already' in a and 'Start-Sleep -Seconds $DelaySec' in a
+
+
+def test_autostart_one_run_at_a_time():
+    # two runs after the restarts of the updates: one started db3 and lost its log line
+    a = open(os.path.join(BK, '..', 'k8s', 'autostart.ps1'), encoding='utf-8').read()
+    assert "Global\\VirtualBoxVmsAutostart" in a and '$mutex.WaitOne(0)' in a
+    assert 'catch { }' in a and 'runs already (since' in a and '[$PID]' in a

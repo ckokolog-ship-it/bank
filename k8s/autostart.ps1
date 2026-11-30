@@ -27,7 +27,12 @@ $ErrorActionPreference = 'Stop'
 $TaskName = 'VirtualBox VMs autostart'
 $vbox = Join-Path $env:ProgramFiles 'Oracle\VirtualBox\VBoxManage.exe'
 $log = Join-Path $PSScriptRoot 'autostart.log'
-function Log($m) { $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m"; Write-Host $line; Add-Content -Path $log -Value $line }
+# (a log that cannot be written -- another run holds it -- never stops the start of the VMs)
+function Log($m) {
+  $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$PID] $m"
+  Write-Host $line
+  try { Add-Content -Path $log -Value $line -ErrorAction Stop } catch { }
+}
 
 if ($Remove) {
   Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
@@ -57,6 +62,10 @@ if ($Install) {
 }
 
 if (-not $Now) { throw 'what to do: -Install, -Remove, or -Now (start them now)' }
+# one run at a time: the restarts of the updates of Windows started two of them a minute apart (one started db3 and
+# its log was lost: the other wrote "db3 runs already")
+$mutex = New-Object System.Threading.Mutex($false, 'Global\VirtualBoxVmsAutostart')
+if (-not $mutex.WaitOne(0)) { Log '== another autostart runs: this one leaves it'; exit 0 }
 Log "== autostart: $($groups | ForEach-Object { '[' + ($_ -join ' ') + ']' })"
 Start-Sleep -Seconds $WaitNetworkSec     # (the network and the services of Windows first, after a start of the computer)
 $i = 0
@@ -64,7 +73,11 @@ foreach ($g in $groups) {
   $i++
   foreach ($v in $g) {
     $state = (& $vbox showvminfo $v --machinereadable | Select-String '^VMState="(.+)"').Matches[0].Groups[1].Value
-    if ($state -eq 'running') { Log "   $v runs already"; continue }
+    if ($state -eq 'running') {
+      $since = (& $vbox showvminfo $v --machinereadable | Select-String '^VMStateChangeTime="(.+)"').Matches[0].Groups[1].Value
+      $local = try { ([datetime]::Parse($since.Substring(0, [Math]::Min(19, $since.Length)), $null, 'AdjustToUniversal,AssumeUniversal')).ToLocalTime().ToString('HH:mm:ss') } catch { $since }
+      Log "   $v runs already (since $local)"; continue
+    }
     & $vbox startvm $v --type headless | Out-Null
     if ($LASTEXITCODE -eq 0) { Log "   $v started (headless; it was $state)" } else { Log "   $v FAILED to start (exit $LASTEXITCODE)" }
   }
