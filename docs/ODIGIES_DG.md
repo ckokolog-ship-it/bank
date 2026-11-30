@@ -858,3 +858,85 @@ standby), και Fast-Start Failover **Enabled** με στόχο τον `bank_db
   `backup/rman_setup.sh`, `backup/rman_backup.sh`, `backup/rman_status.sh`).
 - **EM:** στον db3 `sudo bash ~/em_agent.sh` (scp `em/em_agent.sh`), και στην κονσόλα ο db3 στο Data Guard
   ([ODIGIES_EM §5](ODIGIES_EM.md)).
+
+## 16. Το τέταρτο μέλος: ο dbdr στο DR site
+
+Ο db3 προστατεύει από την απώλεια του lenovo, αλλά είναι στο **ίδιο σπίτι**. Ο **dbdr** (192.168.182.221) είναι ένα
+αντίγραφο της BANK στο **DR site**: άλλο σπίτι, άλλο δίκτυο, ενωμένο με το lab από το IPsec των δύο FRITZ!Box (περίπου 7 ms,
+MTU 1390), δίπλα στον racdr ([ODIGIES_RAC §10](ODIGIES_RAC.md)).
+
+| Μέλος | Πού | Ρόλος | Redo |
+|---|---|---|---|
+| `BANK_DB1` | lenovo | primary | |
+| `BANK_DB2` | lenovo | standby, στόχος του Fast-Start Failover | SYNC |
+| `BANK_DB3` | i9 | standby (DR: ο lenovo) | ASYNC |
+| `BANK_DBDR` | **DR site** | standby (DR: όλο το σπίτι) | **ASYNC** |
+
+### 16.1 Το VM (Windows του DR site, PowerShell)
+
+```powershell
+cd C:\RAC
+Set-ExecutionPolicy -Scope Process Bypass -Force
+.\vms.ps1 -Iso "C:\RAC\OracleLinux-R9-U8-x86_64-dvd.iso" -Names dbdr -MemoryMB 8192 -Cpus 3 -DiskGB 100 -Adapter "Realtek Gaming USB 2.5GbE Family Controller"
+```
+
+Στην **κονσόλα** του dbdr (ως chris· αν δεν έχει sudo: `su -`, `usermod -aG wheel chris`, και ξανά login):
+
+```bash
+CON=$(nmcli -t -f NAME,DEVICE con show --active | awk -F: '$2!="lo"{print $1; exit}')
+sudo nmcli con mod "$CON" ipv4.method manual ipv4.addresses 192.168.182.221/24 ipv4.gateway 192.168.182.1 ipv4.dns 192.168.182.1
+sudo nmcli con up "$CON"
+sudo passwd root
+ping -c 3 -M do -s 1300 192.168.178.221
+```
+
+### 16.2 Τα αρχεία
+
+Από τα Windows του DR site: `scp C:\RAC\LINUX.X64_2326100_db_home.zip chris@192.168.182.221:`
+
+Από το **forms1** (ως oracle):
+
+```bash
+cd ~/bank && git pull
+scp dg/db_host.sh dg/standby.sh dg/adg.sh chris@192.168.182.221:
+for h in 192.168.178.221 192.168.178.222 192.168.178.223; do scp dg/third.sh chris@$h: ; done
+```
+
+### 16.3 Το λογισμικό στον dbdr (ως chris)
+
+```bash
+sudo BK_NAME=dbdr BK_GW=192.168.182.1 BK_DNS=192.168.182.1 BK_MTU=1390 bash ~/db_host.sh 192.168.182.221 ~/LINUX.X64_2326100_db_home.zip
+```
+
+### 16.4 Τα άλλα μέλη μαθαίνουν τον dbdr
+
+Στον **db1, db2 και db3** (ως chris, σε καθέναν· όλοι, γιατί μετά από switchover ο καθένας μπορεί να γίνει primary):
+
+```bash
+sudo bash ~/third.sh dbdr
+```
+
+### 16.5 Ο standby στον dbdr
+
+**Στον db1**: το password file πάει στον dbdr:
+
+```bash
+sudo cp /u01/app/oracle/product/26ai/dbhome_1/dbs/orapwBANK ~/ && sudo chown chris: ~/orapwBANK
+scp ~/orapwBANK chris@192.168.182.221: && rm ~/orapwBANK
+```
+
+**Στον dbdr:** `sudo bash ~/standby.sh` (το RMAN από τον db1 μέσα από το IPsec: 20–40 λεπτά· ο κωδικός του SYS δύο φορές).
+
+**Στον db1:** `sudo bash ~/third.sh dbdr --broker`
+
+**Στον dbdr**, μετά από 2–3 λεπτά: `sudo bash ~/standby.sh` (το flashback) και `sudo bash ~/adg.sh` (READ ONLY WITH APPLY).
+
+Έλεγχος (db1, ως chris): `sudo -iu oracle bash -c 'echo "show configuration" | dgmgrl -silent /'` → τέσσερα μέλη,
+**SUCCESS**.
+
+### 16.6 Αν χαθεί όλο το σπίτι
+
+Στον dbdr (ως oracle): `dgmgrl /`, `disable fast_start failover force;`, `failover to BANK_DBDR;`. Οι εφαρμογές στο DR
+site (appdr) συνδέονται εκεί. Όταν γυρίσει το lab: `reinstate database BANK_DB1;` κτλ., και switchover πίσω (§15.10).
+
+Στο DR site ο dbdr μπαίνει και στο `autostart.ps1`: `-Order "racdr,dbdr"` ([ODIGIES_ERGASTIRIO §10](ODIGIES_ERGASTIRIO.md)).
