@@ -387,8 +387,16 @@ sudo bash ~/racdr_primary.sh --broker
 sudo bash ~/racdr.sh
 ```
 
-Έλεγχος (rac1, ως oracle): `echo "show configuration" | dgmgrl -silent /` → `BANKRAC` primary, `bankrac_dr` physical
-standby, **SUCCESS**.
+Έλεγχος (rac1, ως chris· το `dgmgrl` είναι μόνο στο περιβάλλον του oracle):
+
+```bash
+sudo -iu oracle bash -c 'echo "show configuration" | dgmgrl -silent /'
+sudo -iu oracle bash -c 'echo "show database bankrac_dr" | dgmgrl -silent /'
+```
+
+`BANKRAC` primary, `bankrac_dr` physical standby, **SUCCESS**· στο δεύτερο `Transport Lag` και `Apply Lag` λίγα
+δευτερόλεπτα. Η πρώτη φορά (30/11/2026): το RMAN από το RAC στο DR site μέσω του IPsec, και μετά 0 δευτερόλεπτα και τα
+δύο.
 
 ### 10.5 Αν χαθεί το RAC
 

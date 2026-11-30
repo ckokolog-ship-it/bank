@@ -130,3 +130,9 @@ def test_racdr_both_nodes_know_bankrac_dr():
     assert 'ssh -o BatchMode=yes -o ConnectTimeout=5 rac2' in p and "rac2 does not know BANKRAC_DR" in p
     assert p.index('rac2 does not know BANKRAC_DR') < p.index('alter database force logging;')
     assert 'ip link | grep -m1' not in text('racdr.sh')
+
+
+def test_racdr_says_the_next_step_by_what_is_done():
+    d = text('racdr.sh')
+    assert 'ready, in the broker' in d
+    assert d.rindex('grep -qiE "^[[:space:]]+${UNIQUE,,} - "') > d.index('select name, db_unique_name, database_role')

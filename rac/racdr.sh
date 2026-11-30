@@ -172,4 +172,9 @@ systemctl daemon-reload
 systemctl enable -q oracle-bankrac
 
 printf 'set lines 160\ncol name for a8\ncol db_unique_name for a12\nselect name, db_unique_name, database_role, open_mode, flashback_on from v$database;\n' | sqlsys
-echo "== $UNIQUE ready. Next on rac1: sudo bash ~/racdr_primary.sh --broker (docs/ODIGIES_RAC.md §10)"
+# the next step by what is done (it said --broker even when the broker had it: confusing)
+if echo "show configuration;" | dgm | grep -qiE "^[[:space:]]+${UNIQUE,,} - "; then
+  echo "== $UNIQUE ready, in the broker. A check on rac1: sudo -iu oracle bash -c 'echo \"show configuration\" | dgmgrl -silent /'"
+else
+  echo "== $UNIQUE ready. Next on rac1: sudo bash ~/racdr_primary.sh --broker (docs/ODIGIES_RAC.md §10)"
+fi
