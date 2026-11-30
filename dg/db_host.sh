@@ -6,6 +6,8 @@
 #   sudo ./db_host.sh 192.168.178.221 ~/LINUX.X64_2326100_db_home.zip      db1 (the primary)
 #   sudo ./db_host.sh 192.168.178.222 ~/LINUX.X64_2326100_db_home.zip      db2 (the standby)
 #   sudo ./db_host.sh 192.168.178.223 ~/LINUX.X64_2326100_db_home.zip      db3 (the standby of DR, on the i9)
+#   sudo BK_NAME=racdr BK_SID=BANKRAC BK_GW=192.168.182.1 BK_DNS=192.168.182.1 ./db_host.sh 192.168.182.231 ~/LINUX...zip
+#                                                        racdr (the DR site: the standby of BANKRAC, rac/racdr.sh)
 #
 # The zip: from the Windows of the laptop (scp, docs/ODIGIES_DG.md). It gives the VM its name (db1, db2: the last
 # number of the address less 220) and a fixed address (best first on the console: docs), the names of the others in
@@ -28,9 +30,14 @@ case $(hostname -s) in
   forms1*|k3s*) die "this is $(hostname): db_host.sh is for the new VMs db1, db2, db3 only" ;;
 esac
 [ -f "$ZIP" ] || die "no zip $ZIP (scp it from the Windows: docs/ODIGIES_DG.md)"
-N=$(( ${IP##*.} - 220 ))
-[ "$N" -ge 1 ] 2>/dev/null || die "the address: 192.168.178.221 (db1), .222 (db2) or .223 (db3)"
-NAME=db$N
+if [ -n "${BK_NAME:-}" ]; then
+  NAME=$BK_NAME
+else
+  N=$(( ${IP##*.} - 220 ))
+  [ "$N" -ge 1 ] 2>/dev/null || die "the address: 192.168.178.221 (db1), .222 (db2) or .223 (db3)"
+  NAME=db$N
+fi
+SID=${BK_SID:-BANK}
 
 echo "== $NAME ($IP): its name, a fixed address"
 hostnamectl set-hostname "$NAME.home.lan"
@@ -41,7 +48,7 @@ if ! ip -4 addr show | grep -q "inet $IP/"; then
   nmcli con up "$CON" >/dev/null
 fi
 
-echo "== /etc/hosts: forms1, db1, db2, db3, em1, the nodes of k3s"
+echo "== /etc/hosts: forms1, db1, db2, db3, em1, the RAC, racdr, the nodes of k3s"
 sed -i '/# bank-hosts$/d' /etc/hosts
 cat >> /etc/hosts <<'HOSTS'
 192.168.178.200 forms1.home.lan forms1 # bank-hosts
@@ -49,6 +56,12 @@ cat >> /etc/hosts <<'HOSTS'
 192.168.178.222 db2.home.lan db2 # bank-hosts
 192.168.178.223 db3.home.lan db3 # bank-hosts
 192.168.178.236 em1.home.lan em1 # bank-hosts
+192.168.178.231 rac1.home.lan rac1 # bank-hosts
+192.168.178.232 rac2.home.lan rac2 # bank-hosts
+192.168.178.233 rac1-vip.home.lan rac1-vip # bank-hosts
+192.168.178.234 rac2-vip.home.lan rac2-vip # bank-hosts
+192.168.178.235 rac-scan.home.lan rac-scan # bank-hosts
+192.168.182.231 racdr.home.lan racdr # bank-hosts
 192.168.178.211 k3s1.home.lan k3s1 # bank-hosts
 192.168.178.212 k3s2.home.lan k3s2 # bank-hosts
 192.168.178.213 k3s3.home.lan k3s3 # bank-hosts
@@ -126,7 +139,7 @@ sed -i '/# bank-oracle$/d' "$P"
 cat >> "$P" <<ENV
 export ORACLE_BASE=$ORACLE_BASE # bank-oracle
 export ORACLE_HOME=$ORACLE_HOME # bank-oracle
-export ORACLE_SID=BANK # bank-oracle
+export ORACLE_SID=$SID # bank-oracle
 export PATH=\$ORACLE_HOME/bin:\$PATH # bank-oracle
 export NLS_LANG=GREEK_GREECE.AL32UTF8 # bank-oracle
 ENV

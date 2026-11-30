@@ -26,7 +26,8 @@
 | Υπολογιστής | IP | VMs | Άλλα |
 |---|---|---|---|
 | **lenovo-p51** | 192.168.178.54 | **forms1** (το VM «OracleLinux9»), **db1**, **db2**, **k3s1**, **k3s2**, **k3s3** | Ollama, το LLM του βοηθού ταμία (θύρα 11434· [ODIGIES_AI §7](ODIGIES_AI.md)) |
-| **i9** | | **em1**, **rac1**, **rac2** | ο δίσκος των backups (`D:\Oracle\backup\em1-backup.vdi`, [ODIGIES_BACKUP §1](ODIGIES_BACKUP.md)) |
+| **i9** | | **em1**, **rac1**, **rac2**, **db3** | ο δίσκος των backups (`D:\Oracle\backup\em1-backup.vdi`, [ODIGIES_BACKUP §1](ODIGIES_BACKUP.md)) |
+| **DR site** (άλλο σπίτι) | 192.168.182.47 | **racdr** | στο δίκτυο 192.168.182.x, ενωμένο με το lab από το IPsec των δύο FRITZ!Box ([ODIGIES_RAC §10](ODIGIES_RAC.md)) |
 
 Τα backups των βάσεων του lenovo (db1, db2) γράφονται στον δίσκο του i9. Έτσι, αν χαλάσει ο lenovo, τα backups δεν
 χάνονται μαζί με τις βάσεις. Τα VMs ανοίγουν και κλείνουν από τον VirtualBox Manager του κάθε υπολογιστή (στον
@@ -40,6 +41,8 @@ lenovo και με TightVNC).
 | **rac1**, **rac2** | 192.168.178.231, .232 | η RAC βάση **BANKRAC** (Grid Infrastructure, ASM: `+DATA`, `+RECO`) | [ODIGIES_RAC](ODIGIES_RAC.md) |
 | rac-scan | 192.168.178.235 | το όνομα SCAN του RAC (`rac-scan.home.lan`) | |
 | **em1** | 192.168.178.236 | Enterprise Manager 24ai και η βάση του (**EMCDB**). Έχει και τον δίσκο των backups (`/backup`, NFS) | [ODIGIES_EM](ODIGIES_EM.md), [ODIGIES_BACKUP](ODIGIES_BACKUP.md) |
+| **db3** | 192.168.178.223 | standby της BANK για DR (ASYNC), στον i9 | [ODIGIES_DG §15](ODIGIES_DG.md) |
+| **racdr** | 192.168.182.231 | standby της BANKRAC (single instance, ASYNC), στο DR site | [ODIGIES_RAC §10](ODIGIES_RAC.md) |
 | **k3s1**, **k3s2**, **k3s3** | 192.168.178.211, .212, .213 | το cluster του k3s (k3s1: ο server) με όλες τις εφαρμογές web | [ODIGIES_K8S](ODIGIES_K8S.md) |
 
 Όλα τα μηχανήματα έχουν Oracle Linux. Ο χρήστης σύνδεσης είναι ο **chris**, και τα scripts τρέχουν με `sudo`. Ο

@@ -307,3 +307,91 @@ jdbc:oracle:thin:@(DESCRIPTION=(CONNECT_TIMEOUT=5)(TRANSPORT_CONNECT_TIMEOUT=3)(
 `Set-NetFirewallRule -DisplayName "Ollama bank DG" -RemoteAddress 192.168.178.221,192.168.178.222,192.168.178.231,192.168.178.232`.
 
 Επόμενο βήμα: το bk-api με Application Continuity (pool με replay και FAN), και δοκιμή πτώσης κόμβου με συναλλαγές σε εξέλιξη.
+
+## 10. Disaster recovery: ο standby της BANKRAC στο DR site (racdr)
+
+Το RAC προστατεύει από την πτώση ενός κόμβου, όχι από την απώλεια του i9 ή του σπιτιού. Ο **racdr** (192.168.182.231)
+είναι ένας **physical standby** της BANKRAC, **single instance**, στο **DR site**: άλλο σπίτι, άλλο δίκτυο
+(192.168.182.x), ενωμένο με το lab από το **IPsec LAN-LAN των δύο FRITZ!Box** (περίπου 7 ms, MTU 1390).
+
+| Μέλος | Πού | Ρόλος | Redo |
+|---|---|---|---|
+| `BANKRAC` (BANKRAC1, BANKRAC2) | rac1, rac2 (i9) | primary | |
+| `BANKRAC_DR` (BANKRAC) | racdr (DR site) | physical standby | **ASYNC** |
+
+Το VM φτιάχνεται στον υπολογιστή του DR με το `k8s/vms.ps1` (`-Names racdr -MemoryMB 12288 -Cpus 4 -DiskGB 200`, με
+την κάρτα του δικτύου 192.168.182.x), σταθερή IP 192.168.182.231/24 με gateway 192.168.182.1. Από το racdr:
+`ping -M do -s 1300 192.168.178.231` πρέπει να απαντά.
+
+### 10.1 Τα αρχεία
+
+Το zip της βάσης, από τα Windows του DR (είναι στο `C:\RAC`):
+
+```powershell
+scp C:\RAC\LINUX.X64_2326100_db_home.zip chris@192.168.182.231:
+```
+
+Από το **forms1** (ως oracle):
+
+```bash
+cd ~/bank && git pull
+scp dg/db_host.sh rac/racdr.sh chris@192.168.182.231:
+for h in 192.168.178.231 192.168.178.232; do scp rac/racdr_primary.sh chris@$h: ; done
+```
+
+### 10.2 Το λογισμικό στον racdr (ως chris)
+
+```bash
+sudo BK_NAME=racdr BK_SID=BANKRAC BK_GW=192.168.182.1 BK_DNS=192.168.182.1 bash ~/db_host.sh 192.168.182.231 ~/LINUX.X64_2326100_db_home.zip
+```
+
+Το όνομα `racdr`, τα ονόματα του lab στο `/etc/hosts` (και του RAC: rac1, rac2, τα VIPs, το SCAN), το λογισμικό 26ai.
+
+### 10.3 Η πλευρά του RAC
+
+Στον **rac1 και στον rac2** (ως chris): ο racdr στο `/etc/hosts` και το `BANKRAC_DR` στο `tnsnames.ora`:
+
+```bash
+sudo bash ~/racdr_primary.sh
+```
+
+Στον **rac1**, μία φορά: η BANKRAC έτοιμη για Data Guard (force logging, standby redo logs και των δύο threads, τα
+αρχεία του Broker στο ASM, ο Broker και στα δύο instances, flashback), και το password file της (από το ASM) στο home του
+chris:
+
+```bash
+sudo bash ~/racdr_primary.sh --primary
+scp ~/orapwBANKRAC chris@192.168.182.231: && rm ~/orapwBANKRAC
+```
+
+### 10.4 Ο standby στον racdr (ως chris)
+
+```bash
+sudo bash ~/racdr.sh
+```
+
+Βάζει MTU 1390, listener, `tnsnames.ora`, το password file, και κάνει **RMAN DUPLICATE … FOR STANDBY FROM ACTIVE
+DATABASE** από το RAC, μέσα από το IPsec (20–60 λεπτά). Ζητά **δύο φορές τον SYS** της BANKRAC (τον ίδιο).
+
+Στον **rac1**, ο Broker (η διαμόρφωση `bankrac`, ο racdr σε ASYNC):
+
+```bash
+sudo bash ~/racdr_primary.sh --broker
+```
+
+Στον **racdr** ξανά, για το flashback:
+
+```bash
+sudo bash ~/racdr.sh
+```
+
+Έλεγχος (rac1, ως oracle): `echo "show configuration" | dgmgrl -silent /` → `BANKRAC` primary, `bankrac_dr` physical
+standby, **SUCCESS**.
+
+### 10.5 Αν χαθεί το RAC
+
+Στον racdr (ως oracle, `export ORACLE_SID=BANKRAC`): `dgmgrl /`, `failover to BANKRAC_DR;`. Η BANKRAC ανοίγει στο DR
+site, single instance. Όταν γυρίσει το RAC: `reinstate database BANKRAC;` (με το flashback), και μετά switchover πίσω.
+
+Δοκιμή χωρίς απώλεια, όπως στο Data Guard της BANK: `validate database BANKRAC_DR;`, `switchover to BANKRAC_DR;`, και
+πίσω `switchover to BANKRAC;`.
