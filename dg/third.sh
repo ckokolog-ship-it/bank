@@ -5,6 +5,10 @@
 #   sudo bash ~/third.sh [db3|dbdr]            on every other member (db1, db2, db3), before standby.sh on the new one:
 #                                               its name in /etc/hosts, BANK_<NAME> in tnsnames.ora (and its address
 #                                               the last of BANKPDB)
+#   sudo bash ~/third.sh --rac                 on every member (db1, db2, db3, dbdr): the RAC too -- BANKRAC (by the
+#                                               SCAN) and BANKRAC_DR (racdr) in tnsnames.ora, the SCAN and the VIPs in
+#                                               /etc/hosts: dgmgrl sys@BANKRAC from any of them (in the DR drill it was
+#                                               run on dbdr: ORA-12154)
 #   sudo bash ~/third.sh [db3|dbdr] --broker   on the primary (db1), after standby.sh there: BANK_<NAME> in the
 #                                               configuration of the broker, ASYNC (another computer, or another
 #                                               site: a commit does not wait for it), enabled
@@ -19,22 +23,53 @@ die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0 $*"
 M=db3
 BROKER=
+RAC=
 for a in "$@"; do
   case $a in
     db3|dbdr) M=$a ;;
     --broker) BROKER=1 ;;
-    *) die "db3, dbdr or --broker, not $a" ;;
+    --rac) RAC=1 ;;
+    *) die "db3, dbdr, --broker or --rac, not $a" ;;
   esac
 done
 case $M in db3) IP=192.168.178.223 ;; dbdr) IP=192.168.182.221 ;; esac
 U=BANK_${M^^}
 H=$(hostname -s)
-case $H in
+if [ -n "$RAC" ]; then
+  case $H in db1|db2|db3|dbdr) ;; *) die "this is $(hostname): --rac is for db1, db2, db3, dbdr" ;; esac
+else case $H in
   "$M") die "this is $M itself: here db_host.sh and standby.sh" ;;
   db1|db2|db3) ;;
-  *) die "this is $(hostname): third.sh is for db1, db2, db3" ;;
-esac
+  dbdr) die "this is dbdr: here only --rac" ;;
+  *) die "this is $(hostname): third.sh is for db1, db2, db3 (and dbdr: --rac)" ;;
+esac; fi
 dgm() { runuser -l oracle -c "dgmgrl -silent /"; }
+
+if [ -n "$RAC" ]; then
+  echo "== $H: the RAC in /etc/hosts (the SCAN sends a client on to a VIP: its name must resolve here)"
+  sed -i '/ # bank-rac-names$/d' /etc/hosts
+  cat >> /etc/hosts <<'HOSTS'
+192.168.178.233 rac1-vip.home.lan rac1-vip # bank-rac-names
+192.168.178.234 rac2-vip.home.lan rac2-vip # bank-rac-names
+192.168.178.235 rac-scan.home.lan rac-scan # bank-rac-names
+192.168.182.231 racdr.home.lan racdr # bank-rac-names
+HOSTS
+  TNS=$NET/tnsnames.ora
+  [ -f "$TNS" ] || die "no $TNS (primary.sh / standby.sh first)"
+  cp -p "$TNS" "$TNS.before-rac"
+  grep -q '^BANKRAC ' "$TNS" || cat >> "$TNS" <<'T'
+BANKRAC = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = rac-scan.home.lan)(PORT = 1521))
+  (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANKRAC)))
+T
+  grep -q '^BANKRAC_DR ' "$TNS" || cat >> "$TNS" <<'T'
+BANKRAC_DR = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = racdr.home.lan)(PORT = 1521))
+  (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANKRAC_DR)(UR = A)))
+T
+  chown oracle:oinstall "$TNS"
+  if runuser -l oracle -c "tnsping BANKRAC" >/dev/null 2>&1; then echo "== BANKRAC answers: dgmgrl sys@BANKRAC works here"
+  else echo "== BANKRAC does not answer from $H (is the RAC up? the IPsec, from dbdr?)"; fi
+  exit 0
+fi
 
 if [ -n "$BROKER" ]; then
   ROLE=$(printf 'set heading off feedback off pages 0\nselect database_role from v$database;\n' \
