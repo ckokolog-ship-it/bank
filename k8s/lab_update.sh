@@ -1,0 +1,148 @@
+#!/bin/bash
+# lab_update.sh -- after a merge, everything at once, on forms1, as chris: for each project git pull; what changed of
+# it built and taken to k3s (its own ship.sh) and to the DR site (appdr); deployed there (its own deploy.sh, through
+# ssh: the password of sudo once a machine, not once an application); the mini market its database and its mm-api of
+# forms1 too, when they changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
+#
+#   bash ~oracle/bank/k8s/lab_update.sh                  all the projects, the lab and the DR site
+#   bash ~oracle/bank/k8s/lab_update.sh mm wheel          only these (bank mm propo cafe wheel)
+#   bash ~oracle/bank/k8s/lab_update.sh --no-dr           not to appdr (e.g. the DR site off)
+#   bash ~oracle/bank/k8s/lab_update.sh --force mm        built and deployed though nothing changed
+#   bash ~oracle/bank/k8s/lab_update.sh --check           only the answers of the applications
+#
+# A project that did not change: left as it is. Passwords: only those of sudo (here, and on k3s1 and appdr, once
+# each); none is written anywhere. The ssh keys of chris to the nodes: as for every ship.sh (ODIGIES_ERGASTIRIO §11.3).
+set -uo pipefail
+LAB=192.168.178.211                          # k3s1: the server of the cluster of the lab
+LAB_NODES=(192.168.178.211 192.168.178.212 192.168.178.213)
+DR=192.168.182.211                           # appdr: the cluster of one node of the DR site
+ORA=$(getent passwd oracle | cut -d: -f6)
+ME=$(id -un)
+HOME_ME=$(getent passwd "$ME" | cut -d: -f6)
+die() { echo "== $*" >&2; exit 1; }
+
+# the projects: name, its folder, the owner of the folder, its ship.sh, the folder of deploy.sh on the node, to the
+# DR site or not, its address and what answers there (path, port)
+declare -A DIR OWN SHIP KDIR TO_DR PORT PATH_OK
+add() { DIR[$1]=$2; OWN[$1]=$3; SHIP[$1]=$4; KDIR[$1]=$5; TO_DR[$1]=$6; PORT[$1]=$7; PATH_OK[$1]=$8; }
+add bank  "$ORA/bank"             oracle "k8s/ship_image.sh" bank-k8s     yes 80   /api/health
+add mm    "$ORA/mini-market"      oracle "k3s/ship.sh"       mm-k3s       yes 8300 /api/health
+add propo "$ORA/PROPOApplication" oracle "k3s/ship.sh"       propo-k3s    yes 3000 /
+add cafe  "$HOME_ME/cafe-pos"     "$ME"  "k3s/ship.sh"       cafe-k3s     no  8100 /
+add wheel "$HOME_ME/wheellab"     "$ME"  "k3s/ship.sh"       wheellab-k3s yes 8200 /
+ALL=(bank mm propo cafe wheel)
+
+WANT=()
+DO_DR=1
+FORCE=
+CHECK_ONLY=
+for a in "$@"; do
+  case $a in
+    --no-dr) DO_DR= ;;
+    --force) FORCE=1 ;;
+    --check) CHECK_ONLY=1 ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    bank|mm|propo|cafe|wheel) WANT+=("$a") ;;
+    *) die "unknown: $a (bank mm propo cafe wheel, --no-dr, --force, --check)" ;;
+  esac
+done
+[ ${#WANT[@]} -gt 0 ] || WANT=("${ALL[@]}")
+[ "$(hostname -s)" = forms1 ] || die "this is $(hostname): lab_update.sh runs on forms1"
+[ "$ME" != root ] || die "as chris, not as root (sudo is asked when needed): bash $0 $*"
+
+# every application asked: 200 (a redirect followed) is OK
+check() {
+  local fails=0 p where host code
+  echo
+  echo "== the applications"
+  for where in lab dr; do
+    [ "$where" = dr ] && [ -z "$DO_DR" ] && continue
+    host=$LAB; [ "$where" = dr ] && host=$DR
+    for p in "${WANT[@]}"; do
+      [ "$where" = dr ] && [ "${TO_DR[$p]}" != yes ] && continue
+      code=$(curl -s -o /dev/null -L --max-time 10 -w '%{http_code}' "http://$host:${PORT[$p]}${PATH_OK[$p]}")
+      if [ "$code" = 200 ]; then printf '   %-4s %-6s OK    http://%s:%s%s\n' "$where" "$p" "$host" "${PORT[$p]}" "${PATH_OK[$p]}"
+      else printf '   %-4s %-6s FAIL  http://%s:%s%s (%s)\n' "$where" "$p" "$host" "${PORT[$p]}" "${PATH_OK[$p]}" "$code"; fails=$((fails + 1)); fi
+    done
+  done
+  if [ "$fails" = 0 ]; then echo "== all answer"; else echo "== $fails do not answer"; fi
+  return "$fails"
+}
+if [ -n "$CHECK_ONLY" ]; then check; exit $?; fi
+
+as_owner() { local o=$1; shift; if [ "$o" = "$ME" ]; then "$@"; else sudo -u "$o" "$@"; fi; }
+
+# 1. git pull: what changed of each
+declare -A CHANGED FILES TAG_LAB TAG_DR
+echo "== git pull"
+for p in "${WANT[@]}"; do
+  d=${DIR[$p]}
+  if [ ! -d "$d/.git" ] && ! sudo test -d "$d/.git"; then echo "   $p: no $d (left out)"; continue; fi
+  old=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
+  if ! as_owner "${OWN[$p]}" git -C "$d" pull -q --ff-only; then die "$p: git pull failed (a change of its own there? git -C $d status)"; fi
+  new=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
+  if [ "$old" != "$new" ]; then
+    FILES[$p]=$(as_owner "${OWN[$p]}" git -C "$d" diff --name-only "$old" "$new")
+    CHANGED[$p]=1
+    echo "   $p: ${old:0:7} -> ${new:0:7} ($(echo "${FILES[$p]}" | wc -l) files)"
+  elif [ -n "$FORCE" ]; then
+    FILES[$p]=; CHANGED[$p]=1; echo "   $p: as it was (--force: again)"
+  else
+    echo "   $p: as it was"
+  fi
+done
+GO=()
+for p in "${WANT[@]}"; do [ -n "${CHANGED[$p]:-}" ] && GO+=("$p"); done
+if [ ${#GO[@]} -eq 0 ]; then echo "== nothing changed"; check; exit $?; fi
+
+changed_in() { [ -n "$FORCE" ] || echo "${FILES[$1]}" | grep -q "^$2"; }
+
+# 2. what lives on forms1: the database of the mini market, its mm-api; the bank: by hand (its forms, its database)
+if [ -n "${CHANGED[mm]:-}" ]; then
+  if changed_in mm db/; then
+    echo "== the mini market: its database (INSTALL.sql, /@MM_DB)"
+    out=$(sudo -iu oracle bash -c "cd '${DIR[mm]}/db' && NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus -s /@MM_DB @INSTALL.sql < /dev/null" 2>&1)
+    echo "$out" | tail -3 | sed 's/^/   /'
+    echo "$out" | grep -q '== MM INSTALL OK' || die "the database of the mini market: not OK (above); nothing deployed"
+  fi
+  if changed_in mm api/; then
+    echo "== the mini market: mm-api of forms1"
+    sudo "${DIR[mm]}/api/install_service.sh" 2>&1 | tail -2 | sed 's/^/   /'
+  fi
+fi
+if [ -n "${CHANGED[bank]:-}" ] && { changed_in bank db/ || changed_in bank forms/; }; then
+  echo "== [!] the bank: its db/ or forms/ changed -- those by hand (the PR says how); its API is deployed below"
+fi
+
+# 3. built and taken to the nodes: the lab, then the DR site (the same image, not built again)
+tag_of() { sed -n 's/.*deploy\.sh \([0-9a-f]\{4,40\}\).*/\1/p' | tail -1; }
+for p in "${GO[@]}"; do
+  echo "== $p: to k3s (${LAB_NODES[*]})"
+  out=$(sudo "${DIR[$p]}/${SHIP[$p]}" "${LAB_NODES[@]}" 2>&1) || { echo "$out" | tail -8; die "$p: ship failed"; }
+  TAG_LAB[$p]=$(echo "$out" | tag_of)
+  [ -n "${TAG_LAB[$p]}" ] || { echo "$out" | tail -8; die "$p: no tag from its ship"; }
+  if [ -n "$DO_DR" ] && [ "${TO_DR[$p]}" = yes ]; then
+    echo "== $p: to appdr ($DR)"
+    if out=$(sudo "${DIR[$p]}/${SHIP[$p]}" --no-build "$DR" 2>&1); then TAG_DR[$p]=$(echo "$out" | tag_of)
+    else echo "$out" | tail -5 | sed 's/^/   /'; echo "   [!] $p: not to appdr (is it on? --no-dr to leave it)"; fi
+  fi
+done
+
+# 4. deployed: one ssh to each machine, all of its applications (sudo there: its password once)
+deploy() {
+  local host=$1 name=$2 cmd='' p t
+  shift 2
+  for p in "$@"; do
+    if [ "$name" = appdr ]; then t=${TAG_DR[$p]:-}; else t=${TAG_LAB[$p]:-}; fi
+    [ -n "$t" ] || continue
+    cmd+="echo '== $p $t'; ~$ME/${KDIR[$p]}/deploy.sh $t || exit 1; "
+  done
+  [ -n "$cmd" ] || return 0
+  echo "== deploy on $name ($host): the password of sudo of $ME there"
+  ssh -t "$ME@$host" "sudo bash -c \"$cmd\"" || die "deploy on $name failed (above)"
+}
+deploy "$LAB" k3s1 "${GO[@]}"
+[ -n "$DO_DR" ] && deploy "$DR" appdr "${GO[@]}"
+
+# 5. do they answer
+check

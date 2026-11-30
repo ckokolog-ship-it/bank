@@ -629,3 +629,38 @@ sudo systemctl restart weblogic-forms
 ```
 
 Και ο έλεγχος της ημέρας (§8): όλα πράσινα.
+
+## 13. Μετά από merge: όλα μαζί (`k8s/lab_update.sh`)
+
+Αντί για `git pull`, `ship.sh` και `deploy.sh` ένα ένα, σε κάθε project και κάθε μηχάνημα, **μία εντολή στο forms1, ως
+chris**:
+
+```bash
+hostname                                      # forms1
+bash ~oracle/bank/k8s/lab_update.sh
+```
+
+Τι κάνει, με τη σειρά:
+
+1. `git pull` στα πέντε projects: bank, mini market, PROPO (στο `~oracle`), Cafe POS, WheelLab (στο `~chris`). Όποιο δεν
+   άλλαξε, μένει όπως είναι.
+2. **Mini market:** αν άλλαξε το `db/`, το `INSTALL.sql` στη βάση (`/@MM_DB`). Αν δεν τελειώσει σε `== MM INSTALL OK`,
+   σταματά εκεί, πριν από οποιοδήποτε deploy. Αν άλλαξε το `api/`, και το mm-api του forms1. **Τράπεζα:** αν άλλαξε το
+   `db/` ή το `forms/`, το γράφει: αυτά με το χέρι, όπως λέει το PR.
+3. Το `ship.sh` κάθε project που άλλαξε: στους τρεις κόμβους του k3s, και (χωρίς νέο build) στον **appdr**, εκτός από το
+   Cafe POS (η PostgreSQL του δεν έχει αντίγραφο στο DR site).
+4. Τα `deploy.sh`: **ένα ssh στον k3s1 και ένα στον appdr**, το καθένα ζητά τον κωδικό του sudo του chris εκεί μία φορά,
+   για όλες τις εφαρμογές.
+5. Στο τέλος ρωτά κάθε εφαρμογή στο lab και στο DR site: `OK` ή `FAIL`.
+
+Κωδικοί ζητούνται μόνο από το sudo: στο forms1, στον k3s1, στον appdr. Τίποτα δεν γράφεται σε αρχείο.
+
+| Εντολή | Τι |
+|---|---|
+| `bash ~oracle/bank/k8s/lab_update.sh mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`) |
+| `bash ~oracle/bank/k8s/lab_update.sh --no-dr` | όχι στον appdr (π.χ. το DR site κλειστό) |
+| `bash ~oracle/bank/k8s/lab_update.sh --force mm` | build και deploy, ακόμα κι αν δεν άλλαξε τίποτα |
+| `bash ~oracle/bank/k8s/lab_update.sh --check` | μόνο ο έλεγχος: απαντούν όλες; |
+
+Τα Windows του μαγαζιού (η πραγματική βάση του mini market) ενημερώνονται χωριστά, όπως λέει το `ODIGIES_ENIMEROSI.md`
+του mini market.
