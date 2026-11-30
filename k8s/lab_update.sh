@@ -82,6 +82,21 @@ trap 'kill "$KEEP" 2>/dev/null' EXIT
 
 as_owner() { local o=$1; shift; if [ "$o" = "$ME" ]; then "$@"; else sudo -u "$o" "$@"; fi; }
 
+# itself first: the bank pulled whatever was asked (this script is in it), its copy in /usr/local/bin made the same,
+# and that one run at once with the same words (a lab_update mm never pulled the bank: an old copy ran on and on)
+SELF=/usr/local/bin/lab_update
+if [ -z "${LAB_UPDATE_NEW:-}" ]; then
+  LAB_BANK_OLD=$(as_owner oracle git -C "${DIR[bank]}" rev-parse HEAD)
+  export LAB_BANK_OLD
+  as_owner oracle git -C "${DIR[bank]}" pull -q --ff-only || die "bank: git pull failed (git -C ${DIR[bank]} status)"
+  if [ -f "$SELF" ] && ! sudo cmp -s "${DIR[bank]}/k8s/lab_update.sh" "$SELF"; then
+    sudo install -m 755 "${DIR[bank]}/k8s/lab_update.sh" "$SELF"
+    echo "== lab_update: a new version in $SELF, run now"
+    kill "$KEEP" 2>/dev/null
+    LAB_UPDATE_NEW=1 exec "$SELF" "$@"
+  fi
+fi
+
 # 1. git pull: what changed of each
 declare -A CHANGED FILES TAG_LAB TAG_DR HEAD_OF
 STATE=$HOME_ME/.lab_update                   # the commit of each project deployed last, by this script
@@ -91,6 +106,7 @@ for p in "${WANT[@]}"; do
   d=${DIR[$p]}
   if ! sudo -n test -d "$d/.git"; then echo "   $p: no $d (left out)"; continue; fi
   old=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
+  [ "$p" = bank ] && [ -n "${LAB_BANK_OLD:-}" ] && old=$LAB_BANK_OLD       # (pulled above already)
   # since its last deploy, if known (else: since before this pull)
   if [ -s "$STATE/$p" ] && as_owner "${OWN[$p]}" git -C "$d" cat-file -e "$(cat "$STATE/$p")^{commit}" 2>/dev/null; then
     old=$(cat "$STATE/$p")
@@ -108,11 +124,6 @@ for p in "${WANT[@]}"; do
     echo "   $p: as it was"
   fi
 done
-# itself: the copy in /usr/local/bin as the one of the bank (a new one: from the next run)
-SELF=/usr/local/bin/lab_update
-if [ -f "$SELF" ] && ! sudo cmp -s "${DIR[bank]}/k8s/lab_update.sh" "$SELF"; then
-  sudo install -m 755 "${DIR[bank]}/k8s/lab_update.sh" "$SELF" && echo "== lab_update: a new version in $SELF (this run: the old one)"
-fi
 GO=()
 for p in "${WANT[@]}"; do [ -n "${CHANGED[$p]:-}" ] && GO+=("$p"); done
 if [ ${#GO[@]} -eq 0 ]; then echo "== nothing changed"; check; exit $?; fi
