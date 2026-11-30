@@ -73,6 +73,13 @@ check() {
 }
 if [ -n "$CHECK_ONLY" ]; then check; exit $?; fi
 
+# sudo here: its password once, at the start, kept alive while this runs (a long build: it would time out, and a
+# question of sudo later in the middle was missed: "a password is required", a project left out by mistake)
+sudo -v || die "sudo: its password (of $ME here)"
+( while sleep 50; do sudo -n -v 2>/dev/null || exit; done ) &
+KEEP=$!
+trap 'kill "$KEEP" 2>/dev/null' EXIT
+
 as_owner() { local o=$1; shift; if [ "$o" = "$ME" ]; then "$@"; else sudo -u "$o" "$@"; fi; }
 
 # 1. git pull: what changed of each
@@ -82,7 +89,7 @@ mkdir -p "$STATE" && chmod 700 "$STATE"
 echo "== git pull"
 for p in "${WANT[@]}"; do
   d=${DIR[$p]}
-  if [ ! -d "$d/.git" ] && ! sudo test -d "$d/.git"; then echo "   $p: no $d (left out)"; continue; fi
+  if ! sudo -n test -d "$d/.git"; then echo "   $p: no $d (left out)"; continue; fi
   old=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
   # since its last deploy, if known (else: since before this pull)
   if [ -s "$STATE/$p" ] && as_owner "${OWN[$p]}" git -C "$d" cat-file -e "$(cat "$STATE/$p")^{commit}" 2>/dev/null; then
@@ -154,7 +161,8 @@ deploy() {
     cmd+="echo '== $p $t'; ~$ME/${KDIR[$p]}/deploy.sh $t || exit 1; "
   done
   [ -n "$cmd" ] || return 0
-  echo "== deploy on $name ($host): the password of sudo of $ME there"
+  echo
+  echo "== deploy on $name ($host): NOW the password of sudo of $ME there (it waits ~5 minutes)"
   ssh -t "$ME@$host" "sudo bash -c \"$cmd\"" || die "deploy on $name failed (above)"
 }
 deploy "$LAB" k3s1 "${GO[@]}"
