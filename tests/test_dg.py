@@ -253,3 +253,29 @@ def test_dbdr_the_member_at_the_dr_site():
     doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
     for c in ('## 16.', '-Names dbdr', '192.168.182.221/24', 'third.sh dbdr --broker', 'BK_NAME=dbdr'):
         assert c in doc, c
+
+
+def test_third_rac_the_rac_names_on_every_member():
+    t = text('third.sh')
+    assert '--rac) RAC=1 ;;' in t and 'db1|db2|db3|dbdr) ;;' in t
+    assert 'BANKRAC = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = rac-scan.home.lan)' in t
+    assert 'BANKRAC_DR = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = racdr.home.lan)' in t
+    for ip in ('192.168.178.233 rac1-vip', '192.168.178.234 rac2-vip', '192.168.178.235 rac-scan', '192.168.182.231 racdr'):
+        assert ip in t, ip
+    # the --rac part stops before the member steps: no BANK_DB3 by mistake
+    assert t.index('if [ -n "$RAC" ]; then\n  echo') < t.index('exit 0\nfi\n\nif [ -n "$BROKER" ]')
+
+
+def test_ergastirio_the_full_dr_drill():
+    doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_ERGASTIRIO.md'),
+               encoding='utf-8').read()
+    sec = doc[doc.index('## 12.'):]
+    order = ('disable fast_start failover;', 'switchover to BANK_DBDR;', 'dbdr PRIMARY', 'switchover to BANKRAC_DR;',
+             'switchover to BANKRAC;', 'switchover to BANK_DB1;', 'enable fast_start failover;',
+             'show fast_start failover;', 'db1 PRIMARY')
+    at = 0
+    for c in order:     # in this order, each after the one before
+        at = sec.index(c, at) + len(c)
+    # the FSFO of the RAC stays off (no observer): the warning of the drill
+    assert 'ORA-16819' in sec and 'disable fast_start failover;` → `SUCCESS`' in sec
+    assert sec.count('hostname') >= 5 and 'third.sh --rac' in sec

@@ -504,3 +504,128 @@ cd ~/wheellab && git pull && sudo ./k3s/ship.sh 192.168.182.211    # appdr: sudo
 
 Στο autostart του DR site μπαίνει και ο appdr, μετά τις βάσεις: `-Order "racdr,dbdr;appdr"` (§10).
 
+
+## 12. Η πλήρης δοκιμή DR: όλα στο DR site και πίσω
+
+Η σειρά που δοκιμάστηκε και δούλεψε: η BANK στον **dbdr**, οι εφαρμογές στον **appdr**, η BANKRAC στον **racdr**, και
+μετά όλα πίσω. Κανένα δεδομένο δεν χάνεται (switchover, όχι failover). Οι εφαρμογές σταματούν 1–3 λεπτά σε κάθε αλλαγή:
+διάλεξε ώρα χωρίς κίνηση.
+
+**Πριν από κάθε βήμα: `hostname`.** Τα περισσότερα λάθη της δοκιμής ήταν εντολές στο λάθος μηχάνημα (dbdr αντί για
+rac1, rac1 αντί για rac2). Ο πίνακας λέει πού τρέχει το καθένα:
+
+| Βήμα | Μηχάνημα | Ως |
+|---|---|---|
+| 1. BANK στον dbdr | **db1** | oracle |
+| 2. Forms στον dbdr | **forms1** | oracle, μετά chris |
+| 3. Οι εφαρμογές του appdr | **appdr** και browser | chris |
+| 4. BANKRAC στον racdr | **rac1** | oracle |
+| 5. BANKRAC πίσω | **rac1** | oracle |
+| 6. BANK πίσω, FSFO ξανά | **db1** | oracle |
+| 7. Forms πίσω | **forms1** | oracle, μετά chris |
+
+Από πριν, μία φορά: `sudo bash ~/third.sh --rac` στον db1, db2, db3 και dbdr (ως chris). Βάζει τα `BANKRAC` και
+`BANKRAC_DR` στο `tnsnames.ora`, ώστε το `dgmgrl sys@BANKRAC` να δουλεύει και από εκεί (στη δοκιμή, στον dbdr:
+`ORA-12154`).
+
+### 12.1 Η BANK στον dbdr (db1, ως oracle)
+
+```bash
+hostname                       # db1
+dgmgrl sys@BANK_DB1            # ο κωδικός του SYS
+```
+
+```
+show configuration;
+disable fast_start failover;
+validate database BANK_DBDR;
+switchover to BANK_DBDR;
+show configuration;
+```
+
+- Πρώτα κλείνει το Fast-Start Failover. Όσο είναι ανοιχτό, το `validate` του dbdr γράφει «Όχι» (μόνο ο db2 είναι στόχος).
+- Το `validate` πρέπει να γράφει **Ready for Switchover: Yes**. Αλλιώς σταματάς: `enable fast_start failover;`.
+- Το switchover θέλει 3–6 λεπτά (το IPsec). Λίγα λεπτά `WARNING` (`ORA-16854`) στον BANK_DB1, μετά `SUCCESS`.
+
+### 12.2 Οι Forms στον dbdr (forms1)
+
+```bash
+hostname                                       # forms1
+sudo -iu oracle bash -c 'cd ~/bank && bash dg/apps_forms.sh'    # στο τέλος: dbdr PRIMARY
+sudo systemctl restart weblogic-forms
+```
+
+Μετά μια κίνηση από τις Forms: γράφεται στον dbdr, στο άλλο σπίτι.
+
+### 12.3 Οι εφαρμογές του appdr
+
+```bash
+hostname                                       # appdr
+sudo k3s kubectl get pods -A | grep -v Running   # μόνο η επικεφαλίδα
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211/        # 200
+curl -sL -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8300/  # 200 (χωρίς -L: 302, στο login: κανονικό)
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:3000/   # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8200/   # 200
+```
+
+Από τον browser: `http://192.168.182.211/`, login, μια κίνηση. Αν μια εφαρμογή κολλήσει σε παλιά σύνδεση:
+`sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`).
+
+### 12.4 Η BANKRAC στον racdr (rac1, ως oracle)
+
+**Στον rac1**, όχι στον racdr ή στον dbdr: εκεί το `BANKRAC` (χωρίς `third.sh --rac`) δεν υπάρχει.
+
+```bash
+hostname                       # rac1
+export ORACLE_SID=BANKRAC1
+dgmgrl sys@BANKRAC
+```
+
+```
+show configuration;
+validate database BANKRAC_DR;
+switchover to BANKRAC_DR;
+show configuration;
+```
+
+Το RAC κλείνει και τα δύο instances, ο racdr ανοίγει ως primary (single instance). Θέλει 5–10 λεπτά. Τέλος: `SUCCESS`.
+
+- `ORA-01034` όταν συνδέεσαι στον dbdr ή στον racdr με `/`: λάθος `ORACLE_SID` (στον racdr: `BANKRAC`, στον dbdr: `BANK`),
+  ή δεν είναι το μηχάνημα που νόμιζες. `hostname`.
+
+### 12.5 Η BANKRAC πίσω (rac1, ως oracle)
+
+```
+switchover to BANKRAC;
+show configuration;
+```
+
+Το dgmgrl δουλεύει από όποιο μέλος: το `dgmgrl sys@BANKRAC` στον rac1, και όταν ο rac1 είναι standby. Τέλος: `SUCCESS`,
+και `srvctl status database -db BANKRAC` → δύο instances.
+
+### 12.6 Η BANK πίσω, και το Fast-Start Failover (db1, ως oracle)
+
+```
+switchover to BANK_DB1;
+enable fast_start failover;
+show configuration;
+show fast_start failover;
+```
+
+Το `show fast_start failover` πρέπει να γράφει **Enabled**, με στόχο τον **BANK_DB2** και τον observer `bank_obs` (forms1).
+Αν το ξεχάσεις, το lab μένει χωρίς αυτόματο failover.
+
+**Μόνο εδώ, στη BANK (db1).** Στη configuration `bankrac` (rac1) το Fast-Start Failover μένει **κλειστό**: δεν έχει
+observer, και είναι ASYNC. Αν ανοίξει εκεί κατά λάθος, το `show configuration` γράφει για πάντα `WARNING` με
+`ORA-16819: fast-start failover observer not started` και «Enabled in Potential Data Loss Mode». Διόρθωση, στο
+`dgmgrl sys@BANKRAC` του rac1: `disable fast_start failover;` → `SUCCESS`.
+
+### 12.7 Οι Forms πίσω (forms1)
+
+```bash
+hostname                                       # forms1
+sudo -iu oracle bash -c 'cd ~/bank && bash dg/apps_forms.sh'    # στο τέλος: db1 PRIMARY
+sudo systemctl restart weblogic-forms
+```
+
+Και ο έλεγχος της ημέρας (§8): όλα πράσινα.
