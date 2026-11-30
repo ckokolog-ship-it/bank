@@ -4,11 +4,13 @@
 # ssh: the password of sudo once a machine, not once an application); the mini market its database and its mm-api of
 # forms1 too, when they changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
 #
-#   bash ~oracle/bank/k8s/lab_update.sh                  all the projects, the lab and the DR site
-#   bash ~oracle/bank/k8s/lab_update.sh mm wheel          only these (bank mm propo cafe wheel)
-#   bash ~oracle/bank/k8s/lab_update.sh --no-dr           not to appdr (e.g. the DR site off)
-#   bash ~oracle/bank/k8s/lab_update.sh --force mm        built and deployed though nothing changed
-#   bash ~oracle/bank/k8s/lab_update.sh --check           only the answers of the applications
+#   sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
+#                                    once (the home of oracle: chris may not read it); then it keeps itself new
+#   lab_update                       all the projects, the lab and the DR site
+#   lab_update mm wheel              only these (bank mm propo cafe wheel)
+#   lab_update --no-dr               not to appdr (e.g. the DR site off)
+#   lab_update --force mm            built and deployed though nothing changed
+#   lab_update --check               only the answers of the applications
 #
 # A project that did not change: left as it is. Passwords: only those of sudo (here, and on k3s1 and appdr, once
 # each); none is written anywhere. The ssh keys of chris to the nodes: as for every ship.sh (ODIGIES_ERGASTIRIO §11.3).
@@ -41,7 +43,7 @@ for a in "$@"; do
     --no-dr) DO_DR= ;;
     --force) FORCE=1 ;;
     --check) CHECK_ONLY=1 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     bank|mm|propo|cafe|wheel) WANT+=("$a") ;;
     *) die "unknown: $a (bank mm propo cafe wheel, --no-dr, --force, --check)" ;;
   esac
@@ -91,6 +93,11 @@ for p in "${WANT[@]}"; do
     echo "   $p: as it was"
   fi
 done
+# itself: the copy in /usr/local/bin as the one of the bank (a new one: from the next run)
+SELF=/usr/local/bin/lab_update
+if [ -f "$SELF" ] && ! sudo cmp -s "${DIR[bank]}/k8s/lab_update.sh" "$SELF"; then
+  sudo install -m 755 "${DIR[bank]}/k8s/lab_update.sh" "$SELF" && echo "== lab_update: a new version in $SELF (this run: the old one)"
+fi
 GO=()
 for p in "${WANT[@]}"; do [ -n "${CHANGED[$p]:-}" ] && GO+=("$p"); done
 if [ ${#GO[@]} -eq 0 ]; then echo "== nothing changed"; check; exit $?; fi
