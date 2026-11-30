@@ -102,3 +102,23 @@ def test_data_pump_by_an_alias():
                  'db1_export.sh'):
         s = text(path)
         assert not re.search(r'(exp|imp)dp\s+"?system@//', s), path
+
+
+def test_racdr_the_dr_of_the_rac():
+    p = text('racdr_primary.sh')
+    assert 'rac1|rac2)' in p and '--primary' in p and '--broker' in p
+    for c in ('alter database force logging;', "dg_broker_config_file1 = '+DATA/BANKRAC/dr1bankrac.dat'",
+              'add standby logfile thread', 'asmcmd pwcopy', "LogXptMode = 'ASYNC'",
+              'create configuration bankrac as primary database is BANKRAC connect identifier is BANKRAC;',
+              'BANKRAC_DR = (DESCRIPTION', '192.168.182.231'):
+        assert c in p, c
+    d = text('racdr.sh')
+    assert '"$(hostname -s)" = racdr' in d and '802-3-ethernet.mtu' in d and 'MTU=${BK_MTU:-1390}' in d
+    for c in ("set cluster_database = 'FALSE'", "set db_unique_name = '$UNIQUE'", "set undo_tablespace = 'UNDOTBS1'",
+              "set remote_listener = ''", 'rman target sys@BANKRAC auxiliary sys@$UNIQUE', 'rac-scan.home.lan',
+              "ExecStart=/usr/bin/bash -c '$ORACLE_HOME/bin/dbstart", 'grep -qiE "^[[:space:]]+${UNIQUE,,} - "'):
+        assert c in d, c
+    assert not re.search(r'sys/\S', d + p)      # RMAN asks the passwords
+    h = open(os.path.join(RAC, '..', 'dg', 'db_host.sh'), encoding='utf-8').read()
+    assert 'NAME=$BK_NAME' in h and '192.168.182.231 racdr.home.lan racdr # bank-hosts' in h
+    assert '192.168.178.235 rac-scan.home.lan rac-scan # bank-hosts' in h and 'export ORACLE_SID=$SID' in h
