@@ -511,6 +511,32 @@ cd ~/wheellab && git pull && sudo ./k3s/ship.sh 192.168.182.211    # appdr: sudo
 μετά όλα πίσω. Κανένα δεδομένο δεν χάνεται (switchover, όχι failover). Οι εφαρμογές σταματούν 1–3 λεπτά σε κάθε αλλαγή:
 διάλεξε ώρα χωρίς κίνηση.
 
+**Όλα μαζί, με μία εντολή (`dg/dr_switch.sh`), στο forms1 ως chris.** Μία φορά πριν:
+
+```bash
+sudo -iu oracle git -C bank pull
+sudo install -m 755 ~oracle/bank/dg/dr_switch.sh /usr/local/bin/dr_switch
+```
+
+Μετά:
+
+| Εντολή | Τι |
+|---|---|
+| `dr_switch status` | οι δύο configurations (BANK, BANKRAC) και το Fast-Start Failover |
+| `dr_switch to-dr` | Fast-Start Failover off, BANK → dbdr, BANKRAC → racdr, Forms και mm-api restart, έλεγχος των εφαρμογών |
+| `dr_switch back` | BANKRAC → RAC, BANK → db1, Fast-Start Failover on, Forms και mm-api restart, έλεγχος |
+| `dr_switch to-dr --bank` | μόνο η BANK (`--rac`: μόνο η BANKRAC) |
+
+- Ζητά τον κωδικό του SYS της BANK και της BANKRAC (Enter: ο ίδιος) μία φορά. Τον δίνει στο `dgmgrl` από την είσοδό του,
+  όχι σε αρχείο ή σε όρισμα.
+- Πριν από κάθε switchover κάνει `validate`. Αν δεν γράφει «Ready for Switchover: Yes», σταματά εκεί (και ξανανοίγει το
+  Fast-Start Failover).
+- Μετά από κάθε switchover περιμένει το `SUCCESS` (ως 10 λεπτά).
+- Στο τέλος του `back` ελέγχει ότι το Fast-Start Failover είναι **Enabled**: αυτό που ξεχάσαμε στη δοκιμή.
+- Για τον έλεγχο των εφαρμογών χρησιμοποιεί το `lab_update --check` (§13).
+
+Τα βήματα ένα ένα, με το χέρι, παρακάτω.
+
 **Πριν από κάθε βήμα: `hostname`.** Τα περισσότερα λάθη της δοκιμής ήταν εντολές στο λάθος μηχάνημα (dbdr αντί για
 rac1, rac1 αντί για rac2). Ο πίνακας λέει πού τρέχει το καθένα:
 

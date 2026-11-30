@@ -279,3 +279,21 @@ def test_ergastirio_the_full_dr_drill():
     # the FSFO of the RAC stays off (no observer): the warning of the drill
     assert 'ORA-16819' in sec and 'disable fast_start failover;` → `SUCCESS`' in sec
     assert sec.count('hostname') >= 5 and 'third.sh --rac' in sec
+
+
+def test_dr_switch_the_drill_at_once():
+    """dr_switch.sh: on forms1; the passwords of SYS read -s, to dgmgrl on stdin (not an argument, not a file); the
+    order of §12 (Fast-Start Failover off before the BANK goes to dbdr, on again after it is back on db1); a
+    validate before every switchover; the Forms and mm-api restarted; the applications asked"""
+    t = text('dr_switch.sh')
+    assert 'read -rsp' in t and "printf 'connect sys/\"%s\"@%s\\n'" in t
+    assert 'NLS_LANG=AMERICAN_AMERICA.AL32UTF8' in t                 # (dgmgrl in Greek: nothing to grep)
+    to_dr = t[t.index('\nto-dr)'):t.index('\nback)')]
+    assert to_dr.index('fsfo "$BP" disable') < to_dr.index('switch "$BP" "$PW_BANK" BANK_DBDR')
+    assert 'switch "$RP" "$PW_RAC" BANKRAC_DR' in to_dr and 'forms' in to_dr and 'apps' in to_dr
+    back = t[t.index('\nback)'):]
+    assert back.index('BANKRAC || die') < back.index('BANK_DB1 || die') < back.index('fsfo BANK_DB1 enable')
+    assert "grep -Eqi 'Ready for Switchover:[[:space:]]*Yes'" in t
+    assert 'systemctl restart weblogic-forms mm-api' in t
+    assert 'rm -rf "$TNSD"' in t and 'unset PW_BANK PW_RAC' in t
+    subprocess.run(['bash', '-n', os.path.join(DG, 'dr_switch.sh')], check=True)
