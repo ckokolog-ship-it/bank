@@ -12,7 +12,7 @@ EM=${EM_IP:-192.168.178.236}
 MNT=/backup
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"
-case $(hostname -s) in db1|db2|db3|rac1|rac2) ;; *) die "this is $(hostname): nfs_client.sh is for db1, db2, db3, rac1, rac2" ;; esac
+case $(hostname -s) in db1|db2|db3|dbdr|rac1|rac2) ;; *) die "this is $(hostname): nfs_client.sh is for db1, db2, db3, dbdr, rac1, rac2" ;; esac
 [ "$(id -u oracle 2>/dev/null)" = 54321 ] || die "the user oracle is not 54321 here: it would not own its backups on em1"
 dnf -y -q install nfs-utils >/dev/null
 mkdir -p "$MNT"

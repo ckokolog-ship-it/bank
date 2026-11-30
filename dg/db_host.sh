@@ -8,6 +8,8 @@
 #   sudo ./db_host.sh 192.168.178.223 ~/LINUX.X64_2326100_db_home.zip      db3 (the standby of DR, on the i9)
 #   sudo BK_NAME=racdr BK_SID=BANKRAC BK_GW=192.168.182.1 BK_DNS=192.168.182.1 ./db_host.sh 192.168.182.231 ~/LINUX...zip
 #                                                        racdr (the DR site: the standby of BANKRAC, rac/racdr.sh)
+#   sudo BK_NAME=dbdr BK_GW=192.168.182.1 BK_DNS=192.168.182.1 BK_MTU=1390 ./db_host.sh 192.168.182.221 ~/LINUX...zip
+#                                                        dbdr (the DR site: a standby of BANK, docs/ODIGIES_DG.md §16)
 #
 # The zip: from the Windows of the laptop (scp, docs/ODIGIES_DG.md). It gives the VM its name (db1, db2: the last
 # number of the address less 220) and a fixed address (best first on the console: docs), the names of the others in
@@ -47,6 +49,11 @@ if ! ip -4 addr show | grep -q "inet $IP/"; then
   nmcli con mod "$CON" ipv4.method manual ipv4.addresses "$IP/$PREFIX" ipv4.gateway "$GW" ipv4.dns "$DNS" ipv6.method auto
   nmcli con up "$CON" >/dev/null
 fi
+# the DR site: the MTU of the IPsec between the sites (BK_MTU=1390: "Frag needed ... mtu = 1390" from the FRITZ!Box)
+if [ -n "${BK_MTU:-}" ] && [ "$(nmcli -g 802-3-ethernet.mtu con show "$CON")" != "$BK_MTU" ]; then
+  nmcli con mod "$CON" 802-3-ethernet.mtu "$BK_MTU"
+  nmcli con up "$CON" >/dev/null
+fi
 
 echo "== /etc/hosts: forms1, db1, db2, db3, em1, the RAC, racdr, the nodes of k3s"
 sed -i '/# bank-hosts$/d' /etc/hosts
@@ -62,6 +69,7 @@ cat >> /etc/hosts <<'HOSTS'
 192.168.178.234 rac2-vip.home.lan rac2-vip # bank-hosts
 192.168.178.235 rac-scan.home.lan rac-scan # bank-hosts
 192.168.182.231 racdr.home.lan racdr # bank-hosts
+192.168.182.221 dbdr.home.lan dbdr # bank-hosts
 192.168.178.211 k3s1.home.lan k3s1 # bank-hosts
 192.168.178.212 k3s2.home.lan k3s2 # bank-hosts
 192.168.178.213 k3s3.home.lan k3s3 # bank-hosts

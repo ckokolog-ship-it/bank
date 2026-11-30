@@ -16,7 +16,7 @@ VALIDATE=
 [ "$(id -un)" = oracle ] || { echo "== as oracle: sudo -iu oracle $(readlink -f "$0") $*" >&2; exit 1; }
 H=$(hostname -s)
 case $H in
-  db1|db2|db3) DB=BANK; SID=BANK ;;
+  db1|db2|db3|dbdr) DB=BANK; SID=BANK ;;
   rac1|rac2) DB=BANKRAC; SID=BANKRAC${H#rac} ;;
   em1) DB=EMCDB; SID=EMCDB ;;
   *) echo "== this is $H: rman_status.sh is for db1, db2, db3, rac1, rac2, em1" >&2; exit 1 ;;

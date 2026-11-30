@@ -9,7 +9,7 @@
 # prerequisites of Oracle); /etc/exports for the four addresses (rw, root_squash); firewalld: nfs for them only.
 # Again: what is there is left (a disk with a filesystem is never formatted).
 set -euo pipefail
-CLIENTS=(192.168.178.221 192.168.178.222 192.168.178.223 192.168.178.231 192.168.178.232)
+CLIENTS=(192.168.178.221 192.168.178.222 192.168.178.223 192.168.178.231 192.168.178.232 192.168.182.221)
 MNT=/backup
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"

@@ -9,7 +9,7 @@ set -euo pipefail
 ORACLE_HOME=/u01/app/oracle/product/26ai/dbhome_1
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"
-case $(hostname -s) in db1|db2|db3) ;; *) die "this is $(hostname): oracle_unit.sh is for db1, db2, db3" ;; esac
+case $(hostname -s) in db1|db2|db3|dbdr) ;; *) die "this is $(hostname): oracle_unit.sh is for db1, db2, db3, dbdr" ;; esac
 [ -x "$ORACLE_HOME/bin/lsnrctl" ] || die "no $ORACLE_HOME/bin/lsnrctl"
 cat > /etc/systemd/system/oracle-bank.service <<UNIT
 [Unit]

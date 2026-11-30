@@ -21,8 +21,8 @@ SRC=$(getent passwd "${SUDO_USER:-chris}" | cut -d: -f6)
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0"
 case $H in
-  db2|db3) ;;
-  *) die "this is $(hostname): standby.sh is for db2 and db3 (db1: primary.sh)" ;;
+  db2|db3|dbdr) ;;
+  *) die "this is $(hostname): standby.sh is for db2, db3 and dbdr (db1: primary.sh)" ;;
 esac
 [ -x "$ORACLE_HOME/bin/rman" ] || die "no $ORACLE_HOME/bin/rman: first dg/db_host.sh"
 ora() { runuser -l oracle -c "$1"; }
@@ -33,6 +33,7 @@ dgm() { runuser -l oracle -c "dgmgrl -silent /"; }
 # the next step on db1: the broker of db2 (§8), or db3 added to it (§15)
 NEXT="sudo bash ~/broker.sh (docs/ODIGIES_DG.md §8)"
 [ "$H" = db3 ] && NEXT="sudo bash ~/third.sh --broker (docs/ODIGIES_DG.md §15)"
+[ "$H" = dbdr ] && NEXT="sudo bash ~/third.sh dbdr --broker (docs/ODIGIES_DG.md §16)"
 
 echo "== the password file of db1"
 PW=$ORACLE_HOME/dbs/orapw$SID
@@ -62,12 +63,15 @@ BANK_DB2 = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db2.home.lan)(PORT 
   (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANK_DB2)(UR = A)))
 BANK_DB3 = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = db3.home.lan)(PORT = 1521))
   (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANK_DB3)(UR = A)))
+BANK_DBDR = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = dbdr.home.lan)(PORT = 1521))
+  (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANK_DBDR)(UR = A)))
 # the PDB of the bank on whichever host it is open
 BANKPDB = (DESCRIPTION = (CONNECT_TIMEOUT = 5)(RETRY_COUNT = 3)(FAILOVER = on)
   (ADDRESS_LIST = (LOAD_BALANCE = off)
     (ADDRESS = (PROTOCOL = TCP)(HOST = db1.home.lan)(PORT = 1521))
     (ADDRESS = (PROTOCOL = TCP)(HOST = db2.home.lan)(PORT = 1521))
-    (ADDRESS = (PROTOCOL = TCP)(HOST = db3.home.lan)(PORT = 1521)))
+    (ADDRESS = (PROTOCOL = TCP)(HOST = db3.home.lan)(PORT = 1521))
+    (ADDRESS = (PROTOCOL = TCP)(HOST = dbdr.home.lan)(PORT = 1521)))
   (CONNECT_DATA = (SERVER = DEDICATED)(SERVICE_NAME = BANKPDB)))
 TNS
 chown oracle:oinstall "$NET/listener.ora" "$NET/tnsnames.ora"

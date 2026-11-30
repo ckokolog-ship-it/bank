@@ -54,7 +54,7 @@ def test_nfs_client():
 
 def test_rman_setup():
     s = text('rman_setup.sh')
-    assert 'die "as root' in s and 'db1|db2|db3)' in s and 'findmnt -n /backup' in s
+    assert 'die "as root' in s and 'db1|db2|db3|dbdr)' in s and 'findmnt -n /backup' in s
     for c in ('recovery window of 7 days', 'controlfile autobackup on',
               'applied on all standby backed up 1 times', 'enable block change tracking', "'BASIC'"):
         assert c in s, c
@@ -122,7 +122,7 @@ def test_emcdb():
 def test_rman_status_only_reads():
     s = text('rman_status.sh')
     assert 'set -uo pipefail' in s and '"$(id -un)" = oracle' in s
-    for h in ('db1|db2|db3) DB=BANK', 'rac1|rac2) DB=BANKRAC', 'em1) DB=EMCDB'):
+    for h in ('db1|db2|db3|dbdr) DB=BANK', 'rac1|rac2) DB=BANKRAC', 'em1) DB=EMCDB'):
         assert h in s, h
     for c in ('report need backup;', 'report obsolete;', 'backup_count = 0', 'v$backup_set', 'restore database validate;'):
         assert c in s, c

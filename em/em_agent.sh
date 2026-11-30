@@ -20,8 +20,8 @@ die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0 $*"
 H=$(hostname -s)
 case $H in
-  db1|db2|db3|rac1|rac2|forms1) ;;
-  *) die "this is $(hostname): em_agent.sh is for db1, db2, db3, rac1, rac2, forms1 (em1 has its own agent already)" ;;
+  db1|db2|db3|dbdr|racdr|rac1|rac2|forms1) ;;
+  *) die "this is $(hostname): em_agent.sh is for db1, db2, db3, dbdr, racdr, rac1, rac2, forms1 (em1 has its own agent already)" ;;
 esac
 id "$OWNER" >/dev/null 2>&1 || die "no user $OWNER on $H"
 if [ -d /u01/app/oracle ]; then BASE=/u01/app/oracle/agent; else BASE=/home/$OWNER/agent; fi

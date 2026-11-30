@@ -75,7 +75,7 @@ def test_em_oms():
 def test_em_agent():
     s = text('em_agent.sh')
     assert 'set -euo pipefail' in s and 'die "as root' in s
-    assert 'db1|db2|db3|rac1|rac2|forms1) ;;' in s
+    assert 'db1|db2|db3|dbdr|racdr|rac1|rac2|forms1) ;;' in s
     assert '192.168.178.236' in s and 'em/install/getAgentImage' in s and 'AgentPull.sh' in s and 'RSPFILE_LOC' in s
     # the port of the agent for em1 only
     assert 'source address=$EM_IP port port=$AGENT_PORT' in s

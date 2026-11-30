@@ -71,7 +71,7 @@ def test_export_and_import():
 
 def test_standby_and_broker():
     s, b = text('standby.sh'), text('broker.sh')
-    assert 'db2|db3) ;;' in s and 'for standby from active database' in s and "db_unique_name = '$UNIQUE'" in s
+    assert 'db2|db3|dbdr) ;;' in s and 'for standby from active database' in s and "db_unique_name = '$UNIQUE'" in s
     assert 'orapw$SID' in s and 'BANK_DB2_DGMGRL' in s.replace('${UNIQUE}', 'BANK_DB2')
     # RMAN asks the passwords: never on its command line
     assert 'rman target sys@BANK_DB1 auxiliary sys@$UNIQUE ' in s and not re.search(r'sys/\S', s)
@@ -196,19 +196,19 @@ def test_another_schema_to_its_pdb():
 
 def test_db3_the_third_member():
     st = text('standby.sh')
-    assert 'db2|db3) ;;' in st and 'UNIQUE=BANK_${H^^}' in st
+    assert 'db2|db3|dbdr) ;;' in st and 'UNIQUE=BANK_${H^^}' in st
     assert 'BANK_DB2' not in st.split('cat > "$NET/tnsnames.ora"')[0].split('UNIQUE=')[1].split('\n')[0]
     assert 'HOST = $H.home.lan' in st and 'auxiliary sys@$UNIQUE' in st and 'BANK_DB3 = (DESCRIPTION' in st
     assert 'db2.home.lan)(PORT=1521))' not in st          # the address of the host, not db2's
     h = text('db_host.sh')
     assert '192.168.178.223 db3.home.lan db3 # bank-hosts' in h and '.223 (db3)' in h
     t = text('third.sh')
-    assert 'db1|db2) ;;' in t and '--broker' in t
-    assert "add database BANK_DB3 as connect identifier is BANK_DB3;" in t
-    assert "LogXptMode = 'ASYNC'" in t and "enable database BANK_DB3;" in t
-    assert 'tnsnames.ora.before-db3' in t or '$TNS.before-db3' in t
+    assert 'db1|db2|db3) ;;' in t and '--broker' in t and 'db3) IP=192.168.178.223' in t
+    assert "add database %s as connect identifier is %s;" in t and 'U=BANK_${M^^}' in t
+    assert "LogXptMode = 'ASYNC'" in t and "enable database %s;" in t
+    assert '$TNS.before-$M' in t
     for f in ('adg.sh', 'oracle_unit.sh'):
-        assert 'db1|db2|db3)' in text(f), f
+        assert 'db1|db2|db3|dbdr)' in text(f), f
     d = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
     for c in ('## 15. Disaster recovery', '-Names db3', '192.168.178.223/24', 'third.sh --broker', 'failover to BANK_DB3;',
               'disable fast_start failover force;'):
@@ -239,3 +239,17 @@ def test_the_dr_drill_disables_fsfo_before_the_validate():
     doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
     sec = doc[doc.index('### 15.10'):doc.index('### 15.11')]
     assert sec.index('disable fast_start failover;') < sec.index('validate database BANK_DB3;') < sec.index('switchover to BANK_DB3;')
+
+
+def test_dbdr_the_member_at_the_dr_site():
+    t = text('third.sh')
+    assert 'dbdr) IP=192.168.182.221' in t and 'db3|dbdr) M=$a' in t
+    # the new member the last address of BANKPDB, whatever the last one was
+    assert 'awk -v host="$M"' in t and "sub(/\\)\\)\\)$/, \"))\")" in t
+    s = text('standby.sh')
+    assert 'BANK_DBDR = (DESCRIPTION' in s and 'third.sh dbdr --broker' in s
+    h = text('db_host.sh')
+    assert '192.168.182.221 dbdr.home.lan dbdr # bank-hosts' in h and 'BK_MTU' in h and '802-3-ethernet.mtu' in h
+    doc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'ODIGIES_DG.md'), encoding='utf-8').read()
+    for c in ('## 16.', '-Names dbdr', '192.168.182.221/24', 'third.sh dbdr --broker', 'BK_NAME=dbdr'):
+        assert c in doc, c

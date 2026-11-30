@@ -20,7 +20,7 @@ DEST=/backup/BANK
 SRC=$(dirname "$(readlink -f "$0")")
 die() { echo "== $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "as root: sudo bash $0 $*"
-case $(hostname -s) in db1|db2|db3) ;; *) die "this is $(hostname): rman_setup.sh is for db1, db2 and db3 (Data Guard)" ;; esac
+case $(hostname -s) in db1|db2|db3|dbdr) ;; *) die "this is $(hostname): rman_setup.sh is for db1, db2, db3 and dbdr (Data Guard)" ;; esac
 [ -f "$SRC/rman_backup.sh" ] || die "no rman_backup.sh beside this file ($SRC)"
 findmnt -n /backup >/dev/null || die "no /backup here: sudo bash ~/nfs_client.sh"
 runuser -u oracle -- test -w "$DEST" || die "oracle cannot write in $DEST"
