@@ -99,5 +99,8 @@ def test_lab_update_everything_at_once():
     assert t.index('check\nrc=$?') < t.index('> "$STATE/$p"')
     # sudo of forms1 once, at the start, kept alive (a question in the middle was missed)
     assert 'sudo -v ||' in t and 'sudo -n -v' in t and t.index('sudo -v ||') < t.index('== git pull')
+    # itself: the bank pulled first whatever was asked, a new copy installed and run at once (once)
+    assert t.index('LAB_UPDATE_NEW=1 exec "$SELF" "$@"') < t.index('== git pull')
+    assert 'git -C "${DIR[bank]}" pull -q --ff-only' in t and 'old=$LAB_BANK_OLD' in t
     # no password in it: only sudo asks
     assert not re.search(r'(?i)password\s*=', t)
