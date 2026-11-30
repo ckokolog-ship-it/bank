@@ -653,7 +653,9 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 Τι κάνει, με τη σειρά:
 
 1. `git pull` στα πέντε projects: bank, mini market, PROPO (στο `~oracle`), Cafe POS, WheelLab (στο `~chris`). Όποιο δεν
-   άλλαξε, μένει όπως είναι.
+   άλλαξε από το τελευταίο deploy του (το θυμάται στο `~/.lab_update/`), μένει όπως είναι. Έτσι και ένα `git pull` με το
+   χέρι, ή ένα deploy που απέτυχε στη μέση, ανεβαίνει την επόμενη φορά. Με `--no-dr`, ή αν ο appdr δεν απάντησε, δεν το
+   θυμάται: την επόμενη φορά ξαναγίνεται.
 2. **Mini market:** αν άλλαξε το `db/`, το `INSTALL.sql` στη βάση (`/@MM_DB`). Αν δεν τελειώσει σε `== MM INSTALL OK`,
    σταματά εκεί, πριν από οποιοδήποτε deploy. Αν άλλαξε το `api/`, και το mm-api του forms1. **Τράπεζα:** αν άλλαξε το
    `db/` ή το `forms/`, το γράφει: αυτά με το χέρι, όπως λέει το PR.

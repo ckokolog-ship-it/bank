@@ -12,7 +12,8 @@
 #   lab_update --force mm            built and deployed though nothing changed
 #   lab_update --check               only the answers of the applications
 #
-# A project that did not change: left as it is. Passwords: only those of sudo (here, and on k3s1 and appdr, once
+# A project that did not change since its last deploy here (~/.lab_update/<project>: the commit; a pull by hand or a
+# deploy that failed half-way: deployed the next time) is left as it is. Passwords: only those of sudo (here, and on k3s1 and appdr, once
 # each); none is written anywhere. The ssh keys of chris to the nodes: as for every ship.sh (ODIGIES_ERGASTIRIO §11.3).
 set -uo pipefail
 LAB=192.168.178.211                          # k3s1: the server of the cluster of the lab
@@ -75,14 +76,21 @@ if [ -n "$CHECK_ONLY" ]; then check; exit $?; fi
 as_owner() { local o=$1; shift; if [ "$o" = "$ME" ]; then "$@"; else sudo -u "$o" "$@"; fi; }
 
 # 1. git pull: what changed of each
-declare -A CHANGED FILES TAG_LAB TAG_DR
+declare -A CHANGED FILES TAG_LAB TAG_DR HEAD_OF
+STATE=$HOME_ME/.lab_update                   # the commit of each project deployed last, by this script
+mkdir -p "$STATE" && chmod 700 "$STATE"
 echo "== git pull"
 for p in "${WANT[@]}"; do
   d=${DIR[$p]}
   if [ ! -d "$d/.git" ] && ! sudo test -d "$d/.git"; then echo "   $p: no $d (left out)"; continue; fi
   old=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
+  # since its last deploy, if known (else: since before this pull)
+  if [ -s "$STATE/$p" ] && as_owner "${OWN[$p]}" git -C "$d" cat-file -e "$(cat "$STATE/$p")^{commit}" 2>/dev/null; then
+    old=$(cat "$STATE/$p")
+  fi
   if ! as_owner "${OWN[$p]}" git -C "$d" pull -q --ff-only; then die "$p: git pull failed (a change of its own there? git -C $d status)"; fi
   new=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
+  HEAD_OF[$p]=$new
   if [ "$old" != "$new" ]; then
     FILES[$p]=$(as_owner "${OWN[$p]}" git -C "$d" diff --name-only "$old" "$new")
     CHANGED[$p]=1
@@ -121,6 +129,7 @@ if [ -n "${CHANGED[bank]:-}" ] && { changed_in bank db/ || changed_in bank forms
   echo "== [!] the bank: its db/ or forms/ changed -- those by hand (the PR says how); its API is deployed below"
 fi
 
+DR_MISSED=
 # 3. built and taken to the nodes: the lab, then the DR site (the same image, not built again)
 tag_of() { sed -n 's/.*deploy\.sh \([0-9a-f]\{4,40\}\).*/\1/p' | tail -1; }
 for p in "${GO[@]}"; do
@@ -131,7 +140,7 @@ for p in "${GO[@]}"; do
   if [ -n "$DO_DR" ] && [ "${TO_DR[$p]}" = yes ]; then
     echo "== $p: to appdr ($DR)"
     if out=$(sudo "${DIR[$p]}/${SHIP[$p]}" --no-build "$DR" 2>&1); then TAG_DR[$p]=$(echo "$out" | tag_of)
-    else echo "$out" | tail -5 | sed 's/^/   /'; echo "   [!] $p: not to appdr (is it on? --no-dr to leave it)"; fi
+    else echo "$out" | tail -5 | sed 's/^/   /'; echo "   [!] $p: not to appdr (is it on? --no-dr to leave it)"; DR_MISSED=1; fi
   fi
 done
 
@@ -151,5 +160,10 @@ deploy() {
 deploy "$LAB" k3s1 "${GO[@]}"
 [ -n "$DO_DR" ] && deploy "$DR" appdr "${GO[@]}"
 
-# 5. do they answer
+# 5. do they answer; deployed everywhere: remembered (with --no-dr or appdr missed: not, the next run again)
 check
+rc=$?
+if [ -z "$DR_MISSED" ] && [ -n "$DO_DR" ]; then
+  for p in "${GO[@]}"; do echo "${HEAD_OF[$p]}" > "$STATE/$p"; done
+fi
+exit "$rc"

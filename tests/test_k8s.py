@@ -94,5 +94,8 @@ def test_lab_update_everything_at_once():
     assert '--no-build "$DR"' in t                                  # the image of the lab, not built again
     assert t.count('ssh -t ') == 1 and 'sudo bash -c' in t
     assert 'check' in t and "'%{http_code}'" in t
+    # what was deployed last remembered: a pull by hand, a deploy that failed, deployed the next time
+    assert 'STATE=$HOME_ME/.lab_update' in t and 'old=$(cat "$STATE/$p")' in t and '> "$STATE/$p"' in t
+    assert t.index('check\nrc=$?') < t.index('> "$STATE/$p"')
     # no password in it: only sudo asks
     assert not re.search(r'(?i)password\s*=', t)
