@@ -349,7 +349,9 @@ sudo BK_NAME=racdr BK_SID=BANKRAC BK_GW=192.168.182.1 BK_DNS=192.168.182.1 bash 
 
 ### 10.3 Η πλευρά του RAC
 
-Στον **rac1 και στον rac2** (ως chris): ο racdr στο `/etc/hosts` και το `BANKRAC_DR` στο `tnsnames.ora`:
+Στον **rac1 και στον rac2** (και στους δύο: το RMAN του racdr μπαίνει μέσω του SCAN σε όποιο instance τύχει, και από εκεί
+συνδέεται πίσω ως `BANKRAC_DR`· χωρίς αυτό στον rac2: `ORA-12154`), ως chris: ο racdr στο `/etc/hosts` και το
+`BANKRAC_DR` στο `tnsnames.ora`:
 
 ```bash
 sudo bash ~/racdr_primary.sh
