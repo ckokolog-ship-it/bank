@@ -149,3 +149,13 @@ def test_lab_update_of_windows():
     assert "start-all.bat silent" in t and 'exit (Check-All)' in t
     for p in ('bank', 'mm', 'propo'):
         assert "Set-Content -Path (Join-Path $State '%s') -Value $Head['%s']" % (p, p) in t
+
+
+def test_lab_update_of_windows_starts_what_is_down():
+    """windows/lab_update.ps1: at the check a service down is started (mm-api: its service; PROPO: start-all.bat;
+    the Forms and Reports Servers: one start_forms.cmd for both), then asked again; -NoStart: only said"""
+    t = open(os.path.join(K8S, '..', 'windows', 'lab_update.ps1'), encoding='ascii').read()
+    assert "Start-Service -Name 'mm-api'" in t and "retro\\oracle\\windows\\start_forms.cmd" in t
+    assert "$key = if ($x[0] -in 'forms', 'reports') { 'weblogic' } else { $x[0] }" in t
+    assert 'if ($NoStart) { break }' in t
+    assert t.index('Start-Down $x[0]') < t.index('$code = Probe $x[1]\n')
