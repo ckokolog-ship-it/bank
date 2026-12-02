@@ -20,7 +20,7 @@ sudo dnf install -y xorg-x11-server-Xvfb
 sudo -iu oracle bash -c 'cd ~/bank/db && sqlplus sys@localhost:1521/FREEPDB1 as sysdba @GRANT_CRYPTO.sql'
 
 # 2. ξανά το INSTALL χωρίς demo: τα δεδομένα μένουν, μπαίνουν το login (BK_AUTH) και τα ελληνικά των φορμών (BK_TEXT)
-sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus bank@localhost:1521/FREEPDB1 @INSTALL.sql'
+sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus /@BK_DB @INSTALL.sql'
 
 # 3. το wallet: η σύνδεση BK_DB χωρίς κωδικό πουθενά, το [bank] στο formsweb.cfg (ζητά τους κωδικούς του wallet και του BANK)
 sudo -iu oracle ~oracle/bank/forms/bk_wallet.sh

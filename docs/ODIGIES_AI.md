@@ -243,7 +243,7 @@ ollama run gemma3:4b "Πες μια καλημέρα στα ελληνικά."
 # 2. ξανά το GRANT_AI.sql: το directory BK_DOCS και το ACL προς το Ollama (ζητά τον κωδικό του SYSTEM)
 sudo -iu oracle bash -c 'cd ~/bank/db && sqlplus system@localhost:1521/FREEPDB1 @GRANT_AI.sql'
 # 3. INSTALL (τα δεδομένα μένουν): η γνώση του βοηθού
-sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus bank@localhost:1521/FREEPDB1 @INSTALL.sql demo'
+sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus /@BK_DB @INSTALL.sql demo'
 ```
 
 Στο τέλος το INSTALL πρέπει να γράφει `== the knowledge of the assistant (BK_RAG): ... pieces`.
