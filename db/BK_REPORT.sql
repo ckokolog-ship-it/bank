@@ -433,7 +433,7 @@ create or replace package body bk_report as
       r.seq := n;
       r.code := x.code;
       r.descr := substr(case when x.account_id is not null
-                             then x.holder || '  ·  ' || x.product_name
+                             then x.holder
                                   || case when x.currency <> base then '  ·  ' || money(x.amount) || ' ' || x.currency end
                              else x.gl_name end, 1, 300);
       r.debit := nullif(x.debit, 0);
@@ -460,7 +460,7 @@ create or replace package body bk_report as
       return null;
     end if;
     case k
-      when 'CODE' then return 'Κωδικός λογαριασμού';
+      when 'CODE' then return 'Λογαριασμός';
       when 'DESCR' then return 'Περιγραφή';
       when 'DEBIT' then return 'Χρέωση €';
       when 'CREDIT' then return 'Πίστωση €';
@@ -475,6 +475,8 @@ create or replace package body bk_report as
       when 'FROM_CARRY' then return 'Από μεταφορά';
       when 'TO_CARRY' then return 'Σε μεταφορά';
       when 'PAGE' then return 'Σελίδα';
+      when 'OF' then return 'από';
+      when 'CONTINUES' then return 'ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ ΣΤΗΝ ΕΠΟΜΕΝΗ ΣΕΛΙΔΑ';
       else null;
     end case;
     select * into e from bk_entry where id = p_entry_id;
@@ -483,6 +485,8 @@ create or replace package body bk_report as
         return 'ΠΑΡΑΣΤΑΤΙΚΟ ΚΙΝΗΣΗΣ';
       when 'NO' then
         return 'Αρ. καταχώρησης: ' || e.id;
+      when 'SERIES' then                                -- the kind of the entry and its branch: DEP-0001
+        return 'Σειρά: ' || e.kind || nvl2(e.branch_code, '-' || e.branch_code, null);
       when 'DATES' then
         return 'Λογισμός: ' || to_char(e.book_date, 'DD/MM/YYYY') || '  ·  Αξία: ' || to_char(e.value_date, 'DD/MM/YYYY');
       when 'KIND' then

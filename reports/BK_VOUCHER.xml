@@ -53,8 +53,11 @@ order by seq]]>
     <summary name="CS_T_CREDIT" source="CREDIT" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
     <summary name="CS_T_DEBIT_DRX" source="DEBIT_DRX" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
     <summary name="CS_T_CREDIT_DRX" source="CREDIT_DRX" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
+    <summary name="CS_PL_SEQ" source="SEQ" function="last" width="22" precision="14" scale="2" reset="page" compute="report"/>
+    <summary name="CS_N" source="SEQ" function="count" width="22" precision="14" scale="2" reset="report" compute="report"/>
     <formula name="CF_V_TITLE" source="cf_v_titleformula" datatype="character" width="1000"/>
     <formula name="CF_V_NO" source="cf_v_noformula" datatype="character" width="1000"/>
+    <formula name="CF_V_SERIES" source="cf_v_seriesformula" datatype="character" width="1000"/>
     <formula name="CF_V_DATES" source="cf_v_datesformula" datatype="character" width="1000"/>
     <formula name="CF_V_KIND" source="cf_v_kindformula" datatype="character" width="1000"/>
     <formula name="CF_V_REASON" source="cf_v_reasonformula" datatype="character" width="1000"/>
@@ -75,6 +78,8 @@ order by seq]]>
     <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="1000"/>
     <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="1000"/>
     <formula name="CF_V_PAGE" source="cf_v_pageformula" datatype="character" width="1000"/>
+    <formula name="CF_V_OF" source="cf_v_offormula" datatype="character" width="1000"/>
+    <formula name="CF_V_CONTINUES" source="cf_v_continuesformula" datatype="character" width="1000"/>
   </data>
   <layout>
   <section name="main" width="8.27000" height="11.69000">
@@ -88,50 +93,50 @@ order by seq]]>
           <generalLayout verticalElasticity="expand"/>
           <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="0.00000" y="0.00000" width="1.75000" height="0.17000"/>
+            <geometryInfo x="0.00000" y="0.00000" width="1.70000" height="0.17000"/>
           </field>
           <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="1.78000" y="0.00000" width="2.30000" height="0.17000"/>
+            <geometryInfo x="1.73000" y="0.00000" width="2.47000" height="0.17000"/>
           </field>
           <field name="F_DEBIT" source="DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="4.10000" y="0.00000" width="0.78000" height="0.17000"/>
+            <geometryInfo x="4.22000" y="0.00000" width="0.82000" height="0.17000"/>
           </field>
           <field name="F_CREDIT" source="CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="4.90000" y="0.00000" width="0.78000" height="0.17000"/>
+            <geometryInfo x="5.06000" y="0.00000" width="0.82000" height="0.17000"/>
           </field>
           <field name="F_DEBIT_DRX" source="DEBIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="5.70000" y="0.00000" width="0.78000" height="0.17000"/>
+            <geometryInfo x="5.90000" y="0.00000" width="0.68000" height="0.17000"/>
           </field>
           <field name="F_CREDIT_DRX" source="CREDIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="6.50000" y="0.00000" width="0.80000" height="0.17000"/>
+            <geometryInfo x="6.60000" y="0.00000" width="0.70000" height="0.17000"/>
           </field>
         </repeatingFrame>
         <frame name="M_FOOT">
           <geometryInfo x="0.00000" y="0.30000" width="7.30000" height="2.40000"/>
           <field name="F_TOTALS" source="CF_V_TOTALS" minWidowLines="1" spacing="0" alignment="end">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="1.78000" y="0.35000" width="2.30000" height="0.17000"/>
+            <geometryInfo x="1.73000" y="0.35000" width="2.47000" height="0.17000"/>
           </field>
           <field name="F_T_DEBIT" source="CS_T_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="4.10000" y="0.35000" width="0.78000" height="0.17000"/>
+            <geometryInfo x="4.22000" y="0.35000" width="0.82000" height="0.17000"/>
           </field>
           <field name="F_T_CREDIT" source="CS_T_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="4.90000" y="0.35000" width="0.78000" height="0.17000"/>
+            <geometryInfo x="5.06000" y="0.35000" width="0.82000" height="0.17000"/>
           </field>
           <field name="F_T_DEBIT_DRX" source="CS_T_DEBIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="5.70000" y="0.35000" width="0.78000" height="0.17000"/>
+            <geometryInfo x="5.90000" y="0.35000" width="0.68000" height="0.17000"/>
           </field>
           <field name="F_T_CREDIT_DRX" source="CS_T_CREDIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="6.50000" y="0.35000" width="0.80000" height="0.17000"/>
+            <geometryInfo x="6.60000" y="0.35000" width="0.70000" height="0.17000"/>
           </field>
           <field name="F_WORDS" source="CF_V_WORDS" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="9" bold="yes"/>
@@ -143,19 +148,19 @@ order by seq]]>
           </field>
           <field name="F_S_MADE" source="CF_V_MADE" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="0.00000" y="1.43000" width="1.70000" height="0.17000"/>
+            <geometryInfo x="0.00000" y="1.43000" width="1.50000" height="0.17000"/>
           </field>
           <field name="F_S_CASHIER" source="CF_V_CASHIER" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="1.90000" y="1.43000" width="1.70000" height="0.17000"/>
+            <geometryInfo x="1.60000" y="1.43000" width="1.30000" height="0.17000"/>
           </field>
           <field name="F_S_CHECKED" source="CF_V_CHECKED" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="3.80000" y="1.43000" width="1.70000" height="0.17000"/>
+            <geometryInfo x="3.00000" y="1.43000" width="1.30000" height="0.17000"/>
           </field>
           <field name="F_S_RECEIVED" source="CF_V_RECEIVED" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="5.30000" y="1.43000" width="2.00000" height="0.17000"/>
+            <geometryInfo x="4.40000" y="1.43000" width="2.90000" height="0.17000"/>
           </field>
           <field name="F_MADE_BY" source="CF_V_MADE_BY" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="7"/>
@@ -171,15 +176,27 @@ order by seq]]>
         </field>
         <field name="F_L_PAGE" source="CF_V_PAGE" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="9"/>
-          <geometryInfo x="6.00000" y="0.30000" width="0.90000" height="0.20000"/>
+          <geometryInfo x="5.40000" y="0.30000" width="0.90000" height="0.20000"/>
         </field>
-        <field name="F_PAGE" source="PageNumber" minWidowLines="1" spacing="0" alignment="start">
+        <field name="F_PAGE" source="PageNumber" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="9"/>
-          <geometryInfo x="6.95000" y="0.30000" width="0.60000" height="0.20000"/>
+          <geometryInfo x="6.35000" y="0.30000" width="0.35000" height="0.20000"/>
+        </field>
+        <field name="F_L_OF" source="CF_V_OF" minWidowLines="1" spacing="0" alignment="center">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="6.72000" y="0.30000" width="0.35000" height="0.20000"/>
+        </field>
+        <field name="F_PAGES" source="TotalPages" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="7.08000" y="0.30000" width="0.60000" height="0.20000"/>
         </field>
         <field name="F_NO" source="CF_V_NO" minWidowLines="1" spacing="0" alignment="start">
           <font face="Helvetica" size="10" bold="yes"/>
-          <geometryInfo x="0.40000" y="0.66000" width="3.00000" height="0.20000"/>
+          <geometryInfo x="0.40000" y="0.66000" width="2.60000" height="0.20000"/>
+        </field>
+        <field name="F_SERIES" source="CF_V_SERIES" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="10" bold="yes"/>
+          <geometryInfo x="3.00000" y="0.66000" width="1.30000" height="0.20000"/>
         </field>
         <field name="F_DATES" source="CF_V_DATES" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="9"/>
@@ -195,51 +212,55 @@ order by seq]]>
         </field>
         <field name="F_H_CODE" source="CF_V_CODE" minWidowLines="1" spacing="0" alignment="start">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="0.40000" y="1.38000" width="1.75000" height="0.17000"/>
+          <geometryInfo x="0.40000" y="1.38000" width="1.70000" height="0.17000"/>
         </field>
         <field name="F_H_DESCR" source="CF_V_DESCR" minWidowLines="1" spacing="0" alignment="start">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="2.18000" y="1.38000" width="2.30000" height="0.17000"/>
+          <geometryInfo x="2.13000" y="1.38000" width="2.47000" height="0.17000"/>
         </field>
         <field name="F_H_DEBIT" source="CF_V_DEBIT" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="4.50000" y="1.38000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="4.62000" y="1.38000" width="0.82000" height="0.17000"/>
         </field>
         <field name="F_H_CREDIT" source="CF_V_CREDIT" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="5.30000" y="1.38000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="5.46000" y="1.38000" width="0.82000" height="0.17000"/>
         </field>
         <field name="F_H_DEBIT_DRX" source="CF_V_DEBIT_DRX" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="6.10000" y="1.38000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="6.30000" y="1.38000" width="0.68000" height="0.17000"/>
         </field>
         <field name="F_H_CREDIT_DRX" source="CF_V_CREDIT_DRX" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="6.90000" y="1.38000" width="0.80000" height="0.17000"/>
+          <geometryInfo x="7.00000" y="1.38000" width="0.70000" height="0.17000"/>
         </field>
-        <field name="F_FROM" source="CF_V_FROM_CARRY" minWidowLines="1" spacing="0" alignment="end">
+        <field name="F_FROM" source="CF_V_FROM_CARRY" minWidowLines="1" spacing="0" alignment="end" formatTrigger="f_fromformattrigger">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="2.18000" y="1.56000" width="2.30000" height="0.17000"/>
+          <geometryInfo x="2.13000" y="1.56000" width="2.47000" height="0.17000"/>
         </field>
-        <field name="F_FROM_DEBIT" source="CS_PF_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+        <field name="F_FROM_DEBIT" source="CS_PF_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00" formatTrigger="f_fromformattrigger">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="4.50000" y="1.56000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="4.62000" y="1.56000" width="0.82000" height="0.17000"/>
         </field>
-        <field name="F_FROM_CREDIT" source="CS_PF_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+        <field name="F_FROM_CREDIT" source="CS_PF_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00" formatTrigger="f_fromformattrigger">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="5.30000" y="1.56000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="5.46000" y="1.56000" width="0.82000" height="0.17000"/>
         </field>
-        <field name="F_TO" source="CF_V_TO_CARRY" minWidowLines="1" spacing="0" alignment="end">
+        <field name="F_TO" source="CF_V_TO_CARRY" minWidowLines="1" spacing="0" alignment="end" formatTrigger="f_toformattrigger">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="2.18000" y="10.79000" width="2.30000" height="0.17000"/>
+          <geometryInfo x="2.13000" y="10.79000" width="2.47000" height="0.17000"/>
         </field>
-        <field name="F_TO_DEBIT" source="CS_PL_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+        <field name="F_TO_DEBIT" source="CS_PL_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00" formatTrigger="f_toformattrigger">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="4.50000" y="10.79000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="4.62000" y="10.79000" width="0.82000" height="0.17000"/>
         </field>
-        <field name="F_TO_CREDIT" source="CS_PL_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+        <field name="F_TO_CREDIT" source="CS_PL_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00" formatTrigger="f_toformattrigger">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="5.30000" y="10.79000" width="0.78000" height="0.17000"/>
+          <geometryInfo x="5.46000" y="10.79000" width="0.82000" height="0.17000"/>
+        </field>
+        <field name="F_CONTINUES" source="CF_V_CONTINUES" minWidowLines="1" spacing="0" alignment="center" formatTrigger="f_toformattrigger">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="11.01000" width="7.30000" height="0.20000"/>
         </field>
     </margin>
   </section>
@@ -258,6 +279,14 @@ end;]]>
       <![CDATA[function cf_v_noformula return Char is
 begin
   return bk_report.voucher_text('NO', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_seriesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_seriesformula return Char is
+begin
+  return bk_report.voucher_text('SERIES', :P_ENTRY, :P_DRX);
 end;]]>
       </textSource>
     </function>
@@ -418,6 +447,40 @@ end;]]>
       <![CDATA[function cf_v_pageformula return Char is
 begin
   return bk_report.voucher_text('PAGE', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_offormula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_offormula return Char is
+begin
+  return bk_report.voucher_text('OF', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_continuesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_continuesformula return Char is
+begin
+  return bk_report.voucher_text('CONTINUES', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="f_fromformattrigger" returnType="boolean">
+      <textSource>
+      <![CDATA[function f_fromformattrigger return boolean is
+p number;
+begin
+  srw.get_page_num(p);
+  return p > 1;
+end;]]>
+      </textSource>
+    </function>
+    <function name="f_toformattrigger" returnType="boolean">
+      <textSource>
+      <![CDATA[function f_toformattrigger return boolean is
+begin
+  return nvl(:CS_PL_SEQ, 0) < nvl(:CS_N, 0);
 end;]]>
       </textSource>
     </function>
