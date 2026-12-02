@@ -110,6 +110,19 @@ def test_lab_update_everything_at_once():
     assert not re.search(r'(?i)password\s*=', t)
 
 
+def test_lab_update_installs_the_databases():
+    """lab_update.sh: the bank in the primary of Data Guard (BK_DB) and in the RAC (BK_RAC, when the domain has it),
+    PROPO in PROPOPDB (PROPO_DB): through the wallet, no password; only when their db/ changed; each checked by its
+    last line, and all before any deploy; a missing name: how to add it, not an error; never the standbys"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert "for a in BK_DB BK_RAC; do" in t and "run_sql bank \"$a\" INSTALL.sql '== BANK INSTALL OK'" in t
+    assert "run_sql propo PROPO_DB PROPO_SCHEMA.sql '== PROPO: the tables'" in t
+    assert 'sqlplus -s /@$2 @$3' in t and 'password' not in t.split('run_sql() {')[1].split('}')[0].lower()
+    assert 'changed_in bank db/' in t and 'changed_in propo db/' in t
+    first_deploy = t.index('for p in "${GO[@]}"; do\n  echo "== $p: to k3s')
+    assert t.index("run_sql bank") < first_deploy and t.index("run_sql propo") < first_deploy
+    assert 'ALIAS=BK_RAC SECTION=bankrac' in t and 'BANK_DB2' not in t
+
 def test_lab_update_asks_the_track_too_and_waits():
     """lab_update.sh: the check asks also the page of the deliveries of the mini market (track-gw, 8500), and an
     address that does not answer at once is asked again for up to a minute (a pod just deployed: ContainerCreating)"""

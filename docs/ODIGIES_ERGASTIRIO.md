@@ -683,8 +683,20 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
    χέρι, ή ένα deploy που απέτυχε στη μέση, ανεβαίνει την επόμενη φορά. Με `--no-dr`, ή αν ο appdr δεν απάντησε, δεν το
    θυμάται: την επόμενη φορά ξαναγίνεται.
 2. **Mini market:** αν άλλαξε το `db/`, το `INSTALL.sql` στη βάση (`/@MM_DB`). Αν δεν τελειώσει σε `== MM INSTALL OK`,
-   σταματά εκεί, πριν από οποιοδήποτε deploy. Αν άλλαξε το `api/`, και το mm-api του forms1. **Τράπεζα:** αν άλλαξε το
-   `db/` ή το `forms/`, το γράφει: αυτά με το χέρι, όπως λέει το PR.
+   σταματά εκεί, πριν από οποιοδήποτε deploy. Αν άλλαξε το `api/`, και το mm-api του forms1.
+
+   **Τράπεζα:** αν άλλαξε το `db/`, το `INSTALL.sql` σε κάθε βάση της:
+   - στον **primary του Data Guard** (`/@BK_DB`, η `bank_rw`). Οι standby (db2, dbdr) το παίρνουν μόνοι τους, με τα redo·
+   - στον **RAC** (`/@BK_RAC`, η `bank_rac`), αν το domain έχει αυτό το όνομα. Μία φορά, ως oracle:
+     `cd ~/bank && ALIAS=BK_RAC SECTION=bankrac DBHOST=rac-scan.home.lan SERVICE=bank_rac bash forms/bk_wallet.sh`
+     (ζητά τον κωδικό του BANK στον RAC και του wallet· τίποτα δεν γράφεται σε αρχείο).
+
+   **PROPO:** αν άλλαξε το `db/`, το `PROPO_SCHEMA.sql` στην `PROPOPDB` (`/@PROPO_DB`, η `propo_rw`), αν υπάρχει το όνομα.
+   Αν όχι, γράφει πώς μπαίνει μία φορά.
+
+   Όπως στο mini market: αν μια βάση δεν τελειώσει σε «OK», σταματά πριν από οποιοδήποτε deploy. Οι **φόρμες** και τα
+   **reports** της τράπεζας μένουν με το χέρι (θέλουν οθόνη X: session ως oracle με X11). Οι βάσεις των **Windows** (η
+   Free του PC) μένουν με το χέρι: το `lab_update` το θυμίζει.
 3. Το `ship.sh` κάθε project που άλλαξε: στους τρεις κόμβους του k3s, και (χωρίς νέο build) στον **appdr**, εκτός από το
    Cafe POS (η PostgreSQL του δεν έχει αντίγραφο στο DR site).
 4. Τα `deploy.sh`: **ένα ssh στον k3s1 και ένα στον appdr**, το καθένα ζητά τον κωδικό του sudo του chris εκεί μία φορά,
