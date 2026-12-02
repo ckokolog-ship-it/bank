@@ -96,7 +96,11 @@ def test_lab_update_everything_at_once():
     assert 'check' in t and "'%{http_code}'" in t
     # what was deployed last remembered: a pull by hand, a deploy that failed, deployed the next time
     assert 'STATE=$HOME_ME/.lab_update' in t and 'old=$(cat "$STATE/$p")' in t and '> "$STATE/$p"' in t
-    assert t.index('check\nrc=$?') < t.index('> "$STATE/$p"')
+    assert t.index('check\nrc=$?') < t.index('echo "${HEAD_OF[$p]}" > "$STATE/$p"')
+    # never deployed by it yet: the commit before the pull remembered first, before the pull -- a deploy that fails
+    # (the password of appdr not given) is deployed the next run, not «as it was»
+    first = '[ -s "$STATE/$p" ] || echo "$old" > "$STATE/$p"'
+    assert first in t and t.index(first) < t.index('git -C "$d" pull -q --ff-only')
     # sudo of forms1 once, at the start, kept alive (a question in the middle was missed)
     assert 'sudo -v ||' in t and 'sudo -n -v' in t and t.index('sudo -v ||') < t.index('== git pull')
     # itself: the bank pulled first whatever was asked, a new copy installed and run at once (once)

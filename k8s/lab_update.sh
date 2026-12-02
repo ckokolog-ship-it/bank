@@ -111,6 +111,9 @@ for p in "${WANT[@]}"; do
   if [ -s "$STATE/$p" ] && as_owner "${OWN[$p]}" git -C "$d" cat-file -e "$(cat "$STATE/$p")^{commit}" 2>/dev/null; then
     old=$(cat "$STATE/$p")
   fi
+  # no deploy of it remembered yet: what it was before the pull is remembered first -- a deploy that fails below
+  # (e.g. the password of appdr not given) is then deployed the next time, not lost as «as it was»
+  [ -s "$STATE/$p" ] || echo "$old" > "$STATE/$p"
   if ! as_owner "${OWN[$p]}" git -C "$d" pull -q --ff-only; then die "$p: git pull failed (a change of its own there? git -C $d status)"; fi
   new=$(as_owner "${OWN[$p]}" git -C "$d" rev-parse HEAD)
   HEAD_OF[$p]=$new
