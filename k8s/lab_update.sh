@@ -54,9 +54,24 @@ done
 [ "$(hostname -s)" = forms1 ] || die "this is $(hostname): lab_update.sh runs on forms1"
 [ "$ME" != root ] || die "as chris, not as root (sudo is asked when needed): bash $0 $*"
 
+# more addresses of a project to ask, besides its own: (project, name, port, path) -- the page of the customer of
+# the deliveries of the mini market (its own gateway, track-gw: k3s/track-gw.yaml)
+EXTRA=('mm track 8500 /track/')
+# an address: 200 (a redirect followed), asked again for up to a minute -- a pod just deployed may still be
+# starting (ContainerCreating)
+probe() {
+  local code i
+  for i in 1 2 3 4 5 6 7; do
+    code=$(curl -s -o /dev/null -L --max-time 10 -w '%{http_code}' "$1")
+    [ "$code" = 200 ] && break
+    [ "$i" -lt 7 ] && sleep 10
+  done
+  echo "$code"
+}
+
 # every application asked: 200 (a redirect followed) is OK
 check() {
-  local fails=0 p where host code
+  local fails=0 p where host code e ep en eport epath url name
   echo
   echo "== the applications"
   for where in lab dr; do
@@ -64,9 +79,15 @@ check() {
     host=$LAB; [ "$where" = dr ] && host=$DR
     for p in "${WANT[@]}"; do
       [ "$where" = dr ] && [ "${TO_DR[$p]}" != yes ] && continue
-      code=$(curl -s -o /dev/null -L --max-time 10 -w '%{http_code}' "http://$host:${PORT[$p]}${PATH_OK[$p]}")
-      if [ "$code" = 200 ]; then printf '   %-4s %-6s OK    http://%s:%s%s\n' "$where" "$p" "$host" "${PORT[$p]}" "${PATH_OK[$p]}"
-      else printf '   %-4s %-6s FAIL  http://%s:%s%s (%s)\n' "$where" "$p" "$host" "${PORT[$p]}" "${PATH_OK[$p]}" "$code"; fails=$((fails + 1)); fi
+      for e in "$p $p ${PORT[$p]} ${PATH_OK[$p]}" "${EXTRA[@]}"; do
+        read -r ep en eport epath <<< "$e"
+        [ "$ep" = "$p" ] || continue
+        url="http://$host:$eport$epath"
+        name=$p; [ "$en" != "$p" ] && name="$p/$en"
+        code=$(probe "$url")
+        if [ "$code" = 200 ]; then printf '   %-4s %-9s OK    %s\n' "$where" "$name" "$url"
+        else printf '   %-4s %-9s FAIL  %s (%s)\n' "$where" "$name" "$url" "$code"; fails=$((fails + 1)); fi
+      done
     done
   done
   if [ "$fails" = 0 ]; then echo "== all answer"; else echo "== $fails do not answer"; fi

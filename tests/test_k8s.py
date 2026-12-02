@@ -122,3 +122,12 @@ def test_lab_update_installs_the_databases():
     first_deploy = t.index('for p in "${GO[@]}"; do\n  echo "== $p: to k3s')
     assert t.index("run_sql bank") < first_deploy and t.index("run_sql propo") < first_deploy
     assert 'ALIAS=BK_RAC SECTION=bankrac' in t and 'BANK_DB2' not in t
+
+def test_lab_update_asks_the_track_too_and_waits():
+    """lab_update.sh: the check asks also the page of the deliveries of the mini market (track-gw, 8500), and an
+    address that does not answer at once is asked again for up to a minute (a pod just deployed: ContainerCreating)"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert "EXTRA=('mm track 8500 /track/')" in t
+    probe = t.split('probe() {')[1].split('\n}')[0]
+    assert 'for i in 1 2 3 4 5 6 7; do' in probe and 'sleep 10' in probe and '[ "$code" = 200 ] && break' in probe
+    assert 'code=$(probe "$url")' in t
