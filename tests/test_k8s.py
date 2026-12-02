@@ -167,3 +167,12 @@ def test_lab_update_of_windows_shows_what_its_starters_say():
     t = open(os.path.join(K8S, '..', 'windows', 'lab_update.ps1'), encoding='ascii').read()
     starter = t.split('function Start-Down')[1].split('\nfunction ')[0]
     assert starter.count('2>&1 | Out-Host') == 2 and 'its starter ended with $LASTEXITCODE' in starter
+
+
+def test_lab_update_of_windows_asks_forms_where_they_listen():
+    """windows/lab_update.ps1: WLS_FORMS and WLS_REPORTS listen only on the address of the PC (netstat:
+    192.168.178.165:9001, not 127.0.0.1): asked there, the HOST of forms_env.cmd (or -FormsHost), not localhost"""
+    t = open(os.path.join(K8S, '..', 'windows', 'lab_update.ps1'), encoding='ascii').read()
+    assert 'http://localhost:9001' not in t and 'http://localhost:9012' not in t
+    assert '"http://${FormsHost}:9001/forms/frmservlet"' in t and 'forms_env.cmd' in t
+    assert """-Pattern '^\\s*set\\s+"?HOST=([^"\\s]+)'""" in t
