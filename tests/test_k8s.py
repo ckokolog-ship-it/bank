@@ -108,3 +108,13 @@ def test_lab_update_everything_at_once():
     assert 'git -C "${DIR[bank]}" pull -q --ff-only' in t and 'old=$LAB_BANK_OLD' in t
     # no password in it: only sudo asks
     assert not re.search(r'(?i)password\s*=', t)
+
+
+def test_lab_update_asks_the_track_too_and_waits():
+    """lab_update.sh: the check asks also the page of the deliveries of the mini market (track-gw, 8500), and an
+    address that does not answer at once is asked again for up to a minute (a pod just deployed: ContainerCreating)"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert "EXTRA=('mm track 8500 /track/')" in t
+    probe = t.split('probe() {')[1].split('\n}')[0]
+    assert 'for i in 1 2 3 4 5 6 7; do' in probe and 'sleep 10' in probe and '[ "$code" = 200 ] && break' in probe
+    assert 'code=$(probe "$url")' in t
