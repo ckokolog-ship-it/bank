@@ -27,9 +27,20 @@ def test_the_xml_of_a_report(name):
     xml = BUILT[name]
     assert all(ord(c) < 128 for c in xml)
     root = ET.fromstring(xml)
-    assert [p.get('name') for p in root.iter('userParameter')] == ['P_KIND', 'P_ACCOUNT', 'P_FROM', 'P_TO']
-    assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.REPORTS[name]['kind']
-    assert 'bk_report.report_rows(:P_KIND, :P_ACCOUNT' in root.find('.//select').text
+    if name == 'BK_VOUCHER':
+        assert [p.get('name') for p in root.iter('userParameter')] == ['P_ENTRY', 'P_DRX']
+        assert root.find('.//userParameter[@name="P_DRX"]').get('initialValue') == 'N'
+        assert 'bk_report.voucher_rows(:P_ENTRY, :P_DRX)' in root.find('.//select').text
+        # the totals, the words and the signatures: a frame inside the one of the lines, after the repeating
+        # frame (pushed down with the rows)
+        lines = root.find('.//frame[@name="M_LINES"]')
+        assert [c.tag for c in lines if c.tag in ('repeatingFrame', 'frame')] == ['repeatingFrame', 'frame']
+        foot = {f.get('name') for f in lines.find('frame[@name="M_FOOT"]').iter('field')}
+        assert {'F_WORDS', 'F_S_CASHIER', 'F_S_CHECKED', 'F_S_RECEIVED', 'F_T_DEBIT', 'F_T_CREDIT'} <= foot
+    else:
+        assert [p.get('name') for p in root.iter('userParameter')] == ['P_KIND', 'P_ACCOUNT', 'P_FROM', 'P_TO']
+        assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.REPORTS[name]['kind']
+        assert 'bk_report.report_rows(:P_KIND, :P_ACCOUNT' in root.find('.//select').text
     # every field on a column of the query, a summary, a formula or the page number
     names = {i.get('name') for i in root.iter('dataItem')} | {s.get('name') for s in root.iter('summary')} \
         | {f.get('name') for f in root.iter('formula')} | {'PageNumber'}
@@ -202,3 +213,114 @@ def test_the_schedule_of_a_loan(db):
     assert t[1].startswith('Πρόγραμμα αποπληρωμής δανείου ') and t[2] == 'Κεφάλαιο'
     with pytest.raises(Exception, match='BK-155'):
         rows(db, 'L', p, d0, end)
+
+
+# the amount in Greek words, as bk_report.amount_words: neuter for euros and millions («τρία», «διακόσια»), feminine
+# for thousands («τρεις χιλιάδες», «διακόσιες»), «εκατό» alone but «εκατόν» before more
+U = ['', 'ένα', 'δύο', 'τρία', 'τέσσερα', 'πέντε', 'έξι', 'επτά', 'οκτώ', 'εννέα', 'δέκα', 'έντεκα', 'δώδεκα',
+     'δεκατρία', 'δεκατέσσερα', 'δεκαπέντε', 'δεκαέξι', 'δεκαεπτά', 'δεκαοκτώ', 'δεκαεννέα']
+FEM = {1: 'μία', 3: 'τρεις', 4: 'τέσσερις', 13: 'δεκατρείς', 14: 'δεκατέσσερις'}
+TENS = ['', '', 'είκοσι', 'τριάντα', 'σαράντα', 'πενήντα', 'εξήντα', 'εβδομήντα', 'ογδόντα', 'ενενήντα']
+HUND = ['', '', 'διακόσι', 'τριακόσι', 'τετρακόσι', 'πεντακόσι', 'εξακόσι', 'επτακόσι', 'οκτακόσι', 'εννιακόσι']
+
+
+def words3(n, fem=False):
+    u = lambda k: FEM.get(k, U[k]) if fem else U[k]  # noqa: E731
+    h, r = divmod(n, 100)
+    w = []
+    if h == 1:
+        w.append('εκατό' if r == 0 else 'εκατόν')
+    elif h > 1:
+        w.append(HUND[h] + ('ες' if fem else 'α'))
+    if r:
+        w.append(u(r) if r < 20 else TENS[r // 10] + (' ' + u(r % 10) if r % 10 else ''))
+    return ' '.join(w)
+
+
+def amount_words(a):
+    cents = round(abs(a) * 100)
+    e, c = divmod(cents, 100)
+    b, rest = divmod(e, 10 ** 9)
+    m, rest = divmod(rest, 10 ** 6)
+    th, rest = divmod(rest, 1000)
+    w = []
+    if b:
+        w.append(words3(b) + (' δισεκατομμύριο' if b == 1 else ' δισεκατομμύρια'))
+    if m:
+        w.append(words3(m) + (' εκατομμύριο' if m == 1 else ' εκατομμύρια'))
+    if th == 1:
+        w.append('χίλια')
+    elif th:
+        w.append(words3(th, True) + ' χιλιάδες')
+    if rest:
+        w.append(words3(rest))
+    t = (' '.join(w) or 'μηδέν') + ' ευρώ'
+    if c:
+        t += ' και ' + words3(c) + (' λεπτό' if c == 1 else ' λεπτά')
+    return t[0].upper() + t[1:]
+
+
+WORDS = {0: 'Μηδέν ευρώ', 0.01: 'Μηδέν ευρώ και ένα λεπτό', 1: 'Ένα ευρώ', 3: 'Τρία ευρώ', 14: 'Δεκατέσσερα ευρώ',
+         100: 'Εκατό ευρώ', 101: 'Εκατόν ένα ευρώ', 200: 'Διακόσια ευρώ', 1000: 'Χίλια ευρώ',
+         1234.5: 'Χίλια διακόσια τριάντα τέσσερα ευρώ και πενήντα λεπτά', 2000: 'Δύο χιλιάδες ευρώ',
+         3004: 'Τρεις χιλιάδες τέσσερα ευρώ', 13000: 'Δεκατρείς χιλιάδες ευρώ', 21000: 'Είκοσι μία χιλιάδες ευρώ',
+         100000: 'Εκατό χιλιάδες ευρώ', 214000: 'Διακόσιες δεκατέσσερις χιλιάδες ευρώ',
+         1000000: 'Ένα εκατομμύριο ευρώ', 3400000.99: 'Τρία εκατομμύρια τετρακόσιες χιλιάδες ευρώ και ενενήντα εννέα λεπτά',
+         2000000000: 'Δύο δισεκατομμύρια ευρώ'}
+
+
+@pytest.mark.parametrize('amount', list(WORDS))
+def test_the_amount_in_words(amount):
+    assert amount_words(amount) == WORDS[amount]
+
+
+@pytest.mark.skipif(not DSN, reason='BANK_DSN not set')
+def test_the_amount_in_words_of_the_database(db):
+    for amount, words in WORDS.items():
+        assert db.cur.callfunc('bk_report.amount_words', str, [amount]) == words, amount
+    for amount in (7, 19, 40, 99, 110, 999, 1001, 11111, 45678.9, 999999.99, 1001001, 123456789.12):
+        assert db.cur.callfunc('bk_report.amount_words', str, [amount]) == amount_words(amount), amount
+
+
+def vrows(db, e, drx='N'):
+    db.cur.execute('select * from table(bk_report.voucher_rows(:e, :d)) order by seq', e=e, d=drx)
+    cols = [d[0].lower() for d in db.cur.description]
+    return [dict(zip(cols, r)) for r in db.cur]
+
+
+def vtext(db, key, e, drx='N'):
+    return db.cur.callfunc('bk_report.voucher_text', str, [key, e, drx])
+
+
+@pytest.mark.skipif(not DSN, reason='BANK_DSN not set')
+def test_the_voucher_of_an_entry(db):
+    a = account(db, 'TS1')
+    e = db.fn('deposit', int, a, 1234.5, 'Test παραστατικό')
+    db.conn.commit()
+    rs = vrows(db, e)
+    # its lines: the debits first; one the account (its IBAN, its holder), the other an account of the bank
+    assert len(rs) == 2 and sum(r['debit'] or 0 for r in rs) == sum(r['credit'] or 0 for r in rs) == 1234.5
+    assert rs[0]['debit'] == 1234.5 and rs[1]['credit'] == 1234.5
+    iban = db.cur.execute('select iban from bk_account where id = :a', a=a).fetchone()[0]
+    assert rs[1]['code'] == iban
+    assert all(r['debit_drx'] is None and r['credit_drx'] is None for r in rs)
+    # the carry-over: before each row and with it
+    assert (rs[0]['prior_debit'], rs[1]['prior_debit'], rs[1]['cum_debit'], rs[1]['cum_credit']) == (0, 1234.5, 1234.5, 1234.5)
+    # in drachmas too: 1234,50 x 340,750 = 420.656 (whole drachmas)
+    rs = vrows(db, e, 'Y')
+    assert rs[0]['debit_drx'] == 420656 and rs[1]['credit_drx'] == 420656
+    # its words
+    assert vtext(db, 'NO', e) == 'Αρ. καταχώρησης: %d' % e
+    assert vtext(db, 'REASON', e) == 'Αιτιολογία: Test παραστατικό'
+    assert vtext(db, 'KIND', e).startswith('Κατάθεση')
+    assert vtext(db, 'WORDS', e) == 'Ολογράφως: Χίλια διακόσια τριάντα τέσσερα ευρώ και πενήντα λεπτά'
+    assert vtext(db, 'DEBIT_DRX', e) is None and vtext(db, 'DEBIT_DRX', e, 'Y') == 'Χρέωση δρχ.'
+    assert vtext(db, 'RATE', e) is None and '340,750' in vtext(db, 'RATE', e, 'Y')
+    assert vtext(db, 'CASHIER', e) == 'Ο ΤΑΜΙΑΣ'
+    # a reversal: both say so
+    r = db.fn('reverse', int, e, 'Test λάθος')
+    db.conn.commit()
+    assert '(αντιλογίστηκε με #%d)' % r in vtext(db, 'REASON', e)
+    assert '(αντιλογισμός της #%d)' % e in vtext(db, 'REASON', r)
+    with pytest.raises(Exception, match='BK-177'):
+        vrows(db, -1)

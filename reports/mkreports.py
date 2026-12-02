@@ -13,6 +13,10 @@ build_reports.sh, on forms1):
   BK_INTEREST   its interest: the stretches of the period (balance x rate x days / days of the year) as
                 credit, the capitalizations (gross; the tax and the net in the words) as debit; the balance:
                 the interest accrued and not capitalized yet (6 decimals, as BK_ACCRUAL)
+  BK_VOUCHER    the voucher (παραστατικό) of one entry (P_ENTRY): its number, dates, kind and reason on top; its
+                lines (the account or the account of the bank, debit and credit in euro; P_DRX Y: in drachmas
+                too); under the last one the totals, the amount in words and the signatures, a frame of their
+                own pushed down with the rows (as the anchors of a layout of Report Builder)
 
 On the right of the line under the title, the branch of the account (bk_report.branch).
 
@@ -220,8 +224,140 @@ def build(name, r):
     return xml
 
 
+# the voucher: (item, x in the body, width, alignment); drachmas: whole ones
+VCOLS = [('CODE', 0.00, 1.75, 'start'), ('DESCR', 1.78, 2.30, 'start'), ('DEBIT', 4.10, 0.78, 'end'),
+         ('CREDIT', 4.90, 0.78, 'end'), ('DEBIT_DRX', 5.70, 0.78, 'end'), ('CREDIT_DRX', 6.50, 0.80, 'end')]
+VX = {c: (x, w, a) for c, x, w, a in VCOLS}
+VITEMS = [('SEQ', 'number', 22), ('CODE', 'vchar2', 34), ('DESCR', 'vchar2', 300), ('DEBIT', 'number', 22),
+          ('CREDIT', 'number', 22), ('DEBIT_DRX', 'number', 22), ('CREDIT_DRX', 'number', 22),
+          ('PRIOR_DEBIT', 'number', 22), ('PRIOR_CREDIT', 'number', 22), ('CUM_DEBIT', 'number', 22),
+          ('CUM_CREDIT', 'number', 22)]
+VSUMMARIES = [('CS_PF_DEBIT', 'PRIOR_DEBIT', 'first', 'page'), ('CS_PF_CREDIT', 'PRIOR_CREDIT', 'first', 'page'),
+              ('CS_PL_DEBIT', 'CUM_DEBIT', 'last', 'page'), ('CS_PL_CREDIT', 'CUM_CREDIT', 'last', 'page'),
+              ('CS_T_DEBIT', 'DEBIT', 'sum', 'report'), ('CS_T_CREDIT', 'CREDIT', 'sum', 'report'),
+              ('CS_T_DEBIT_DRX', 'DEBIT_DRX', 'sum', 'report'), ('CS_T_CREDIT_DRX', 'CREDIT_DRX', 'sum', 'report')]
+# its words (bk_report.voucher_text): the heading of the entry, the headings, the totals, the signatures
+VTEXTS = ['TITLE', 'NO', 'DATES', 'KIND', 'REASON', 'MADE_BY', 'WORDS', 'RATE', 'CODE', 'DESCR', 'DEBIT', 'CREDIT',
+          'DEBIT_DRX', 'CREDIT_DRX', 'TOTALS', 'RECEIVED', 'CASHIER', 'CHECKED', 'MADE', 'FROM_CARRY', 'TO_CARRY',
+          'PAGE']
+VQUERY = ("select seq, code, descr, debit, credit, debit_drx, credit_drx, prior_debit, prior_credit, cum_debit, "
+          "cum_credit\nfrom table(bk_report.voucher_rows(:P_ENTRY, :P_DRX))\norder by seq")
+DRX = 'NNNGNNNGNN0'
+VROW_H = 0.20
+VBODY_Y = 1.75
+
+
+def vtext(key):
+    return 'CF_V_' + key
+
+
+def build_voucher():
+    out = ['<?xml version="1.0" encoding="UTF-8" ?>',
+           '<report name="bk_voucher" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">',
+           '  <data>',
+           '    <userParameter %s/>' % attrs(dict(name='P_ENTRY', datatype='number', width=12)),
+           '    <userParameter %s/>' % attrs(dict(name='P_DRX', datatype='character', width=1, initialValue='N')),
+           '    <dataSource name="Q_LINES">',
+           '      <select>',
+           '      <![CDATA[%s]]>' % VQUERY,
+           '      </select>',
+           '      <group name="G_LINES">']
+    for i, (n, dt, w) in enumerate(VITEMS, 1):
+        out += ['        <dataItem %s>' % attrs(dict(name=n, datatype=dt, columnOrder=10 + i, width=w,
+                                                       defaultLabel=n.title())),
+                '          <dataDescriptor %s/>' % attrs(dict(expression=n.lower(), descriptiveExpression=n,
+                                                                order=i, width=w)),
+                '        </dataItem>']
+    out += ['      </group>', '    </dataSource>']
+    for n, src, fn, reset in VSUMMARIES:
+        out.append('    <summary %s/>' % attrs(dict(name=n, source=src, function=fn, width=22, precision=14,
+                                                    scale=2, reset=reset, compute='report')))
+    for k in VTEXTS:
+        out.append('    <formula %s/>' % attrs(dict(name=vtext(k), source=vtext(k).lower() + 'formula',
+                                                    datatype='character', width=300)))
+    out.append('  </data>')
+
+    def mask(c):
+        return DRX if c.endswith('_DRX') else MONEY
+
+    # the body: the lines (a repeating frame), and under them the totals, the words and the signatures: a frame
+    # pushed down with the rows
+    body_h = PAGE_H - VBODY_Y - 1.0
+    out += ['  <layout>',
+            '  <section name="main" width="%.5f" height="%.5f">' % (PAGE_W, PAGE_H),
+            '    <body width="%.5f" height="%.5f">' % (PAGE_W - 2 * LEFT, body_h),
+            '      <location x="%.5f" y="%.5f"/>' % (LEFT, VBODY_Y),
+            '      <frame name="M_LINES">',
+            '        ' + geo(0, 0, 7.30, VROW_H * 14),
+            '        <generalLayout verticalElasticity="variable"/>',
+            '        <repeatingFrame name="R_LINES" source="G_LINES" printDirection="down" minWidowRecords="1" '
+            'columnMode="no">',
+            '          ' + geo(0, 0, 7.30, VROW_H),
+            '          <generalLayout verticalElasticity="expand"/>']
+    for c, x, w, a in VCOLS:
+        out.append(field('F_' + c, c, x, 0, w, align=a, mask=mask(c) if a == 'end' else None, size=ROW_SIZE,
+                         pad='          '))
+    out.append('        </repeatingFrame>')
+    y = VROW_H * 1.5
+    out += ['        <frame name="M_FOOT">',
+            '          ' + geo(0, y, 7.30, VROW_H * 12)]
+    yy = y + 0.05
+    x, w, _ = VX['DESCR']
+    out.append(field('F_TOTALS', vtext('TOTALS'), x, yy, w, align='end', bold=True, pad='          '))
+    for c, src in (('DEBIT', 'CS_T_DEBIT'), ('CREDIT', 'CS_T_CREDIT'), ('DEBIT_DRX', 'CS_T_DEBIT_DRX'),
+                   ('CREDIT_DRX', 'CS_T_CREDIT_DRX')):
+        cx, cw, _ = VX[c]
+        out.append(field('F_T_' + c, src, cx, yy, cw, align='end', mask=mask(c), bold=True, pad='          '))
+    yy += VROW_H * 1.6
+    out.append(field('F_WORDS', vtext('WORDS'), 0, yy, 7.30, h=0.2, size=9, bold=True, pad='          '))
+    yy += VROW_H * 1.3
+    out.append(field('F_RATE', vtext('RATE'), 0, yy, 3.0, size=ROW_SIZE, pad='          '))
+    # the signatures: who made it (its user and time under it), the cashier, checked, received
+    yy += VROW_H * 2.5
+    for k, (key, sx) in enumerate((('MADE', 0.0), ('CASHIER', 1.9), ('CHECKED', 3.8), ('RECEIVED', 5.3))):
+        out.append(field('F_S_' + key, vtext(key), sx, yy, 2.0 if key == 'RECEIVED' else 1.7, bold=True,
+                         pad='          '))
+    out.append(field('F_MADE_BY', vtext('MADE_BY'), 0.0, yy + VROW_H, 1.85, size=ROW_SIZE, pad='          '))
+    out += ['        </frame>', '      </frame>', '    </body>', '    <margin>']
+    # the heading of each page: the title and the page; the number and dates, the kind, the reason; the headings
+    # of the columns; from the carry-over
+    out.append(field('F_TITLE', vtext('TITLE'), LEFT, 0.30, 4.5, h=0.26, bold=True, size=14))
+    out.append(field('F_L_PAGE', vtext('PAGE'), LEFT + 5.6, 0.30, 0.9, h=0.2, align='end', size=9))
+    out.append(field('F_PAGE', 'PageNumber', LEFT + 6.55, 0.30, 0.6, h=0.2, size=9))
+    out.append(field('F_NO', vtext('NO'), LEFT, 0.66, 3.0, h=0.2, size=10, bold=True))
+    out.append(field('F_DATES', vtext('DATES'), LEFT + 3.2, 0.66, 4.1, h=0.2, align='end', size=9))
+    out.append(field('F_KIND', vtext('KIND'), LEFT, 0.90, 7.3, h=0.2, size=9))
+    out.append(field('F_REASON', vtext('REASON'), LEFT, 1.12, 7.3, h=0.2, size=9))
+    for c, x, w, a in VCOLS:
+        out.append(field('F_H_' + c, vtext(c), LEFT + x, 1.38, w, align=a, bold=True))
+    for fname, key, vals, yy in (('F_FROM', 'FROM_CARRY', (('DEBIT', 'CS_PF_DEBIT'), ('CREDIT', 'CS_PF_CREDIT')), 1.56),
+                                 ('F_TO', 'TO_CARRY', (('DEBIT', 'CS_PL_DEBIT'), ('CREDIT', 'CS_PL_CREDIT')),
+                                  VBODY_Y + body_h + 0.1)):
+        x, w, _ = VX['DESCR']
+        out.append(field(fname, vtext(key), LEFT + x, yy, w, align='end', bold=True))
+        for c, src in vals:
+            cx, cw, _ = VX[c]
+            out.append(field(fname + '_' + c, src, LEFT + cx, yy, cw, align='end', mask=MONEY, bold=True))
+    out += ['    </margin>', '  </section>', '  </layout>', '  <programUnits>']
+    for k in VTEXTS:
+        out.extend(['    <function name="%s" returnType="character">' % (vtext(k).lower() + 'formula'),
+                    '      <textSource>',
+                    "      <![CDATA[function %sformula return Char is\nbegin\n  return bk_report.voucher_text('%s', "
+                    ":P_ENTRY, :P_DRX);\nend;]]>" % (vtext(k).lower(), k),
+                    '      </textSource>',
+                    '    </function>'])
+    out += ['  </programUnits>',
+            '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
+            '</report>']
+    xml = '\n'.join(out) + '\n'
+    assert all(ord(c) < 128 for c in xml), 'BK_VOUCHER'
+    return xml
+
+
 def build_all():
-    return {name: build(name, r) for name, r in REPORTS.items()}
+    made = {name: build(name, r) for name, r in REPORTS.items()}
+    made['BK_VOUCHER'] = build_voucher()
+    return made
 
 
 def main():

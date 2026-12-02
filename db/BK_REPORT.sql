@@ -16,6 +16,10 @@
 --             as credit, the capitalizations as debit (gross; its tax in the words), the running balance: the
 --             interest accrued and not capitalized yet; before them the accrued before the period
 --
+--   BK_VOUCHER  the voucher (παραστατικό) of one entry: its number, dates, kind, reason; its lines (the account or the
+--             account of the bank, debit, credit, in euro: the base amounts; P_DRX Y: in drachmas too, 1 € = 340,750
+--             δρχ., as on the vouchers of 2001-2002), the totals, the signatures (voucher_rows, voucher_text)
+--
 -- report_rows: the rows with what was before each one in the period (PRIOR_*) and up to it (CUM_*): the first
 -- PRIOR_ of a page is its "from the carry-over" (από μεταφορά), the last CUM_ and BALANCE its "to the carry-over"
 -- (σε μεταφορά). With no row in the period: one row, the balance before it. The interest of an account is
@@ -43,6 +47,28 @@ create or replace package bk_report as
   function period(p_kind varchar2, p_account_id number, p_from date, p_to date) return varchar2;
   -- the branch of the account, on the right of that line (B: none, it is in the title)
   function branch(p_kind varchar2, p_account_id number) return varchar2;
+
+  -- the voucher of an entry (BK_VOUCHER): its lines with the totals before each one (the carry-over of a page)
+  type t_vrow is record (
+    seq            number,
+    code           varchar2(34),     -- the IBAN of the account, or the code of the account of the bank (BK_GL)
+    descr          varchar2(300),
+    debit          number,           -- in euro (the base amounts of the line)
+    credit         number,
+    debit_drx      number,           -- in drachmas (p_drx Y; else null)
+    credit_drx     number,
+    prior_debit    number,
+    prior_credit   number,
+    cum_debit      number,
+    cum_credit     number);
+  type t_vrows is table of t_vrow;
+  function voucher_rows(p_entry_id number, p_drx varchar2 default 'N') return t_vrows pipelined;
+  -- its words: TITLE, NO, DATES, KIND, REASON, MADE_BY, the headings (CODE, DESCR, DEBIT, CREDIT, DEBIT_DRX,
+  -- CREDIT_DRX: null without drachmas), TOTALS, RECEIVED, CASHIER, CHECKED, MADE, FROM_CARRY, TO_CARRY, PAGE, RATE,
+  -- WORDS (the amount in words: its debits)
+  function voucher_text(p_key varchar2, p_entry_id number, p_drx varchar2 default 'N') return varchar2;
+  -- an amount in Greek words (ολογράφως): «Χίλια διακόσια τριάντα τέσσερα ευρώ και πενήντα λεπτά»
+  function amount_words(p_amount number) return varchar2;
 end bk_report;
 /
 
@@ -292,6 +318,187 @@ create or replace package body bk_report as
     end if;
     return label('PERIOD') || ': ' || to_char(p_from, 'DD/MM/YYYY') || ' - ' || to_char(p_to, 'DD/MM/YYYY')
            || case when upper(p_kind) = 'B' then '  ·  σε ευρώ' end;
+  end;
+
+  -- the drachmas of euros: the fixed rate of 1/1/2002, whole drachmas
+  c_drx constant number := 340.75;
+
+  -- 0..999 in words: neuter (ευρώ, εκατομμύρια: «τρία», «διακόσια») or feminine (χιλιάδες: «τρεις», «διακόσιες»)
+  function words3(p number, p_fem boolean) return varchar2 is
+    type t_w is table of varchar2(20) index by pls_integer;
+    u t_w;
+    tn t_w;
+    h t_w;
+    hh pls_integer := trunc(p / 100);
+    r pls_integer := mod(p, 100);
+    w varchar2(200);
+  begin
+    u(1) := 'ένα'; u(2) := 'δύο'; u(3) := 'τρία'; u(4) := 'τέσσερα'; u(5) := 'πέντε'; u(6) := 'έξι'; u(7) := 'επτά';
+    u(8) := 'οκτώ'; u(9) := 'εννέα'; u(10) := 'δέκα'; u(11) := 'έντεκα'; u(12) := 'δώδεκα'; u(13) := 'δεκατρία';
+    u(14) := 'δεκατέσσερα'; u(15) := 'δεκαπέντε'; u(16) := 'δεκαέξι'; u(17) := 'δεκαεπτά'; u(18) := 'δεκαοκτώ';
+    u(19) := 'δεκαεννέα';
+    if p_fem then
+      u(1) := 'μία'; u(3) := 'τρεις'; u(4) := 'τέσσερις'; u(13) := 'δεκατρείς'; u(14) := 'δεκατέσσερις';
+    end if;
+    tn(2) := 'είκοσι'; tn(3) := 'τριάντα'; tn(4) := 'σαράντα'; tn(5) := 'πενήντα'; tn(6) := 'εξήντα';
+    tn(7) := 'εβδομήντα'; tn(8) := 'ογδόντα'; tn(9) := 'ενενήντα';
+    h(2) := 'διακόσι'; h(3) := 'τριακόσι'; h(4) := 'τετρακόσι'; h(5) := 'πεντακόσι'; h(6) := 'εξακόσι';
+    h(7) := 'επτακόσι'; h(8) := 'οκτακόσι'; h(9) := 'εννιακόσι';
+    if hh = 1 then
+      w := case when r = 0 then 'εκατό' else 'εκατόν' end;
+    elsif hh > 1 then
+      w := h(hh) || case when p_fem then 'ες' else 'α' end;
+    end if;
+    if r > 0 then
+      w := w || case when w is not null then ' ' end
+             || case when r < 20 then u(r)
+                     else tn(trunc(r / 10)) || case when mod(r, 10) > 0 then ' ' || u(mod(r, 10)) end end;
+    end if;
+    return w;
+  end;
+
+  function amount_words(p_amount number) return varchar2 is
+    a number := round(abs(nvl(p_amount, 0)), 2);
+    e number := trunc(a);
+    c pls_integer := round((a - trunc(a)) * 100);
+    b pls_integer := trunc(e / 1e9);
+    m pls_integer := trunc(mod(e, 1e9) / 1e6);
+    th pls_integer := trunc(mod(e, 1e6) / 1000);
+    rest pls_integer := mod(e, 1000);
+    w varchar2(1000);
+
+    procedure add_(p varchar2) is
+    begin
+      if p is not null then
+        w := w || case when w is not null then ' ' end || p;
+      end if;
+    end;
+  begin
+    if b > 0 then
+      add_(words3(b, false) || case when b = 1 then ' δισεκατομμύριο' else ' δισεκατομμύρια' end);
+    end if;
+    if m > 0 then
+      add_(words3(m, false) || case when m = 1 then ' εκατομμύριο' else ' εκατομμύρια' end);
+    end if;
+    if th = 1 then
+      add_('χίλια');
+    elsif th > 1 then
+      add_(words3(th, true) || ' χιλιάδες');
+    end if;
+    add_(words3(rest, false));
+    if w is null then
+      w := 'μηδέν';
+    end if;
+    w := w || ' ευρώ';
+    if c > 0 then
+      w := w || ' και ' || words3(c, false) || case when c = 1 then ' λεπτό' else ' λεπτά' end;
+    end if;
+    return upper(substr(w, 1, 1)) || substr(w, 2);
+  end;
+
+  function voucher_rows(p_entry_id number, p_drx varchar2 default 'N') return t_vrows pipelined is
+    r t_vrow;
+    n pls_integer := 0;
+    a number;
+    drx boolean := upper(p_drx) = 'Y';
+    base varchar2(3);
+  begin
+    select count(*) into a from bk_entry where id = p_entry_id;
+    if a = 0 then
+      raise_application_error(-20177, 'BK-177: Δεν υπάρχει εγγραφή ' || p_entry_id);
+    end if;
+    select nvl(max(value), 'EUR') into base from bk_setting where name = 'BASE_CURRENCY';
+    r.prior_debit := 0;
+    r.prior_credit := 0;
+    r.cum_debit := 0;
+    r.cum_credit := 0;
+    for x in (select nvl(v.iban, l.gl_code) code,
+                     case when l.account_id is not null
+                          then v.holder || '  ·  ' || v.product_name
+                               || case when l.currency <> base then '  ·  ' || money(l.debit + l.credit) || ' ' || l.currency end
+                          else g.name end descr,
+                     nvl(l.base_debit, l.debit) debit, nvl(l.base_credit, l.credit) credit
+              from bk_line l
+              left join bk_account_v v on v.id = l.account_id
+              left join bk_gl g on g.code = l.gl_code
+              where l.entry_id = p_entry_id
+              order by case when l.base_debit > 0 or l.debit > 0 then 0 else 1 end, l.id) loop
+      n := n + 1;
+      r.seq := n;
+      r.code := x.code;
+      r.descr := substr(x.descr, 1, 300);
+      r.debit := nullif(x.debit, 0);
+      r.credit := nullif(x.credit, 0);
+      r.debit_drx := case when drx then round(r.debit * c_drx) end;
+      r.credit_drx := case when drx then round(r.credit * c_drx) end;
+      r.prior_debit := r.cum_debit;
+      r.prior_credit := r.cum_credit;
+      r.cum_debit := r.cum_debit + nvl(r.debit, 0);
+      r.cum_credit := r.cum_credit + nvl(r.credit, 0);
+      pipe row (r);
+    end loop;
+    return;
+  end;
+
+  function voucher_text(p_key varchar2, p_entry_id number, p_drx varchar2 default 'N') return varchar2 is
+    e bk_entry%rowtype;
+    drx boolean := upper(p_drx) = 'Y';
+    k varchar2(20) := upper(p_key);
+    t varchar2(300);
+    other number;
+  begin
+    if k in ('DEBIT_DRX', 'CREDIT_DRX', 'RATE') and not drx then
+      return null;
+    end if;
+    case k
+      when 'CODE' then return 'Κωδικός λογαριασμού';
+      when 'DESCR' then return 'Περιγραφή';
+      when 'DEBIT' then return 'Χρέωση €';
+      when 'CREDIT' then return 'Πίστωση €';
+      when 'DEBIT_DRX' then return 'Χρέωση δρχ.';
+      when 'CREDIT_DRX' then return 'Πίστωση δρχ.';
+      when 'RATE' then return '1 € = 340,750 δρχ.';
+      when 'TOTALS' then return 'ΣΥΝΟΛΑ';
+      when 'RECEIVED' then return 'ΕΛΑΒΑ ΤΟ ΠΑΡΑΠΑΝΩ ΠΟΣΟ';
+      when 'CASHIER' then return 'Ο ΤΑΜΙΑΣ';
+      when 'CHECKED' then return 'ΕΛΕΓΧΘΗΚΕ';
+      when 'MADE' then return 'Ο ΣΥΝΤΑΞΑΣ';
+      when 'FROM_CARRY' then return 'Από μεταφορά';
+      when 'TO_CARRY' then return 'Σε μεταφορά';
+      when 'PAGE' then return 'Σελίδα';
+      else null;
+    end case;
+    select * into e from bk_entry where id = p_entry_id;
+    case k
+      when 'TITLE' then
+        return 'ΠΑΡΑΣΤΑΤΙΚΟ ΚΙΝΗΣΗΣ';
+      when 'NO' then
+        return 'Αρ. καταχώρησης: ' || e.id;
+      when 'DATES' then
+        return 'Λογισμός: ' || to_char(e.book_date, 'DD/MM/YYYY') || '  ·  Αξία: ' || to_char(e.value_date, 'DD/MM/YYYY');
+      when 'KIND' then
+        t := kind_text(e.kind, e.kind) || '  ·  ' || case e.channel when 'BR' then 'Γκισέ' when 'WEB' then 'e-banking'
+                                                                    when 'ATM' then 'ATM' when 'SYS' then 'Τράπεζα' else e.channel end;
+        if e.branch_code is not null then
+          select t || '  ·  Υποκ. ' || b.code || ' · ' || b.name into t from bk_branch b where b.code = e.branch_code;
+        end if;
+        return substr(t, 1, 300);
+      when 'REASON' then
+        select max(id) into other from bk_entry where reversal_of = e.id;
+        return substr('Αιτιολογία: ' || nvl(e.descr, kind_text(e.kind, e.kind))
+                      || case when e.reversal_of is not null then '  (αντιλογισμός της #' || e.reversal_of || ')' end
+                      || case when other is not null then '  (αντιλογίστηκε με #' || other || ')' end, 1, 300);
+      when 'MADE_BY' then
+        return e.created_by || '  ·  ' || to_char(e.created_at, 'DD/MM/YYYY HH24:MI');
+      when 'WORDS' then
+        select nvl(sum(nvl(base_debit, debit)), 0) into other from bk_line where entry_id = e.id;
+        return substr('Ολογράφως: ' || amount_words(other), 1, 300);
+      else
+        return p_key;
+    end case;
+  exception
+    when no_data_found then
+      return null;
   end;
 
   function branch(p_kind varchar2, p_account_id number) return varchar2 is

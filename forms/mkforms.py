@@ -203,6 +203,8 @@ FORMS['BK_ACCOUNTS'] = dict(
          ('P_TO', 'date', 116, 612, 100, 'Έως', {}),
          ('PRINTST', 'button', 222, 610, 220, 'Εκτύπωση καρτέλας', {}),
          ('PRINTINT', 'button', 448, 610, 220, 'Εκτύπωση τόκων', {}),
+         # the voucher (παραστατικό) of the movement chosen below (BK_VOUCHER)
+         ('PRINTVCH', 'button', 674, 610, 190, 'Παραστατικό κίνησης', {}),
          ('B_BRANCH', 'text', 10, 658, 80, 'Υποκ. (λίστα)', {'len': 4, 'lov': 'LOV_BBR'}),
          ('MOVEBR', 'button', 96, 656, 300, 'Μεταφορά σε υποκατάστημα', {'role': 'MANAGER'}),
          ('F_BRANCH', 'text', 448, 658, 80, 'Φίλτρο υποκ. (λίστα)', {'len': 4, 'lov': 'LOV_FBR'}),

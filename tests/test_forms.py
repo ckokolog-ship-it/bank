@@ -612,6 +612,10 @@ def test_the_reports_of_an_account(cur):
         run(cur, "ui.press('CTL.PRINTINT');", ACC__ID=str(a), CTL__P_FROM='1/2/2026', CTL__P_TO='28/02/2026')
         assert 'BK_INTEREST.rdf&destype=cache&desformat=HTML&P_KIND=I&P_ACCOUNT=%d&P_FROM=01/02/2026&P_TO=28/02/2026' % a \
             in prop(cur, 'SHOW_DOCUMENT')
+        # the voucher of the movement chosen in the statement
+        run(cur, "ui.press('CTL.PRINTVCH');", ACC__ID=str(a), ST__ENTRY_ID='42')
+        assert 'BK_VOUCHER.rdf&destype=cache&desformat=HTML&P_ENTRY=42' in prop(cur, 'SHOW_DOCUMENT')
+        assert 'Πρώτα μια κίνηση' in fails(cur, "ui.press('CTL.PRINTVCH');", ACC__ID=str(a))
         assert 'Πρώτα' in fails(cur, "ui.press('CTL.PRINTST');", CTL__P_FROM='01/01/2026', CTL__P_TO='31/12/2026')
         assert 'διάστημα' in fails(cur, "ui.press('CTL.PRINTST');", ACC__ID=str(a), CTL__P_FROM='01/02/2026',
                                    CTL__P_TO='01/01/2026')
