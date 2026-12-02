@@ -7,6 +7,7 @@
 #   ... -Force mm            all of its steps, though nothing changed
 #   ... -Check               only: do the services answer? (what is down started first)
 #   ... -NoStart             what is down only said, not started
+#   ... -FormsHost 192.168.178.165   where the Forms and Reports Servers listen (else: HOST of forms_env.cmd)
 #   ... -DryRun              what it would do, nothing done (git pull too: not done)
 #   ... -SqlPlus C:\app\chris\product\21c\dbhomeXE\bin\sqlplus.exe     another SQL*Plus (that of -DbHome broken)
 #
@@ -33,6 +34,7 @@ param(
   [switch]$DryRun,
   [switch]$NoBackup,
   [switch]$NoStart,
+  [string]$FormsHost = '',
   [string]$SqlPlus = '',
   [string]$DbHome = 'C:\app\chris\product\26ai\dbhomeFree',
   [string]$Domain = 'C:\Oracle\Middleware\Oracle_Home\user_projects\domains\forms_domain',
@@ -47,8 +49,18 @@ $Projects = [ordered]@{
   'mm'    = @{ Dir = 'mini-market'; Url = 'http://localhost:8300/api/health' }
   'propo' = @{ Dir = 'PROPOApplication'; Url = 'http://localhost:3000/' }
 }
-# besides them, the Forms and Reports Servers of the PC (the forms and the reports of the mini market)
-$Servers = @(@('forms', 'http://localhost:9001/forms/frmservlet'), @('reports', 'http://localhost:9012/reports/rwservlet/showenv'))
+# besides them, the Forms and Reports Servers of the PC (the forms and the reports of the mini market). WLS_FORMS and
+# WLS_REPORTS listen on one address only, the one of the PC in the network (netstat: 192.168.178.165:9001, not
+# 127.0.0.1): the HOST of forms_env.cmd of PROPOApplication, where start_forms.cmd reads it too
+if (-not $FormsHost) {
+  $envCmd = Join-Path $Root "$($Projects['propo'].Dir)\retro\oracle\windows\forms_env.cmd"
+  if (Test-Path $envCmd) {
+    $m = Select-String -Path $envCmd -Pattern '^\s*set\s+"?HOST=([^"\s]+)' | Select-Object -First 1
+    if ($m) { $FormsHost = $m.Matches[0].Groups[1].Value }
+  }
+  if (-not $FormsHost) { $FormsHost = 'localhost' }
+}
+$Servers = @(@('forms', "http://${FormsHost}:9001/forms/frmservlet"), @('reports', "http://${FormsHost}:9012/reports/rwservlet/showenv"))
 
 function Say([string]$t) { Write-Host $t }
 function Die([string]$t) { Write-Host "== $t" -ForegroundColor Red; exit 1 }

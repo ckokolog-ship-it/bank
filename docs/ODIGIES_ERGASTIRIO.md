@@ -731,7 +731,8 @@ powershell -ExecutionPolicy Bypass -File C:\Users\chris\eclipse-workspace\bank\w
 | τράπεζα | `db/` | `INSTALL.sql` στη `FREEPDB1`: ζητά τον κωδικό του BANK, κρυφά· δεν γράφεται πουθενά |
 | PROPO | οτιδήποτε | `start-all.bat silent`: ξαναχτίζει τα containers που άλλαξαν και τα ξεκινά |
 
-Στο τέλος ρωτά τις υπηρεσίες: mm-api (8300), PROPO (3000), Forms (9001), Reports (9012). Όποια δεν απαντά, **την
+Στο τέλος ρωτά τις υπηρεσίες: mm-api (8300), PROPO (3000), Forms (9001), Reports (9012). Τα Forms και Reports τα ρωτά
+στη διεύθυνση του PC στο δίκτυο (το `HOST` του `forms_env.cmd`, π.χ. 192.168.178.165): εκεί μόνο ακούνε, όχι στο `localhost`. Όποια δεν απαντά, **την
 ξεκινά** και μετά την ξαναρωτά, με επανάληψη για έως ένα λεπτό:
 - το mm-api: η υπηρεσία των Windows·
 - το PROPO: `start-all.bat silent`·
