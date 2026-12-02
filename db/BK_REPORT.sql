@@ -361,7 +361,8 @@ create or replace package body bk_report as
     a number := round(abs(nvl(p_amount, 0)), 2);
     e number := trunc(a);
     c pls_integer := round((a - trunc(a)) * 100);
-    b pls_integer := trunc(e / 1e9);
+    tr pls_integer := trunc(e / 1e12);                  -- (up to 999 τρισεκατομμύρια)
+    b pls_integer := trunc(mod(e, 1e12) / 1e9);
     m pls_integer := trunc(mod(e, 1e9) / 1e6);
     th pls_integer := trunc(mod(e, 1e6) / 1000);
     rest pls_integer := mod(e, 1000);
@@ -374,6 +375,12 @@ create or replace package body bk_report as
       end if;
     end;
   begin
+    if e >= 1e15 then
+      raise_application_error(-20178, 'BK-178: Πολύ μεγάλο ποσό για ολογράφως');
+    end if;
+    if tr > 0 then
+      add_(words3(tr, false) || case when tr = 1 then ' τρισεκατομμύριο' else ' τρισεκατομμύρια' end);
+    end if;
     if b > 0 then
       add_(words3(b, false) || case when b = 1 then ' δισεκατομμύριο' else ' δισεκατομμύρια' end);
     end if;

@@ -240,10 +240,13 @@ def words3(n, fem=False):
 def amount_words(a):
     cents = round(abs(a) * 100)
     e, c = divmod(cents, 100)
-    b, rest = divmod(e, 10 ** 9)
+    tr, rest = divmod(e, 10 ** 12)
+    b, rest = divmod(rest, 10 ** 9)
     m, rest = divmod(rest, 10 ** 6)
     th, rest = divmod(rest, 1000)
     w = []
+    if tr:
+        w.append(words3(tr) + (' τρισεκατομμύριο' if tr == 1 else ' τρισεκατομμύρια'))
     if b:
         w.append(words3(b) + (' δισεκατομμύριο' if b == 1 else ' δισεκατομμύρια'))
     if m:
@@ -266,7 +269,8 @@ WORDS = {0: 'Μηδέν ευρώ', 0.01: 'Μηδέν ευρώ και ένα λε
          3004: 'Τρεις χιλιάδες τέσσερα ευρώ', 13000: 'Δεκατρείς χιλιάδες ευρώ', 21000: 'Είκοσι μία χιλιάδες ευρώ',
          100000: 'Εκατό χιλιάδες ευρώ', 214000: 'Διακόσιες δεκατέσσερις χιλιάδες ευρώ',
          1000000: 'Ένα εκατομμύριο ευρώ', 3400000.99: 'Τρία εκατομμύρια τετρακόσιες χιλιάδες ευρώ και ενενήντα εννέα λεπτά',
-         2000000000: 'Δύο δισεκατομμύρια ευρώ'}
+         2000000000: 'Δύο δισεκατομμύρια ευρώ', 1000000000000: 'Ένα τρισεκατομμύριο ευρώ',
+         1001000000000: 'Ένα τρισεκατομμύριο ένα δισεκατομμύριο ευρώ'}
 
 
 @pytest.mark.parametrize('amount', list(WORDS))
@@ -324,3 +328,18 @@ def test_the_voucher_of_an_entry(db):
     assert '(αντιλογισμός της #%d)' % e in vtext(db, 'REASON', r)
     with pytest.raises(Exception, match='BK-177'):
         vrows(db, -1)
+
+
+def test_the_function_of_christos_keeps_its_slots():
+    """db/FN_SPELL_NUMBER.sql: its words at places of a fixed width (SUBSTR by 10, 14): the spelling fixed
+    («ΤΕΣΣΕΡΙΣ», «ΔΕΚΑΤΕΣΣΕΡΙΣ») with a space more, so no word after them moved; no schema of another system"""
+    src = open(os.path.join(HERE, '..', 'db', 'FN_SPELL_NUMBER.sql'), encoding='utf-8').read()
+    code = src[src.index('CREATE OR REPLACE'):]
+    assert 'ΤΕΣΣΕΡΕΙΣ' not in code and 'CREATE OR REPLACE FUNCTION Fn_Spell_Number' in code
+    lists = [ln.split("'")[1] for ln in code.splitlines() if "numbers := '" in ln]
+    ones = [x for x in lists if x.startswith('ΜΙΑ ') and 'ΤΡΕΙΣ' in x][0]
+    tens = [x for x in lists if 'ΔΕΚΑΤΕΣΣΕΡΙΣ' in x][0]
+    # (the ones slide a little: «ΔΥΟ» has a space more, the rest start with spaces; LTRIM takes them later)
+    assert [ones[i:i + 10].strip() for i in range(0, 90, 10)] == \
+        ['ΜΙΑ', 'ΔΥΟ', 'ΤΡΕΙΣ', 'ΤΕΣΣΕΡΙΣ', 'ΠΕΝΤΕ', 'ΕΞΙ', 'ΕΠΤΑ', 'ΟΚΤΩ', 'ΕΝΝΕΑ']
+    assert tens[56:70].rstrip() == 'ΔΕΚΑΤΕΣΣΕΡΙΣ' and tens[70:84].rstrip() == 'ΔΕΚΑΠΕΝΤΕ'
