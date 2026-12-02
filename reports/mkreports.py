@@ -96,10 +96,13 @@ def geo(x, y, w, h):
     return '<geometryInfo x="%.5f" y="%.5f" width="%.5f" height="%.5f"/>' % (x, y, w, h)
 
 
-def field(name, source, x, y, w, h=ROW_H, align='start', mask=None, bold=False, size=SIZE, pad='        '):
+def field(name, source, x, y, w, h=ROW_H, align='start', mask=None, bold=False, size=SIZE, pad='        ',
+          trigger=None):
     a = dict(name=name, source=source, minWidowLines=1, spacing=0, alignment=align)
     if mask:
         a['formatMask'] = mask
+    if trigger:
+        a['formatTrigger'] = trigger                  # (a function of programUnits returning boolean: shown or not)
     return '\n'.join([
         pad + '<field %s>' % attrs(a),
         pad + '  <font face="%s" size="%d"%s/>' % (FONT, size, ' bold="yes"' if bold else ''),
@@ -225,8 +228,8 @@ def build(name, r):
 
 
 # the voucher: (item, x in the body, width, alignment); drachmas: whole ones
-VCOLS = [('CODE', 0.00, 1.75, 'start'), ('DESCR', 1.78, 2.30, 'start'), ('DEBIT', 4.10, 0.78, 'end'),
-         ('CREDIT', 4.90, 0.78, 'end'), ('DEBIT_DRX', 5.70, 0.78, 'end'), ('CREDIT_DRX', 6.50, 0.80, 'end')]
+VCOLS = [('CODE', 0.00, 1.70, 'start'), ('DESCR', 1.73, 2.47, 'start'), ('DEBIT', 4.22, 0.82, 'end'),
+         ('CREDIT', 5.06, 0.82, 'end'), ('DEBIT_DRX', 5.90, 0.68, 'end'), ('CREDIT_DRX', 6.60, 0.70, 'end')]
 VX = {c: (x, w, a) for c, x, w, a in VCOLS}
 VITEMS = [('SEQ', 'number', 22), ('CODE', 'vchar2', 34), ('DESCR', 'vchar2', 300), ('DEBIT', 'number', 22),
           ('CREDIT', 'number', 22), ('DEBIT_DRX', 'number', 22), ('CREDIT_DRX', 'number', 22),
@@ -235,11 +238,13 @@ VITEMS = [('SEQ', 'number', 22), ('CODE', 'vchar2', 34), ('DESCR', 'vchar2', 300
 VSUMMARIES = [('CS_PF_DEBIT', 'PRIOR_DEBIT', 'first', 'page'), ('CS_PF_CREDIT', 'PRIOR_CREDIT', 'first', 'page'),
               ('CS_PL_DEBIT', 'CUM_DEBIT', 'last', 'page'), ('CS_PL_CREDIT', 'CUM_CREDIT', 'last', 'page'),
               ('CS_T_DEBIT', 'DEBIT', 'sum', 'report'), ('CS_T_CREDIT', 'CREDIT', 'sum', 'report'),
-              ('CS_T_DEBIT_DRX', 'DEBIT_DRX', 'sum', 'report'), ('CS_T_CREDIT_DRX', 'CREDIT_DRX', 'sum', 'report')]
+              ('CS_T_DEBIT_DRX', 'DEBIT_DRX', 'sum', 'report'), ('CS_T_CREDIT_DRX', 'CREDIT_DRX', 'sum', 'report'),
+              # (a next page: the last row of this one before the last of all -- the format triggers)
+              ('CS_PL_SEQ', 'SEQ', 'last', 'page'), ('CS_N', 'SEQ', 'count', 'report')]
 # its words (bk_report.voucher_text): the heading of the entry, the headings, the totals, the signatures
-VTEXTS = ['TITLE', 'NO', 'DATES', 'KIND', 'REASON', 'MADE_BY', 'WORDS', 'RATE', 'CODE', 'DESCR', 'DEBIT', 'CREDIT',
+VTEXTS = ['TITLE', 'NO', 'SERIES', 'DATES', 'KIND', 'REASON', 'MADE_BY', 'WORDS', 'RATE', 'CODE', 'DESCR', 'DEBIT', 'CREDIT',
           'DEBIT_DRX', 'CREDIT_DRX', 'TOTALS', 'RECEIVED', 'CASHIER', 'CHECKED', 'MADE', 'FROM_CARRY', 'TO_CARRY',
-          'PAGE']
+          'PAGE', 'OF', 'CONTINUES']
 VQUERY = ("select seq, code, descr, debit, credit, debit_drx, credit_drx, prior_debit, prior_credit, cum_debit, "
           "cum_credit\nfrom table(bk_report.voucher_rows(:P_ENTRY, :P_DRX))\norder by seq")
 DRX = 'NNNGNNNGNN0'
@@ -315,17 +320,20 @@ def build_voucher():
     out.append(field('F_RATE', vtext('RATE'), 0, yy, 3.0, size=ROW_SIZE, pad='          '))
     # the signatures: who made it (its user and time under it), the cashier, checked, received
     yy += VROW_H * 2.5
-    for k, (key, sx) in enumerate((('MADE', 0.0), ('CASHIER', 1.9), ('CHECKED', 3.8), ('RECEIVED', 5.3))):
-        out.append(field('F_S_' + key, vtext(key), sx, yy, 2.0 if key == 'RECEIVED' else 1.7, bold=True,
-                         pad='          '))
+    for k, (key, sx, sw) in enumerate((('MADE', 0.0, 1.5), ('CASHIER', 1.6, 1.3), ('CHECKED', 3.0, 1.3),
+                                      ('RECEIVED', 4.4, 2.9))):
+        out.append(field('F_S_' + key, vtext(key), sx, yy, sw, bold=True, pad='          '))
     out.append(field('F_MADE_BY', vtext('MADE_BY'), 0.0, yy + VROW_H, 1.85, size=ROW_SIZE, pad='          '))
     out += ['        </frame>', '      </frame>', '    </body>', '    <margin>']
     # the heading of each page: the title and the page; the number and dates, the kind, the reason; the headings
     # of the columns; from the carry-over
     out.append(field('F_TITLE', vtext('TITLE'), LEFT, 0.30, 4.5, h=0.26, bold=True, size=14))
-    out.append(field('F_L_PAGE', vtext('PAGE'), LEFT + 5.6, 0.30, 0.9, h=0.2, align='end', size=9))
-    out.append(field('F_PAGE', 'PageNumber', LEFT + 6.55, 0.30, 0.6, h=0.2, size=9))
-    out.append(field('F_NO', vtext('NO'), LEFT, 0.66, 3.0, h=0.2, size=10, bold=True))
+    out.append(field('F_L_PAGE', vtext('PAGE'), LEFT + 5.0, 0.30, 0.9, h=0.2, align='end', size=9))
+    out.append(field('F_PAGE', 'PageNumber', LEFT + 5.95, 0.30, 0.35, h=0.2, align='end', size=9))
+    out.append(field('F_L_OF', vtext('OF'), LEFT + 6.32, 0.30, 0.35, h=0.2, align='center', size=9))
+    out.append(field('F_PAGES', 'TotalPages', LEFT + 6.68, 0.30, 0.6, h=0.2, size=9))
+    out.append(field('F_NO', vtext('NO'), LEFT, 0.66, 2.6, h=0.2, size=10, bold=True))
+    out.append(field('F_SERIES', vtext('SERIES'), LEFT + 2.6, 0.66, 1.3, h=0.2, size=10, bold=True))
     out.append(field('F_DATES', vtext('DATES'), LEFT + 3.2, 0.66, 4.1, h=0.2, align='end', size=9))
     out.append(field('F_KIND', vtext('KIND'), LEFT, 0.90, 7.3, h=0.2, size=9))
     out.append(field('F_REASON', vtext('REASON'), LEFT, 1.12, 7.3, h=0.2, size=9))
@@ -335,16 +343,28 @@ def build_voucher():
                                  ('F_TO', 'TO_CARRY', (('DEBIT', 'CS_PL_DEBIT'), ('CREDIT', 'CS_PL_CREDIT')),
                                   VBODY_Y + body_h + 0.1)):
         x, w, _ = VX['DESCR']
-        out.append(field(fname, vtext(key), LEFT + x, yy, w, align='end', bold=True))
+        trig = 'f_fromformattrigger' if fname == 'F_FROM' else 'f_toformattrigger'
+        out.append(field(fname, vtext(key), LEFT + x, yy, w, align='end', bold=True, trigger=trig))
         for c, src in vals:
             cx, cw, _ = VX[c]
-            out.append(field(fname + '_' + c, src, LEFT + cx, yy, cw, align='end', mask=MONEY, bold=True))
+            out.append(field(fname + '_' + c, src, LEFT + cx, yy, cw, align='end', mask=MONEY, bold=True, trigger=trig))
+    out.append(field('F_CONTINUES', vtext('CONTINUES'), LEFT, VBODY_Y + body_h + 0.32, 7.30, h=0.2, align='center',
+                     bold=True, trigger='f_toformattrigger'))
     out += ['    </margin>', '  </section>', '  </layout>', '  <programUnits>']
     for k in VTEXTS:
         out.extend(['    <function name="%s" returnType="character">' % (vtext(k).lower() + 'formula'),
                     '      <textSource>',
                     "      <![CDATA[function %sformula return Char is\nbegin\n  return bk_report.voucher_text('%s', "
                     ":P_ENTRY, :P_DRX);\nend;]]>" % (vtext(k).lower(), k),
+                    '      </textSource>',
+                    '    </function>'])
+    # the format triggers: from the carry-over only after the 1st page; to it (and «continues») only when the last
+    # row of this page is not the last of all
+    for n, body in (('f_fromformattrigger', 'p number;\nbegin\n  srw.get_page_num(p);\n  return p > 1;'),
+                    ('f_toformattrigger', 'begin\n  return nvl(:CS_PL_SEQ, 0) < nvl(:CS_N, 0);')):
+        out.extend(['    <function name="%s" returnType="boolean">' % n,
+                    '      <textSource>',
+                    '      <![CDATA[function %s return boolean is\n%s\nend;]]>' % (n, body),
                     '      </textSource>',
                     '    </function>'])
     out += ['  </programUnits>',

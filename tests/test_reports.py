@@ -43,7 +43,7 @@ def test_the_xml_of_a_report(name):
         assert 'bk_report.report_rows(:P_KIND, :P_ACCOUNT' in root.find('.//select').text
     # every field on a column of the query, a summary, a formula or the page number
     names = {i.get('name') for i in root.iter('dataItem')} | {s.get('name') for s in root.iter('summary')} \
-        | {f.get('name') for f in root.iter('formula')} | {'PageNumber'}
+        | {f.get('name') for f in root.iter('formula')} | {'PageNumber', 'TotalPages'}
     assert {f.get('source') for f in root.iter('field')} <= names
     funcs = {f.get('name') for f in root.iter('function')}
     assert {f.get('source') for f in root.iter('formula')} <= funcs
@@ -357,3 +357,17 @@ def test_the_greek_of_the_package_fits():
         assert not re.findall(r'varchar2\(\d+\)', part), re.findall(r'varchar2\(\d+\)', part)
     root = ET.fromstring(BUILT['BK_VOUCHER'])
     assert {f.get('width') for f in root.iter('formula')} == {'1000'}
+
+
+def test_the_voucher_carries_over_only_where_there_is_something():
+    """BK_VOUCHER: «Από μεταφορά» only from the 2nd page, «Σε μεταφορά» and «Το παραστατικό συνεχίζεται στην
+    επόμενη σελίδα» only when a page follows (format triggers, as in the vouchers of Report Builder); page X of Y"""
+    root = ET.fromstring(BUILT['BK_VOUCHER'])
+    trig = {f.get('name'): f.get('formatTrigger') for f in root.iter('field')}
+    assert trig['F_FROM'] == trig['F_FROM_DEBIT'] == 'f_fromformattrigger'
+    assert trig['F_TO'] == trig['F_TO_CREDIT'] == trig['F_CONTINUES'] == 'f_toformattrigger'
+    funcs = {f.get('name'): f for f in root.iter('function')}
+    assert funcs['f_fromformattrigger'].get('returnType') == 'boolean'
+    assert 'srw.get_page_num(p)' in funcs['f_fromformattrigger'].find('textSource').text
+    assert ':CS_PL_SEQ' in funcs['f_toformattrigger'].find('textSource').text
+    assert {f.get('source') for f in root.iter('field')} >= {'PageNumber', 'TotalPages', 'CF_V_SERIES'}
