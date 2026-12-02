@@ -84,12 +84,15 @@ function Start-Down([string]$name) {
   }
   Say "   $name does not answer: starting it -- $how"
   if ($DryRun) { return }
+  # (| Out-Host: the output of a program inside a function would be part of what the function gives back -- here
+  # of Check-All, a number -- and never shown)
   try {
     switch ($name) {
       'mm' { Start-Service -Name 'mm-api' }
-      'propo' { Push-Location $propo; try { & cmd /c 'start-all.bat silent' } finally { Pop-Location } }
-      default { & cmd /c ('"' + (Join-Path $propo 'retro\oracle\windows\start_forms.cmd') + '"') }
+      'propo' { Push-Location $propo; try { & cmd /c 'start-all.bat silent' 2>&1 | Out-Host } finally { Pop-Location } }
+      default { & cmd /c ('"' + (Join-Path $propo 'retro\oracle\windows\start_forms.cmd') + '"') 2>&1 | Out-Host }
     }
+    if ($name -ne 'mm' -and $LASTEXITCODE) { Say "   ($name`: its starter ended with $LASTEXITCODE -- its lines above)" }
   } catch { Say "   (could not start $name`: $($_.Exception.Message))" }
 }
 
