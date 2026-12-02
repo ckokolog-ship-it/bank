@@ -53,28 +53,28 @@ order by seq]]>
     <summary name="CS_T_CREDIT" source="CREDIT" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
     <summary name="CS_T_DEBIT_DRX" source="DEBIT_DRX" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
     <summary name="CS_T_CREDIT_DRX" source="CREDIT_DRX" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
-    <formula name="CF_V_TITLE" source="cf_v_titleformula" datatype="character" width="300"/>
-    <formula name="CF_V_NO" source="cf_v_noformula" datatype="character" width="300"/>
-    <formula name="CF_V_DATES" source="cf_v_datesformula" datatype="character" width="300"/>
-    <formula name="CF_V_KIND" source="cf_v_kindformula" datatype="character" width="300"/>
-    <formula name="CF_V_REASON" source="cf_v_reasonformula" datatype="character" width="300"/>
-    <formula name="CF_V_MADE_BY" source="cf_v_made_byformula" datatype="character" width="300"/>
-    <formula name="CF_V_WORDS" source="cf_v_wordsformula" datatype="character" width="300"/>
-    <formula name="CF_V_RATE" source="cf_v_rateformula" datatype="character" width="300"/>
-    <formula name="CF_V_CODE" source="cf_v_codeformula" datatype="character" width="300"/>
-    <formula name="CF_V_DESCR" source="cf_v_descrformula" datatype="character" width="300"/>
-    <formula name="CF_V_DEBIT" source="cf_v_debitformula" datatype="character" width="300"/>
-    <formula name="CF_V_CREDIT" source="cf_v_creditformula" datatype="character" width="300"/>
-    <formula name="CF_V_DEBIT_DRX" source="cf_v_debit_drxformula" datatype="character" width="300"/>
-    <formula name="CF_V_CREDIT_DRX" source="cf_v_credit_drxformula" datatype="character" width="300"/>
-    <formula name="CF_V_TOTALS" source="cf_v_totalsformula" datatype="character" width="300"/>
-    <formula name="CF_V_RECEIVED" source="cf_v_receivedformula" datatype="character" width="300"/>
-    <formula name="CF_V_CASHIER" source="cf_v_cashierformula" datatype="character" width="300"/>
-    <formula name="CF_V_CHECKED" source="cf_v_checkedformula" datatype="character" width="300"/>
-    <formula name="CF_V_MADE" source="cf_v_madeformula" datatype="character" width="300"/>
-    <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="300"/>
-    <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="300"/>
-    <formula name="CF_V_PAGE" source="cf_v_pageformula" datatype="character" width="300"/>
+    <formula name="CF_V_TITLE" source="cf_v_titleformula" datatype="character" width="1000"/>
+    <formula name="CF_V_NO" source="cf_v_noformula" datatype="character" width="1000"/>
+    <formula name="CF_V_DATES" source="cf_v_datesformula" datatype="character" width="1000"/>
+    <formula name="CF_V_KIND" source="cf_v_kindformula" datatype="character" width="1000"/>
+    <formula name="CF_V_REASON" source="cf_v_reasonformula" datatype="character" width="1000"/>
+    <formula name="CF_V_MADE_BY" source="cf_v_made_byformula" datatype="character" width="1000"/>
+    <formula name="CF_V_WORDS" source="cf_v_wordsformula" datatype="character" width="1000"/>
+    <formula name="CF_V_RATE" source="cf_v_rateformula" datatype="character" width="1000"/>
+    <formula name="CF_V_CODE" source="cf_v_codeformula" datatype="character" width="1000"/>
+    <formula name="CF_V_DESCR" source="cf_v_descrformula" datatype="character" width="1000"/>
+    <formula name="CF_V_DEBIT" source="cf_v_debitformula" datatype="character" width="1000"/>
+    <formula name="CF_V_CREDIT" source="cf_v_creditformula" datatype="character" width="1000"/>
+    <formula name="CF_V_DEBIT_DRX" source="cf_v_debit_drxformula" datatype="character" width="1000"/>
+    <formula name="CF_V_CREDIT_DRX" source="cf_v_credit_drxformula" datatype="character" width="1000"/>
+    <formula name="CF_V_TOTALS" source="cf_v_totalsformula" datatype="character" width="1000"/>
+    <formula name="CF_V_RECEIVED" source="cf_v_receivedformula" datatype="character" width="1000"/>
+    <formula name="CF_V_CASHIER" source="cf_v_cashierformula" datatype="character" width="1000"/>
+    <formula name="CF_V_CHECKED" source="cf_v_checkedformula" datatype="character" width="1000"/>
+    <formula name="CF_V_MADE" source="cf_v_madeformula" datatype="character" width="1000"/>
+    <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="1000"/>
+    <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="1000"/>
+    <formula name="CF_V_PAGE" source="cf_v_pageformula" datatype="character" width="1000"/>
   </data>
   <layout>
   <section name="main" width="8.27000" height="11.69000">
