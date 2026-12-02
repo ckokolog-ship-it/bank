@@ -273,8 +273,9 @@ def build_voucher():
         out.append('    <summary %s/>' % attrs(dict(name=n, source=src, function=fn, width=22, precision=14,
                                                     scale=2, reset=reset, compute='report')))
     for k in VTEXTS:
+        # (width: bytes -- Greek is 2 a letter; the amount in words can be long)
         out.append('    <formula %s/>' % attrs(dict(name=vtext(k), source=vtext(k).lower() + 'formula',
-                                                    datatype='character', width=300)))
+                                                    datatype='character', width=1000)))
     out.append('  </data>')
 
     def mask(c):

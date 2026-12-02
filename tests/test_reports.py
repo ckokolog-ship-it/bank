@@ -343,3 +343,17 @@ def test_the_function_of_christos_keeps_its_slots():
     assert [ones[i:i + 10].strip() for i in range(0, 90, 10)] == \
         ['ΜΙΑ', 'ΔΥΟ', 'ΤΡΕΙΣ', 'ΤΕΣΣΕΡΙΣ', 'ΠΕΝΤΕ', 'ΕΞΙ', 'ΕΠΤΑ', 'ΟΚΤΩ', 'ΕΝΝΕΑ']
     assert tens[56:70].rstrip() == 'ΔΕΚΑΤΕΣΣΕΡΙΣ' and tens[70:84].rstrip() == 'ΔΕΚΑΠΕΝΤΕ'
+
+
+def test_the_greek_of_the_package_fits():
+    """bk_report: the strings of the voucher and of the amount in words sized in letters (CHAR), not in bytes: a
+    Greek letter is 2 bytes in AL32UTF8, and «δεκατέσσερις» (12 letters) in a varchar2(20) was ORA-06502 -- as
+    Fn_Spell_Number of Christos had it from the start (VARCHAR2 (20 CHAR))"""
+    import re
+    s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    new = s[s.index('  -- 0..999 in words'):s.index('  function branch(p_kind varchar2, p_account_id number) return varchar2 is')]
+    rec = s[s.index('  type t_vrow is record ('):s.index('  type t_vrows')]
+    for part in (new, rec):
+        assert not re.findall(r'varchar2\(\d+\)', part), re.findall(r'varchar2\(\d+\)', part)
+    root = ET.fromstring(BUILT['BK_VOUCHER'])
+    assert {f.get('width') for f in root.iter('formula')} == {'1000'}

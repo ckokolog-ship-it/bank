@@ -51,8 +51,8 @@ create or replace package bk_report as
   -- the voucher of an entry (BK_VOUCHER): its lines with the totals before each one (the carry-over of a page)
   type t_vrow is record (
     seq            number,
-    code           varchar2(34),     -- the IBAN of the account, or the code of the account of the bank (BK_GL)
-    descr          varchar2(300),
+    code           varchar2(34 char),     -- the IBAN of the account, or the code of the account of the bank (BK_GL)
+    descr          varchar2(300 char),
     debit          number,           -- in euro (the base amounts of the line)
     credit         number,
     debit_drx      number,           -- in drachmas (p_drx Y; else null)
@@ -326,13 +326,13 @@ create or replace package body bk_report as
 
   -- 0..999 in words: neuter (ευρώ, εκατομμύρια: «τρία», «διακόσια») or feminine (χιλιάδες: «τρεις», «διακόσιες»)
   function words3(p number, p_fem boolean) return varchar2 is
-    type t_w is table of varchar2(20) index by pls_integer;
+    type t_w is table of varchar2(20 char) index by pls_integer;
     u t_w;
     tn t_w;
     h t_w;
     hh pls_integer := trunc(p / 100);
     r pls_integer := mod(p, 100);
-    w varchar2(200);
+    w varchar2(200 char);
   begin
     u(1) := 'ένα'; u(2) := 'δύο'; u(3) := 'τρία'; u(4) := 'τέσσερα'; u(5) := 'πέντε'; u(6) := 'έξι'; u(7) := 'επτά';
     u(8) := 'οκτώ'; u(9) := 'εννέα'; u(10) := 'δέκα'; u(11) := 'έντεκα'; u(12) := 'δώδεκα'; u(13) := 'δεκατρία';
@@ -367,7 +367,7 @@ create or replace package body bk_report as
     m pls_integer := trunc(mod(e, 1e9) / 1e6);
     th pls_integer := trunc(mod(e, 1e6) / 1000);
     rest pls_integer := mod(e, 1000);
-    w varchar2(1000);
+    w varchar2(1000 char);
 
     procedure add_(p varchar2) is
     begin
@@ -409,7 +409,7 @@ create or replace package body bk_report as
     n pls_integer := 0;
     a number;
     drx boolean := upper(p_drx) = 'Y';
-    base varchar2(3);
+    base varchar2(3 char);
   begin
     select count(*) into a from bk_entry where id = p_entry_id;
     if a = 0 then
@@ -452,8 +452,8 @@ create or replace package body bk_report as
   function voucher_text(p_key varchar2, p_entry_id number, p_drx varchar2 default 'N') return varchar2 is
     e bk_entry%rowtype;
     drx boolean := upper(p_drx) = 'Y';
-    k varchar2(20) := upper(p_key);
-    t varchar2(300);
+    k varchar2(20 char) := upper(p_key);
+    t varchar2(300 char);
     other number;
   begin
     if k in ('DEBIT_DRX', 'CREDIT_DRX', 'RATE') and not drx then
