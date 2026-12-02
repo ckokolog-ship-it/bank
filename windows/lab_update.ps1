@@ -5,7 +5,8 @@
 #   powershell -ExecutionPolicy Bypass -File C:\Users\chris\eclipse-workspace\bank\windows\lab_update.ps1
 #   ... -Only mm,bank        only these (mm, bank, propo)
 #   ... -Force mm            all of its steps, though nothing changed
-#   ... -Check               only: do the services answer?
+#   ... -Check               only: do the services answer? (what is down started first)
+#   ... -NoStart             what is down only said, not started
 #   ... -DryRun              what it would do, nothing done (git pull too: not done)
 #   ... -SqlPlus C:\app\chris\product\21c\dbhomeXE\bin\sqlplus.exe     another SQL*Plus (that of -DbHome broken)
 #
@@ -17,6 +18,9 @@
 #   PROPOApplication anything: start-all.bat silent (its containers built again where they changed, and started)
 # What was done is remembered in %USERPROFILE%\.lab_update\<project> (its commit): a project that did not change since
 # is left as it is; one that failed half-way is done again the next time. A step that fails stops it (nothing after).
+# At the end (and with -Check) each service asked; one that is down started, then asked again: the mm-api (the
+# service of Windows), PROPO (start-all.bat silent), the Forms and Reports Servers (WebLogic: retro\oracle\windows\
+# start_forms.cmd of PROPOApplication: AdminServer, WLS_FORMS, WLS_REPORTS, only those not answering; up to minutes).
 # The forms and the reports need no restart of the Forms and Reports Servers: a new .fmx or .rdf is read at its
 # next opening (the open forms closed first). The SQL*Plus: the first that runs of -SqlPlus, the one of -DbHome, the
 # others of C:\app\<user>\product\...\bin (the one of -DbHome has been found emptied to 0 bytes: "This app can't
@@ -28,6 +32,7 @@ param(
   [switch]$Check,
   [switch]$DryRun,
   [switch]$NoBackup,
+  [switch]$NoStart,
   [string]$SqlPlus = '',
   [string]$DbHome = 'C:\app\chris\product\26ai\dbhomeFree',
   [string]$Domain = 'C:\Oracle\Middleware\Oracle_Home\user_projects\domains\forms_domain',
@@ -53,10 +58,10 @@ function Test-Admin {
   return $p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# an address: 200 (asked again for up to a minute: a service just restarted may still be starting)
-function Probe([string]$url) {
+# an address: 200 (asked again for up to a minute: a service just restarted may still be starting; $tries 1: once)
+function Probe([string]$url, [int]$tries = 7) {
   $code = 0
-  for ($i = 1; $i -le 7; $i++) {
+  for ($i = 1; $i -le $tries; $i++) {
     try {
       $r = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 5
       if ($r.StatusCode -eq 200) { return 200 }
@@ -64,9 +69,28 @@ function Probe([string]$url) {
       $code = 0
       if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
     }
-    if ($i -lt 7) { Start-Sleep -Seconds 10 }
+    if ($i -lt $tries) { Start-Sleep -Seconds 10 }
   }
   return $code
+}
+
+# a service down: started (its name: mm, propo, forms, reports); its starter's own output shown
+function Start-Down([string]$name) {
+  $propo = Join-Path $Root $Projects['propo'].Dir
+  $how = switch ($name) {
+    'mm' { 'the service mm-api (Start-Service)' }
+    'propo' { "start-all.bat silent ($propo)" }
+    default { "start_forms.cmd ($propo\retro\oracle\windows): the WebLogic of the forms and the reports" }
+  }
+  Say "   $name does not answer: starting it -- $how"
+  if ($DryRun) { return }
+  try {
+    switch ($name) {
+      'mm' { Start-Service -Name 'mm-api' }
+      'propo' { Push-Location $propo; try { & cmd /c 'start-all.bat silent' } finally { Pop-Location } }
+      default { & cmd /c ('"' + (Join-Path $propo 'retro\oracle\windows\start_forms.cmd') + '"') }
+    }
+  } catch { Say "   (could not start $name`: $($_.Exception.Message))" }
 }
 
 function Check-All {
@@ -76,6 +100,17 @@ function Check-All {
   $list = @()
   foreach ($p in $Want) { if ($Projects[$p].Url) { $list += , @($p, $Projects[$p].Url) } }
   if ($Want -contains 'mm') { $list += $Servers }
+  # what is down started first (the forms and the reports: one start_forms.cmd for both)
+  $started = @{}
+  foreach ($x in $list) {
+    if ($NoStart) { break }
+    if ((Probe $x[1] 1) -eq 200) { continue }
+    $key = if ($x[0] -in 'forms', 'reports') { 'weblogic' } else { $x[0] }
+    if ($started.ContainsKey($key)) { continue }
+    $started[$key] = $true
+    Start-Down $x[0]
+  }
+  if ($DryRun -and $started.Count) { Say '== (dry run: nothing started)'; return 0 }
   foreach ($x in $list) {
     $code = Probe $x[1]
     if ($code -eq 200) { Say ('   {0,-8} OK    {1}' -f $x[0], $x[1]) }
@@ -139,8 +174,8 @@ $Force = @($Force | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 # (@(...): an if gives back one element alone, not a list -- and then + joins strings)
 $Want = @(if ($Only.Count) { $Only } else { $Projects.Keys })
 foreach ($p in @($Want) + @($Force)) { if (-not $Projects.Contains($p)) { Die "unknown: $p (bank, mm, propo)" } }
+if (-not $DryRun -and -not $NoStart -and -not (Test-Admin)) { Die 'as an administrator (PowerShell: Run as administrator)' }
 if ($Check) { exit (Check-All) }
-if (-not $DryRun -and -not (Test-Admin)) { Die 'as an administrator (PowerShell: Run as administrator)' }
 New-Item -ItemType Directory -Force -Path $State | Out-Null
 
 # 1. git pull: what changed of each since its last update here (else: since before this pull)

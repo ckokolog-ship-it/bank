@@ -731,15 +731,22 @@ powershell -ExecutionPolicy Bypass -File C:\Users\chris\eclipse-workspace\bank\w
 | τράπεζα | `db/` | `INSTALL.sql` στη `FREEPDB1`: ζητά τον κωδικό του BANK, κρυφά· δεν γράφεται πουθενά |
 | PROPO | οτιδήποτε | `start-all.bat silent`: ξαναχτίζει τα containers που άλλαξαν και τα ξεκινά |
 
-Στο τέλος ρωτά τις υπηρεσίες: mm-api (8300), PROPO (3000), Forms (9001), Reports (9012), με επανάληψη για έως ένα
-λεπτό. Ένα βήμα που αποτυγχάνει σταματά τα επόμενα, και την επόμενη φορά ξαναγίνεται. Ο Forms και ο Reports Server
+Στο τέλος ρωτά τις υπηρεσίες: mm-api (8300), PROPO (3000), Forms (9001), Reports (9012). Όποια δεν απαντά, **την
+ξεκινά** και μετά την ξαναρωτά, με επανάληψη για έως ένα λεπτό:
+- το mm-api: η υπηρεσία των Windows·
+- το PROPO: `start-all.bat silent`·
+- Forms και Reports: ο WebLogic, με το `retro\oracle\windows\start_forms.cmd` του PROPOApplication. Ξεκινά μόνο όσα από
+  AdminServer, WLS_FORMS και WLS_REPORTS δεν απαντούν, και θέλει λίγα λεπτά.
+
+Το ίδιο κάνει και το `-Check` μόνο του (`-NoStart`: μόνο το λέει, δεν ξεκινά τίποτα). Ένα βήμα που αποτυγχάνει σταματά τα επόμενα, και την επόμενη φορά ξαναγίνεται. Ο Forms και ο Reports Server
 δεν θέλουν restart: ένα νέο `.fmx` ή `.rdf` διαβάζεται στο επόμενο άνοιγμα (οι ανοιχτές φόρμες κλείνουν πρώτα).
 
 | Επιλογή | Τι |
 |---|---|
 | `-Only mm,bank` | μόνο αυτά |
 | `-Force bank` | όλα τα βήματά του, ακόμα κι αν δεν άλλαξε |
-| `-Check` | μόνο: απαντούν οι υπηρεσίες; |
+| `-Check` | μόνο: απαντούν οι υπηρεσίες; (όποια είναι κάτω, την ξεκινά) |
+| `-NoStart` | ό,τι είναι κάτω μόνο το λέει, δεν το ξεκινά |
 | `-DryRun` | τι θα έκανε, χωρίς να κάνει τίποτα |
 | `-SqlPlus <διαδρομή>` | άλλο SQL*Plus (αν αυτό του `dbhomeFree` χάλασε: «This app can't run on your PC», 0 bytes) |
 
