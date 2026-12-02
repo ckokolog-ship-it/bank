@@ -1,0 +1,4 @@
+# the scripts of Windows: CRLF (Windows PowerShell 5 reads LF too, but Notepad and cmd expect CRLF)
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf

@@ -131,3 +131,21 @@ def test_lab_update_asks_the_track_too_and_waits():
     probe = t.split('probe() {')[1].split('\n}')[0]
     assert 'for i in 1 2 3 4 5 6 7; do' in probe and 'sleep 10' in probe and '[ "$code" = 200 ] && break' in probe
     assert 'code=$(probe "$url")' in t
+
+
+def test_lab_update_of_windows():
+    """windows/lab_update.ps1: ASCII (Windows PowerShell 5 reads a file without BOM as ANSI); the mini market
+    through the wallet (/@MM_DB), its backup before its database; the password of BANK asked hidden, given to
+    SQL*Plus by its input (never on its command line, never in a file); a SQL*Plus that runs (not one emptied
+    to 0 bytes); the state of each project only after its steps; the services asked at the end"""
+    path = os.path.join(K8S, '..', 'windows', 'lab_update.ps1')
+    t = open(path, encoding='ascii').read()
+    assert "Run-Sql (Join-Path $d 'db') '/@MM_DB' 'INSTALL.sql' '== MM INSTALL OK'" in t
+    assert t.index("'backup.ps1'") < t.index("'/@MM_DB' 'INSTALL.sql'")
+    assert "Read-Host 'The password of the user BANK (FREEPDB1)' -AsSecureString" in t
+    assert '$in | & $script:Sqlplus -L $login' in t and 'ZeroFreeBSTR' in t
+    assert '.Length -eq 0' in t and "-match 'SQL\\*Plus'" in t
+    assert "'install_service.ps1'" in t and "'build_forms.ps1'" in t and "'build_reports.ps1'" in t
+    assert "start-all.bat silent" in t and 'exit (Check-All)' in t
+    for p in ('bank', 'mm', 'propo'):
+        assert "Set-Content -Path (Join-Path $State '%s') -Value $Head['%s']" % (p, p) in t
