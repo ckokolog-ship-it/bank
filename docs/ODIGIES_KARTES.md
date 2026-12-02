@@ -12,7 +12,7 @@
 ```bash
 sudo -iu oracle git -C bank pull
 # η βάση: τα δεδομένα μένουν, μπαίνουν οι κάρτες (πίνακες, προϊόντα VISA και GOLD)
-sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus bank@localhost:1521/FREEPDB1 @INSTALL.sql'
+sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus /@BK_DB @INSTALL.sql'
 su - oracle
 cd ~/bank/forms && ./build_forms.sh          # όλες οι φόρμες (το μενού έχει τη νέα)
 cd ~/bank/reports && ./build_reports.sh      # και το BK_CC_STATEMENT

@@ -2,7 +2,8 @@
 # lab_update.sh -- after a merge, everything at once, on forms1, as chris: for each project git pull; what changed of
 # it built and taken to k3s (its own ship.sh) and to the DR site (appdr); deployed there (its own deploy.sh, through
 # ssh: the password of sudo once a machine, not once an application); the mini market its database and its mm-api of
-# forms1 too, when they changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
+# forms1 too, when they changed; the databases of the bank (Data Guard: BK_DB; RAC: BK_RAC) and of PROPO (PROPO_DB),
+# when their db/ changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
 #
 #   sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 #                                    once (the home of oracle: chris may not read it); then it keeps itself new
@@ -146,8 +147,48 @@ if [ -n "${CHANGED[mm]:-}" ]; then
     sudo "${DIR[mm]}/api/install_service.sh" 2>&1 | tail -2 | sed 's/^/   /'
   fi
 fi
-if [ -n "${CHANGED[bank]:-}" ] && { changed_in bank db/ || changed_in bank forms/; }; then
-  echo "== [!] the bank: its db/ or forms/ changed -- those by hand (the PR says how); its API is deployed below"
+# the databases of the bank and of PROPO, through the names of the wallet of the Forms domain (no password: as
+# MM_DB): the bank in the primary of Data Guard (BK_DB, bank_rw: its standbys, db2 and dbdr, get it by redo) and
+# in the RAC (BK_RAC, bank_rac: a copy of its own, when the domain has that name); PROPO in PROPOPDB (PROPO_DB,
+# propo_rw, when the domain has it). A name missing: said, and how to add it once. Not the Windows PC: there
+# by hand (the PR says how)
+TNS=${DOMAIN_HOME:-/u01/app/oracle/config/domains/forms_domain}/config/fmwconfig/tnsnames.ora
+has_alias() { sudo -n grep -Eq "^[[:space:]]*$1[[:space:]]*=" "$TNS" 2>/dev/null; }
+run_sql() {  # run_sql <project> <alias> <script> <the line that says OK>
+  local out
+  out=$(sudo -iu oracle bash -c "cd '${DIR[$1]}/db' && NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus -s /@$2 @$3 < /dev/null" 2>&1)
+  echo "$out" | tail -3 | sed 's/^/   /'
+  echo "$out" | grep -q "$4" || die "$1: $3 in /@$2 not OK (above); nothing deployed"
+}
+if [ -n "${CHANGED[bank]:-}" ] && changed_in bank db/; then
+  for a in BK_DB BK_RAC; do
+    if has_alias "$a"; then
+      echo "== the bank: its database /@$a (INSTALL.sql)"
+      run_sql bank "$a" INSTALL.sql '== BANK INSTALL OK'
+    else
+      echo "   [!] the bank: no $a in $TNS -- once, as oracle:"
+      [ "$a" = BK_RAC ] && echo "       cd ~/bank && ALIAS=BK_RAC SECTION=bankrac DBHOST=rac-scan.home.lan SERVICE=bank_rac bash forms/bk_wallet.sh"
+      [ "$a" = BK_DB ] && echo "       forms/bk_wallet.sh, then dg/apps_forms.sh"
+    fi
+  done
+fi
+if [ -n "${CHANGED[propo]:-}" ] && changed_in propo db/; then
+  if has_alias PROPO_DB; then
+    echo "== PROPO: its database /@PROPO_DB (PROPO_SCHEMA.sql)"
+    run_sql propo PROPO_DB PROPO_SCHEMA.sql '== PROPO: the tables'
+  else
+    echo "   [!] PROPO: no PROPO_DB in $TNS -- once, as oracle:"
+    echo "       cd ~/bank && ALIAS=PROPO_DB SECTION=propo DBUSER=propo DBHOST=192.168.178.221 SERVICE=propo_rw bash forms/bk_wallet.sh"
+    echo "       cd ~/bank && ALIAS=PROPO_DB SERVICE=propo_rw CHECK=propo_ticket bash dg/apps_forms.sh   (db1 and db2)"
+    echo "       (else by hand: sqlplus propo@PROPOPDB @db/PROPO_SCHEMA.sql on db1)"
+  fi
+fi
+if [ -n "${CHANGED[bank]:-}" ] && changed_in bank forms/; then
+  echo "== [!] the bank: its forms/ changed -- those by hand (they need a screen: a session as oracle with X11,"
+  echo "   ~/bank/forms/build_forms.sh; the reports ~/bank/reports/build_reports.sh)"
+fi
+if { [ -n "${CHANGED[bank]:-}" ] && changed_in bank db/; } || { [ -n "${CHANGED[mm]:-}" ] && changed_in mm db/; }; then
+  echo "== [!] the Windows PC has databases of its own (FREEPDB1): there by hand, INSTALL.sql (the PR says how)"
 fi
 
 DR_MISSED=

@@ -35,7 +35,7 @@
 sudo -iu oracle git -C bank pull
 
 # 1. ξανά το INSTALL χωρίς demo: τα δεδομένα μένουν, μπαίνει το BK_REPORT (και οι νέες λέξεις των φορμών)
-sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus bank@localhost:1521/FREEPDB1 @INSTALL.sql'
+sudo -iu oracle bash -c 'cd ~/bank/db && export NLS_LANG=GREEK_GREECE.AL32UTF8 && sqlplus /@BK_DB @INSTALL.sql'
 
 # 2. πού ανοίγουν οι φόρμες τα reports (μία φορά): η διεύθυνση του Reports Server και η μορφή (PDF ή HTML)
 sudo -iu oracle bash -c 'cd ~/bank/db && sqlplus /@BK_DB @SET_REPORTS_URL.sql http://forms1.home.lan:9012 PDF'
