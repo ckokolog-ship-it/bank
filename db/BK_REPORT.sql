@@ -361,7 +361,7 @@ create or replace package body bk_report as
     a number := round(abs(nvl(p_amount, 0)), 2);
     e number := trunc(a);
     c pls_integer := round((a - trunc(a)) * 100);
-    tr pls_integer := trunc(e / 1e12);                  -- (up to 999 τρισεκατομμύρια)
+    tr number := trunc(e / 1e12);                       -- (up to 999 τρισεκατομμύρια; more: BK-178)
     b pls_integer := trunc(mod(e, 1e12) / 1e9);
     m pls_integer := trunc(mod(e, 1e9) / 1e6);
     th pls_integer := trunc(mod(e, 1e6) / 1000);
@@ -419,11 +419,9 @@ create or replace package body bk_report as
     r.prior_credit := 0;
     r.cum_debit := 0;
     r.cum_credit := 0;
-    for x in (select nvl(v.iban, l.gl_code) code,
-                     case when l.account_id is not null
-                          then v.holder || '  ·  ' || v.product_name
-                               || case when l.currency <> base then '  ·  ' || money(l.debit + l.credit) || ' ' || l.currency end
-                          else g.name end descr,
+    -- (the words in PL/SQL, not in the select: money is of the body only, and SQL does not see it, PLS-00231)
+    for x in (select nvl(v.iban, l.gl_code) code, l.account_id, v.holder, v.product_name, g.name gl_name,
+                     l.currency, l.debit + l.credit amount,
                      nvl(l.base_debit, l.debit) debit, nvl(l.base_credit, l.credit) credit
               from bk_line l
               left join bk_account_v v on v.id = l.account_id
@@ -433,7 +431,10 @@ create or replace package body bk_report as
       n := n + 1;
       r.seq := n;
       r.code := x.code;
-      r.descr := substr(x.descr, 1, 300);
+      r.descr := substr(case when x.account_id is not null
+                             then x.holder || '  ·  ' || x.product_name
+                                  || case when x.currency <> base then '  ·  ' || money(x.amount) || ' ' || x.currency end
+                             else x.gl_name end, 1, 300);
       r.debit := nullif(x.debit, 0);
       r.credit := nullif(x.credit, 0);
       r.debit_drx := case when drx then round(r.debit * c_drx) end;
