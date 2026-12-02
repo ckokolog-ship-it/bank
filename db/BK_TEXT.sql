@@ -301,6 +301,7 @@ create or replace package body bk_text as
       when 'TBBE7D53A' then 'Δέσμευση'
       when 'TBBF15A64' then 'Προϊόν (λίστα)'
       when 'TBC0B2ECE' then 'Προϊόντα και επιτόκια'
+      when 'TBC437DE1' then 'Παραστατικό κίνησης'
       when 'TBCF4C382' then 'Κομμάτια'
       when 'TBDAED182' then 'Κατηγορία'
       when 'TBF9FEA1A' then 'Η κατάσταση της κάρτας: '

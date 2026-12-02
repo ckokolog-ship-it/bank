@@ -1,0 +1,426 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<report name="bk_voucher" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">
+  <data>
+    <userParameter name="P_ENTRY" datatype="number" width="12"/>
+    <userParameter name="P_DRX" datatype="character" width="1" initialValue="N"/>
+    <dataSource name="Q_LINES">
+      <select>
+      <![CDATA[select seq, code, descr, debit, credit, debit_drx, credit_drx, prior_debit, prior_credit, cum_debit, cum_credit
+from table(bk_report.voucher_rows(:P_ENTRY, :P_DRX))
+order by seq]]>
+      </select>
+      <group name="G_LINES">
+        <dataItem name="SEQ" datatype="number" columnOrder="11" width="22" defaultLabel="Seq">
+          <dataDescriptor expression="seq" descriptiveExpression="SEQ" order="1" width="22"/>
+        </dataItem>
+        <dataItem name="CODE" datatype="vchar2" columnOrder="12" width="34" defaultLabel="Code">
+          <dataDescriptor expression="code" descriptiveExpression="CODE" order="2" width="34"/>
+        </dataItem>
+        <dataItem name="DESCR" datatype="vchar2" columnOrder="13" width="300" defaultLabel="Descr">
+          <dataDescriptor expression="descr" descriptiveExpression="DESCR" order="3" width="300"/>
+        </dataItem>
+        <dataItem name="DEBIT" datatype="number" columnOrder="14" width="22" defaultLabel="Debit">
+          <dataDescriptor expression="debit" descriptiveExpression="DEBIT" order="4" width="22"/>
+        </dataItem>
+        <dataItem name="CREDIT" datatype="number" columnOrder="15" width="22" defaultLabel="Credit">
+          <dataDescriptor expression="credit" descriptiveExpression="CREDIT" order="5" width="22"/>
+        </dataItem>
+        <dataItem name="DEBIT_DRX" datatype="number" columnOrder="16" width="22" defaultLabel="Debit_Drx">
+          <dataDescriptor expression="debit_drx" descriptiveExpression="DEBIT_DRX" order="6" width="22"/>
+        </dataItem>
+        <dataItem name="CREDIT_DRX" datatype="number" columnOrder="17" width="22" defaultLabel="Credit_Drx">
+          <dataDescriptor expression="credit_drx" descriptiveExpression="CREDIT_DRX" order="7" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_DEBIT" datatype="number" columnOrder="18" width="22" defaultLabel="Prior_Debit">
+          <dataDescriptor expression="prior_debit" descriptiveExpression="PRIOR_DEBIT" order="8" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_CREDIT" datatype="number" columnOrder="19" width="22" defaultLabel="Prior_Credit">
+          <dataDescriptor expression="prior_credit" descriptiveExpression="PRIOR_CREDIT" order="9" width="22"/>
+        </dataItem>
+        <dataItem name="CUM_DEBIT" datatype="number" columnOrder="20" width="22" defaultLabel="Cum_Debit">
+          <dataDescriptor expression="cum_debit" descriptiveExpression="CUM_DEBIT" order="10" width="22"/>
+        </dataItem>
+        <dataItem name="CUM_CREDIT" datatype="number" columnOrder="21" width="22" defaultLabel="Cum_Credit">
+          <dataDescriptor expression="cum_credit" descriptiveExpression="CUM_CREDIT" order="11" width="22"/>
+        </dataItem>
+      </group>
+    </dataSource>
+    <summary name="CS_PF_DEBIT" source="PRIOR_DEBIT" function="first" width="22" precision="14" scale="2" reset="page" compute="report"/>
+    <summary name="CS_PF_CREDIT" source="PRIOR_CREDIT" function="first" width="22" precision="14" scale="2" reset="page" compute="report"/>
+    <summary name="CS_PL_DEBIT" source="CUM_DEBIT" function="last" width="22" precision="14" scale="2" reset="page" compute="report"/>
+    <summary name="CS_PL_CREDIT" source="CUM_CREDIT" function="last" width="22" precision="14" scale="2" reset="page" compute="report"/>
+    <summary name="CS_T_DEBIT" source="DEBIT" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
+    <summary name="CS_T_CREDIT" source="CREDIT" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
+    <summary name="CS_T_DEBIT_DRX" source="DEBIT_DRX" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
+    <summary name="CS_T_CREDIT_DRX" source="CREDIT_DRX" function="sum" width="22" precision="14" scale="2" reset="report" compute="report"/>
+    <formula name="CF_V_TITLE" source="cf_v_titleformula" datatype="character" width="300"/>
+    <formula name="CF_V_NO" source="cf_v_noformula" datatype="character" width="300"/>
+    <formula name="CF_V_DATES" source="cf_v_datesformula" datatype="character" width="300"/>
+    <formula name="CF_V_KIND" source="cf_v_kindformula" datatype="character" width="300"/>
+    <formula name="CF_V_REASON" source="cf_v_reasonformula" datatype="character" width="300"/>
+    <formula name="CF_V_MADE_BY" source="cf_v_made_byformula" datatype="character" width="300"/>
+    <formula name="CF_V_WORDS" source="cf_v_wordsformula" datatype="character" width="300"/>
+    <formula name="CF_V_RATE" source="cf_v_rateformula" datatype="character" width="300"/>
+    <formula name="CF_V_CODE" source="cf_v_codeformula" datatype="character" width="300"/>
+    <formula name="CF_V_DESCR" source="cf_v_descrformula" datatype="character" width="300"/>
+    <formula name="CF_V_DEBIT" source="cf_v_debitformula" datatype="character" width="300"/>
+    <formula name="CF_V_CREDIT" source="cf_v_creditformula" datatype="character" width="300"/>
+    <formula name="CF_V_DEBIT_DRX" source="cf_v_debit_drxformula" datatype="character" width="300"/>
+    <formula name="CF_V_CREDIT_DRX" source="cf_v_credit_drxformula" datatype="character" width="300"/>
+    <formula name="CF_V_TOTALS" source="cf_v_totalsformula" datatype="character" width="300"/>
+    <formula name="CF_V_RECEIVED" source="cf_v_receivedformula" datatype="character" width="300"/>
+    <formula name="CF_V_CASHIER" source="cf_v_cashierformula" datatype="character" width="300"/>
+    <formula name="CF_V_CHECKED" source="cf_v_checkedformula" datatype="character" width="300"/>
+    <formula name="CF_V_MADE" source="cf_v_madeformula" datatype="character" width="300"/>
+    <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="300"/>
+    <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="300"/>
+    <formula name="CF_V_PAGE" source="cf_v_pageformula" datatype="character" width="300"/>
+  </data>
+  <layout>
+  <section name="main" width="8.27000" height="11.69000">
+    <body width="7.47000" height="8.94000">
+      <location x="0.40000" y="1.75000"/>
+      <frame name="M_LINES">
+        <geometryInfo x="0.00000" y="0.00000" width="7.30000" height="2.80000"/>
+        <generalLayout verticalElasticity="variable"/>
+        <repeatingFrame name="R_LINES" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
+          <geometryInfo x="0.00000" y="0.00000" width="7.30000" height="0.20000"/>
+          <generalLayout verticalElasticity="expand"/>
+          <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="0.00000" y="0.00000" width="1.75000" height="0.17000"/>
+          </field>
+          <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="1.78000" y="0.00000" width="2.30000" height="0.17000"/>
+          </field>
+          <field name="F_DEBIT" source="DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="4.10000" y="0.00000" width="0.78000" height="0.17000"/>
+          </field>
+          <field name="F_CREDIT" source="CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="4.90000" y="0.00000" width="0.78000" height="0.17000"/>
+          </field>
+          <field name="F_DEBIT_DRX" source="DEBIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="5.70000" y="0.00000" width="0.78000" height="0.17000"/>
+          </field>
+          <field name="F_CREDIT_DRX" source="CREDIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="6.50000" y="0.00000" width="0.80000" height="0.17000"/>
+          </field>
+        </repeatingFrame>
+        <frame name="M_FOOT">
+          <geometryInfo x="0.00000" y="0.30000" width="7.30000" height="2.40000"/>
+          <field name="F_TOTALS" source="CF_V_TOTALS" minWidowLines="1" spacing="0" alignment="end">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="1.78000" y="0.35000" width="2.30000" height="0.17000"/>
+          </field>
+          <field name="F_T_DEBIT" source="CS_T_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="4.10000" y="0.35000" width="0.78000" height="0.17000"/>
+          </field>
+          <field name="F_T_CREDIT" source="CS_T_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="4.90000" y="0.35000" width="0.78000" height="0.17000"/>
+          </field>
+          <field name="F_T_DEBIT_DRX" source="CS_T_DEBIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="5.70000" y="0.35000" width="0.78000" height="0.17000"/>
+          </field>
+          <field name="F_T_CREDIT_DRX" source="CS_T_CREDIT_DRX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="6.50000" y="0.35000" width="0.80000" height="0.17000"/>
+          </field>
+          <field name="F_WORDS" source="CF_V_WORDS" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="9" bold="yes"/>
+            <geometryInfo x="0.00000" y="0.67000" width="7.30000" height="0.20000"/>
+          </field>
+          <field name="F_RATE" source="CF_V_RATE" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="0.00000" y="0.93000" width="3.00000" height="0.17000"/>
+          </field>
+          <field name="F_S_MADE" source="CF_V_MADE" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="0.00000" y="1.43000" width="1.70000" height="0.17000"/>
+          </field>
+          <field name="F_S_CASHIER" source="CF_V_CASHIER" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="1.90000" y="1.43000" width="1.70000" height="0.17000"/>
+          </field>
+          <field name="F_S_CHECKED" source="CF_V_CHECKED" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="3.80000" y="1.43000" width="1.70000" height="0.17000"/>
+          </field>
+          <field name="F_S_RECEIVED" source="CF_V_RECEIVED" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="8" bold="yes"/>
+            <geometryInfo x="5.30000" y="1.43000" width="2.00000" height="0.17000"/>
+          </field>
+          <field name="F_MADE_BY" source="CF_V_MADE_BY" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="0.00000" y="1.63000" width="1.85000" height="0.17000"/>
+          </field>
+        </frame>
+      </frame>
+    </body>
+    <margin>
+        <field name="F_TITLE" source="CF_V_TITLE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="14" bold="yes"/>
+          <geometryInfo x="0.40000" y="0.30000" width="4.50000" height="0.26000"/>
+        </field>
+        <field name="F_L_PAGE" source="CF_V_PAGE" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="6.00000" y="0.30000" width="0.90000" height="0.20000"/>
+        </field>
+        <field name="F_PAGE" source="PageNumber" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="6.95000" y="0.30000" width="0.60000" height="0.20000"/>
+        </field>
+        <field name="F_NO" source="CF_V_NO" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="10" bold="yes"/>
+          <geometryInfo x="0.40000" y="0.66000" width="3.00000" height="0.20000"/>
+        </field>
+        <field name="F_DATES" source="CF_V_DATES" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="3.60000" y="0.66000" width="4.10000" height="0.20000"/>
+        </field>
+        <field name="F_KIND" source="CF_V_KIND" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="0.40000" y="0.90000" width="7.30000" height="0.20000"/>
+        </field>
+        <field name="F_REASON" source="CF_V_REASON" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="0.40000" y="1.12000" width="7.30000" height="0.20000"/>
+        </field>
+        <field name="F_H_CODE" source="CF_V_CODE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="1.38000" width="1.75000" height="0.17000"/>
+        </field>
+        <field name="F_H_DESCR" source="CF_V_DESCR" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="2.18000" y="1.38000" width="2.30000" height="0.17000"/>
+        </field>
+        <field name="F_H_DEBIT" source="CF_V_DEBIT" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="4.50000" y="1.38000" width="0.78000" height="0.17000"/>
+        </field>
+        <field name="F_H_CREDIT" source="CF_V_CREDIT" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="5.30000" y="1.38000" width="0.78000" height="0.17000"/>
+        </field>
+        <field name="F_H_DEBIT_DRX" source="CF_V_DEBIT_DRX" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="6.10000" y="1.38000" width="0.78000" height="0.17000"/>
+        </field>
+        <field name="F_H_CREDIT_DRX" source="CF_V_CREDIT_DRX" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="6.90000" y="1.38000" width="0.80000" height="0.17000"/>
+        </field>
+        <field name="F_FROM" source="CF_V_FROM_CARRY" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="2.18000" y="1.56000" width="2.30000" height="0.17000"/>
+        </field>
+        <field name="F_FROM_DEBIT" source="CS_PF_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="4.50000" y="1.56000" width="0.78000" height="0.17000"/>
+        </field>
+        <field name="F_FROM_CREDIT" source="CS_PF_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="5.30000" y="1.56000" width="0.78000" height="0.17000"/>
+        </field>
+        <field name="F_TO" source="CF_V_TO_CARRY" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="2.18000" y="10.79000" width="2.30000" height="0.17000"/>
+        </field>
+        <field name="F_TO_DEBIT" source="CS_PL_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="4.50000" y="10.79000" width="0.78000" height="0.17000"/>
+        </field>
+        <field name="F_TO_CREDIT" source="CS_PL_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="5.30000" y="10.79000" width="0.78000" height="0.17000"/>
+        </field>
+    </margin>
+  </section>
+  </layout>
+  <programUnits>
+    <function name="cf_v_titleformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_titleformula return Char is
+begin
+  return bk_report.voucher_text('TITLE', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_noformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_noformula return Char is
+begin
+  return bk_report.voucher_text('NO', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_datesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_datesformula return Char is
+begin
+  return bk_report.voucher_text('DATES', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_kindformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_kindformula return Char is
+begin
+  return bk_report.voucher_text('KIND', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_reasonformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_reasonformula return Char is
+begin
+  return bk_report.voucher_text('REASON', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_made_byformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_made_byformula return Char is
+begin
+  return bk_report.voucher_text('MADE_BY', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_wordsformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_wordsformula return Char is
+begin
+  return bk_report.voucher_text('WORDS', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_rateformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_rateformula return Char is
+begin
+  return bk_report.voucher_text('RATE', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_codeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_codeformula return Char is
+begin
+  return bk_report.voucher_text('CODE', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_descrformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_descrformula return Char is
+begin
+  return bk_report.voucher_text('DESCR', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_debitformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_debitformula return Char is
+begin
+  return bk_report.voucher_text('DEBIT', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_creditformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_creditformula return Char is
+begin
+  return bk_report.voucher_text('CREDIT', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_debit_drxformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_debit_drxformula return Char is
+begin
+  return bk_report.voucher_text('DEBIT_DRX', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_credit_drxformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_credit_drxformula return Char is
+begin
+  return bk_report.voucher_text('CREDIT_DRX', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_totalsformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_totalsformula return Char is
+begin
+  return bk_report.voucher_text('TOTALS', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_receivedformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_receivedformula return Char is
+begin
+  return bk_report.voucher_text('RECEIVED', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_cashierformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_cashierformula return Char is
+begin
+  return bk_report.voucher_text('CASHIER', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_checkedformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_checkedformula return Char is
+begin
+  return bk_report.voucher_text('CHECKED', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_madeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_madeformula return Char is
+begin
+  return bk_report.voucher_text('MADE', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_from_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_from_carryformula return Char is
+begin
+  return bk_report.voucher_text('FROM_CARRY', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_to_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_to_carryformula return Char is
+begin
+  return bk_report.voucher_text('TO_CARRY', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_pageformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_pageformula return Char is
+begin
+  return bk_report.voucher_text('PAGE', :P_ENTRY, :P_DRX);
+end;]]>
+      </textSource>
+    </function>
+  </programUnits>
+  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>
+</report>

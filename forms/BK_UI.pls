@@ -429,6 +429,14 @@ PACKAGE BODY ui IS
         open_report('BK_STATEMENT', '&P_KIND=S' || t);
       END IF;
 
+    -- BK_ACCOUNTS: the voucher (παραστατικό) of the movement chosen in the statement (in drachmas too: &P_DRX=Y)
+    ELSIF p_item = 'CTL.PRINTVCH' THEN
+      e := num('ST.ENTRY_ID');
+      IF e IS NULL THEN
+        fail('Πρώτα μια κίνηση από κάτω');
+      END IF;
+      open_report('BK_VOUCHER', '&P_ENTRY=' || e);
+
     -- BK_MOVE: the account; a movement
     ELSIF p_item = 'CTL.SHOWACC' THEN
       IF num('CTL.M_ACC_ID') IS NULL THEN
