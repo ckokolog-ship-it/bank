@@ -712,5 +712,37 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 | `lab_update --force mm` | build και deploy, ακόμα κι αν δεν άλλαξε τίποτα |
 | `lab_update --check` | μόνο ο έλεγχος: απαντούν όλες; |
 
-Τα Windows του μαγαζιού (η πραγματική βάση του mini market) ενημερώνονται χωριστά, όπως λέει το `ODIGIES_ENIMEROSI.md`
-του mini market.
+### Τα Windows: `windows/lab_update.ps1`
+
+Το ίδιο για το PC, σε **PowerShell ως διαχειριστής** (το mm-api είναι υπηρεσία των Windows, το backup επίσης):
+
+```bat
+powershell -ExecutionPolicy Bypass -File C:\Users\chris\eclipse-workspace\bank\windows\lab_update.ps1
+```
+
+Τι κάνει, για όποιο project άλλαξε από την τελευταία φορά (το θυμάται στο `%USERPROFILE%\.lab_update`):
+
+| Project | Άλλαξε το | Τι κάνει |
+|---|---|---|
+| mini market | `db/` | πρώτα **backup** (`db\backup.ps1`), μετά `INSTALL.sql` μέσω του wallet (`/@MM_DB`, χωρίς κωδικό) |
+| | `api/` | χτίζει και **ξαναξεκινά** την υπηρεσία mm-api (`api\install_service.ps1`) |
+| | `forms/` ή το `MM_TEXT.sql` της βάσης του | οι φόρμες (`forms\build_forms.ps1`) |
+| | `reports/` | τα reports (`reports\build_reports.ps1`) |
+| τράπεζα | `db/` | `INSTALL.sql` στη `FREEPDB1`: ζητά τον κωδικό του BANK, κρυφά· δεν γράφεται πουθενά |
+| PROPO | οτιδήποτε | `start-all.bat silent`: ξαναχτίζει τα containers που άλλαξαν και τα ξεκινά |
+
+Στο τέλος ρωτά τις υπηρεσίες: mm-api (8300), PROPO (3000), Forms (9001), Reports (9012), με επανάληψη για έως ένα
+λεπτό. Ένα βήμα που αποτυγχάνει σταματά τα επόμενα, και την επόμενη φορά ξαναγίνεται. Ο Forms και ο Reports Server
+δεν θέλουν restart: ένα νέο `.fmx` ή `.rdf` διαβάζεται στο επόμενο άνοιγμα (οι ανοιχτές φόρμες κλείνουν πρώτα).
+
+| Επιλογή | Τι |
+|---|---|
+| `-Only mm,bank` | μόνο αυτά |
+| `-Force bank` | όλα τα βήματά του, ακόμα κι αν δεν άλλαξε |
+| `-Check` | μόνο: απαντούν οι υπηρεσίες; |
+| `-DryRun` | τι θα έκανε, χωρίς να κάνει τίποτα |
+| `-SqlPlus <διαδρομή>` | άλλο SQL*Plus (αν αυτό του `dbhomeFree` χάλασε: «This app can't run on your PC», 0 bytes) |
+
+Μόνο του διαλέγει ένα SQL*Plus που τρέχει: όχι άδειο, και να λέει την έκδοσή του. Την **πρώτη φορά** για την
+τράπεζα, ο χρήστης BANK: `sqlplus system@FREEPDB1 @CREATE_USER.sql` από τον φάκελο `db` της τράπεζας. Ο οδηγός με τα
+βήματα ένα ένα: `ODIGIES_ENIMEROSI.md` του mini market.
