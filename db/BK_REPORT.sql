@@ -73,6 +73,10 @@ end bk_report;
 /
 
 create or replace package body bk_report as
+  -- the drachmas of euros: the fixed rate of 1/1/2002, whole drachmas (a constant: before every function of the
+  -- body -- after one, only functions and procedures may come, PLS-00103)
+  c_drx constant number := 340.75;
+
 
   function money(p number, p_scale pls_integer default 2) return varchar2 is
   begin
@@ -319,9 +323,6 @@ create or replace package body bk_report as
     return label('PERIOD') || ': ' || to_char(p_from, 'DD/MM/YYYY') || ' - ' || to_char(p_to, 'DD/MM/YYYY')
            || case when upper(p_kind) = 'B' then '  ·  σε ευρώ' end;
   end;
-
-  -- the drachmas of euros: the fixed rate of 1/1/2002, whole drachmas
-  c_drx constant number := 340.75;
 
   -- 0..999 in words: neuter (ευρώ, εκατομμύρια: «τρία», «διακόσια») or feminine (χιλιάδες: «τρεις», «διακόσιες»)
   function words3(p number, p_fem boolean) return varchar2 is
