@@ -151,37 +151,37 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             <visualSettings lineWidth="1" linePattern="solid"/>
             <field name="F_BANK" source="CF_V_BANK" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="0.36255" width="2.06250" height="0.15625"/>
+              <geometryInfo x="0.32263" y="0.36328" width="2.06226" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_BANK_FULL" source="CF_V_BANK_FULL" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="3.62000" y="0.34167" width="2.58000" height="0.15625"/>
+              <geometryInfo x="3.62170" y="0.34253" width="2.58337" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_BANK_ID" source="CF_V_BANK_ID" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="3.62000" y="0.51000" width="3.00000" height="0.15625"/>
+              <geometryInfo x="3.62170" y="0.51038" width="3.00000" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_L_STORE" source="CF_V_L_STORE" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="0.67505" width="0.85000" height="0.15625"/>
+              <geometryInfo x="0.32263" y="0.67590" width="1.05188" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_STORE" source="CF_V_STORE" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="1.21000" y="0.67505" width="3.29000" height="0.15625"/>
+              <geometryInfo x="1.21899" y="0.67578" width="3.29211" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_L_DEPT" source="CF_V_L_DEPT" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="0.85205" width="0.85000" height="0.15625"/>
+              <geometryInfo x="0.32263" y="0.85291" width="0.96851" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_DEPT" source="CF_V_DEPT" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="1.21000" y="0.85205" width="2.50000" height="0.15625"/>
+              <geometryInfo x="1.21899" y="0.85291" width="2.50049" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <frame name="M_4">
@@ -200,16 +200,16 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </field>
             <field name="F_SERIES" source="CF_V_SERIES" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="2.91000" y="1.51062" width="2.05000" height="0.15625"/>
+              <geometryInfo x="2.91638" y="1.51086" width="2.05000" height="0.15625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_PARNO" source="CF_V_PARNO" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="5.02000" y="1.51100" width="1.65000" height="0.14000"/>
+              <geometryInfo x="5.02319" y="1.51135" width="1.65000" height="0.14587"/>
             </field>
             <field name="F_LINE0" source="CF_V_LINE0" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="1.68909" width="6.32336" height="0.12463"/>
+              <geometryInfo x="0.32251" y="1.68958" width="6.32336" height="0.12463"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
             </field>
             <field name="F_LINE1" source="CF_V_LINE1" minWidowLines="1" spacing="0" alignment="start">
@@ -220,25 +220,25 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </field>
             <field name="F_LINE2" source="CF_V_LINE2" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="2.02200" width="6.32336" height="0.12463"/>
+              <geometryInfo x="0.32251" y="2.02209" width="6.32336" height="0.12463"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings fillBackgroundColor="gray"/>
             </field>
             <field name="F_LINE3" source="CF_V_LINE3" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="2.18800" width="6.32336" height="0.12463"/>
+              <geometryInfo x="0.32251" y="2.18848" width="6.32336" height="0.12463"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings fillBackgroundColor="gray"/>
             </field>
             <field name="F_LINE4" source="CF_V_LINE4" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="2.35400" width="6.32336" height="0.12463"/>
+              <geometryInfo x="0.32251" y="2.35498" width="6.32336" height="0.12463"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings fillBackgroundColor="gray"/>
             </field>
             <field name="F_LINE5" source="CF_V_LINE5" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="2.52100" width="6.32336" height="0.12463"/>
+              <geometryInfo x="0.32251" y="2.52148" width="6.32336" height="0.12708"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings fillBackgroundColor="gray"/>
             </field>
@@ -268,7 +268,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </line>
             <field name="F_LINE6" source="CF_V_LINE6" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32251" y="3.15100" width="6.32336" height="0.28000"/>
+              <geometryInfo x="0.32092" y="3.15125" width="6.32336" height="0.28625"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings fillBackgroundColor="gray"/>
             </field>
@@ -281,27 +281,27 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </points>
             </line>
             <frame name="M_3">
-              <geometryInfo x="0.14209" y="3.58800" width="6.58000" height="0.27000"/>
+              <geometryInfo x="0.14209" y="3.58875" width="6.58313" height="0.27405"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <field name="F_H_ACC" source="CF_V_H_ACC" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="0.32251" y="3.64800" width="1.58000" height="0.13000"/>
+                <geometryInfo x="0.32788" y="3.64819" width="1.58325" height="0.15625"/>
               </field>
               <field name="F_H_DESCR" source="CF_V_H_DESCR" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="2.03000" y="3.64800" width="0.80000" height="0.13000"/>
+                <geometryInfo x="2.03638" y="3.64856" width="0.80000" height="0.15625"/>
               </field>
               <field name="F_H_AXIA" source="CF_V_H_AXIA" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="2.88000" y="3.63800" width="0.45000" height="0.13000"/>
+                <geometryInfo x="2.88879" y="3.63806" width="0.45000" height="0.15625"/>
               </field>
               <field name="F_H_EUR" source="CF_V_H_EUR" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="4.63000" y="3.65900" width="0.58000" height="0.13000"/>
+                <geometryInfo x="4.63599" y="3.65942" width="0.58337" height="0.13586"/>
               </field>
               <field name="F_H_DRX" source="CF_V_H_DRX" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="6.05000" y="3.63800" width="0.58000" height="0.13000"/>
+                <geometryInfo x="6.05774" y="3.63806" width="0.58337" height="0.13586"/>
               </field>
             </frame>
             <line name="B_23" arrow="none">
@@ -316,48 +316,48 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <geometryInfo x="0.14600" y="6.81250" width="6.61438" height="0.47473"/>
             </frame>
             <frame name="M_1_GRPFR">
-              <geometryInfo x="0.14209" y="4.01538" width="6.61000" height="2.67000"/>
+              <geometryInfo x="0.14905" y="4.01550" width="6.61475" height="2.67004"/>
               <repeatingFrame name="R_1" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
                 <geometryInfo x="0.14905" y="4.04016" width="6.59399" height="0.45789"/>
                 <advancedLayout formatTrigger="f_rowformattrigger"/>
                 <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier" size="7"/>
-                  <geometryInfo x="0.32000" y="4.16000" width="1.59000" height="0.14000"/>
+                  <geometryInfo x="0.32288" y="4.16077" width="1.59558" height="0.14575"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier" size="7"/>
-                  <geometryInfo x="2.03000" y="4.16100" width="1.76000" height="0.14000"/>
+                  <geometryInfo x="2.03638" y="4.16125" width="1.76904" height="0.14575"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_AXIA" source="AXIA" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier" size="7"/>
-                  <geometryInfo x="2.90000" y="4.32100" width="0.87000" height="0.12000"/>
+                  <geometryInfo x="2.90051" y="4.32190" width="0.87646" height="0.12500"/>
                 </field>
                 <field name="F_AMOUNT" source="AMOUNT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier" size="7"/>
-                  <geometryInfo x="3.91000" y="4.15300" width="1.30000" height="0.13000"/>
+                  <geometryInfo x="3.91016" y="4.15320" width="1.30920" height="0.13843"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_AMOUNT_GRD" source="AMOUNT_GRD" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNNNGNN0">
                   <font face="Courier" size="7"/>
-                  <geometryInfo x="5.33000" y="4.15200" width="1.30000" height="0.13000"/>
+                  <geometryInfo x="5.33191" y="4.15271" width="1.30920" height="0.13843"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <line name="B_24" arrow="none">
-                  <geometryInfo x="0.14209" y="4.06100" width="6.57000" height="0.00000"/>
+                  <geometryInfo x="0.14905" y="4.06140" width="6.57312" height="0.00000"/>
                   <visualSettings linePattern="solid"/>
                   <points>
-                    <point x="0.14209" y="4.06100"/>
-                    <point x="6.71209" y="4.06100"/>
+                    <point x="0.14905" y="4.06140"/>
+                    <point x="6.72217" y="4.06140"/>
                   </points>
                 </line>
                 <line name="B_25" arrow="none">
-                  <geometryInfo x="0.14209" y="4.45600" width="6.58000" height="0.00000"/>
+                  <geometryInfo x="0.14905" y="4.45618" width="6.58350" height="0.00000"/>
                   <visualSettings linePattern="solid"/>
                   <points>
-                    <point x="0.14209" y="4.45600"/>
-                    <point x="6.72209" y="4.45600"/>
+                    <point x="0.14905" y="4.45618"/>
+                    <point x="6.73255" y="4.45618"/>
                   </points>
                 </line>
               </repeatingFrame>
@@ -408,7 +408,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </field>
             <field name="F_TOTAL_EUR" source="TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
               <font face="Courier" size="7" bold="yes"/>
-              <geometryInfo x="3.91000" y="6.97913" width="1.30920" height="0.13843"/>
+              <geometryInfo x="3.91016" y="6.97961" width="1.30920" height="0.13843"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="84" childEdgePercent="46"/>
               </advancedLayout>
@@ -442,21 +442,21 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </field>
             <field name="F_WORDS_EUR" source="CF_V_WORDS_EUR" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="0.32288" y="7.98600" width="6.43750" height="0.51184"/>
+              <geometryInfo x="0.32288" y="7.98621" width="6.43750" height="0.51184"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="28" childEdgePercent="35"/>
               </advancedLayout>
             </field>
             <field name="F_SIGN1" source="CF_V_SIGN1" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="1.94000" y="8.84300" width="1.00000" height="0.15625"/>
+              <geometryInfo x="1.94641" y="8.84302" width="1.00000" height="0.15625"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="14" childEdgePercent="50"/>
               </advancedLayout>
             </field>
             <field name="F_SIGN2" source="CF_V_SIGN2" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="3.42000" y="8.84300" width="0.80000" height="0.15625"/>
+              <geometryInfo x="3.42566" y="8.84314" width="0.80000" height="0.15625"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="31" childEdgePercent="25"/>
               </advancedLayout>
@@ -477,7 +477,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </field>
             <field name="F_CHECKED" source="CF_V_CHECKED" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
-              <geometryInfo x="5.42000" y="9.03600" width="0.80000" height="0.15625"/>
+              <geometryInfo x="5.42261" y="9.03674" width="0.80000" height="0.15625"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="52" childEdgePercent="9"/>
               </advancedLayout>
@@ -499,50 +499,50 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             <generalLayout verticalElasticity="variable"/>
             <advancedLayout formatTrigger="f_attformattrigger"/>
             <frame name="M_2_HDR1">
-              <geometryInfo x="0.16000" y="11.31000" width="6.75000" height="0.81000"/>
+              <geometryInfo x="0.16089" y="11.31018" width="6.75000" height="0.81494"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="anchoringObject"/>
               <field name="F_ATT_TITLE" source="CF_V_ATT_TITLE" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="0.89000" y="11.33000" width="4.90000" height="0.15625"/>
+                <geometryInfo x="0.89539" y="11.33337" width="4.90000" height="0.15625"/>
               </field>
               <line name="B_31" arrow="none">
-                <geometryInfo x="0.25000" y="11.53000" width="6.59000" height="0.00000"/>
+                <geometryInfo x="0.25000" y="11.53137" width="6.59375" height="0.00000"/>
                 <visualSettings linePattern="solid"/>
                 <points>
-                  <point x="0.25000" y="11.53000"/>
-                  <point x="6.84000" y="11.53000"/>
+                  <point x="0.25000" y="11.53137"/>
+                  <point x="6.84375" y="11.53137"/>
                 </points>
               </line>
               <field name="F_H_ADATE" source="CF_V_ATT_DATE" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="0.24000" y="11.61000" width="0.83000" height="0.15625"/>
+                <geometryInfo x="0.24414" y="11.61108" width="0.83337" height="0.16907"/>
               </field>
               <field name="F_H_ADOC" source="CF_V_ATT_DOC" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="1.24000" y="11.61000" width="1.34000" height="0.15625"/>
+                <geometryInfo x="1.24414" y="11.61108" width="1.34961" height="0.18994"/>
               </field>
               <field name="F_H_ANET" source="CF_V_ATT_NET" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="2.74000" y="11.61000" width="1.25000" height="0.15625"/>
+                <geometryInfo x="2.74414" y="11.61108" width="1.25000" height="0.15869"/>
               </field>
               <field name="F_H_ATAX" source="CF_V_ATT_TAX" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="4.16000" y="11.61000" width="1.25000" height="0.15625"/>
+                <geometryInfo x="4.16089" y="11.61108" width="1.25000" height="0.16907"/>
               </field>
               <field name="F_H_ATOTAL" source="CF_V_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="5.57000" y="11.61000" width="1.25000" height="0.15625"/>
+                <geometryInfo x="5.57751" y="11.61108" width="1.25000" height="0.16907"/>
               </field>
               <field name="F_H_ANO" source="CF_V_ATT_NO" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
-                <geometryInfo x="0.24000" y="11.79000" width="1.66000" height="0.15625"/>
+                <geometryInfo x="0.24414" y="11.79919" width="1.66675" height="0.17944"/>
               </field>
               <line name="B_32" arrow="none">
-                <geometryInfo x="0.26000" y="12.04000" width="6.57000" height="0.00000"/>
+                <geometryInfo x="0.26038" y="12.04175" width="6.57300" height="0.00000"/>
                 <visualSettings linePattern="solid"/>
                 <points>
-                  <point x="0.26000" y="12.04000"/>
-                  <point x="6.83000" y="12.04000"/>
+                  <point x="0.26038" y="12.04175"/>
+                  <point x="6.83338" y="12.04175"/>
                 </points>
               </line>
             </frame>
@@ -550,72 +550,72 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <geometryInfo x="0.07751" y="12.15625" width="6.83337" height="1.18750"/>
               <generalLayout verticalElasticity="variable"/>
               <frame name="M_2_GRPFR1">
-                <geometryInfo x="0.16000" y="12.22000" width="6.75000" height="1.00000"/>
+                <geometryInfo x="0.16089" y="12.22595" width="6.75000" height="1.00171"/>
                 <generalLayout verticalElasticity="variable"/>
                 <repeatingFrame name="R_3" source="G_ATT" printDirection="down" minWidowRecords="1" columnMode="no">
-                  <geometryInfo x="0.16000" y="12.22000" width="6.75000" height="0.33000"/>
+                  <geometryInfo x="0.16089" y="12.22595" width="6.75000" height="0.33325"/>
                   <field name="F_ADATE" source="ADATE" minWidowLines="1" spacing="0" alignment="start" formatMask="DD/MM/YYYY">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="0.24000" y="12.22000" width="0.83000" height="0.16000"/>
+                    <geometryInfo x="0.24414" y="12.22595" width="0.83337" height="0.16663"/>
                   </field>
                   <field name="F_AKIND" source="AKIND" minWidowLines="1" spacing="0" alignment="start">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="1.24000" y="12.22000" width="0.45000" height="0.16000"/>
+                    <geometryInfo x="1.24414" y="12.22595" width="0.45000" height="0.16663"/>
                   </field>
                   <field name="F_AENTRY" source="AENTRY" minWidowLines="1" spacing="0" alignment="start">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="1.74000" y="12.22000" width="0.83000" height="0.16000"/>
+                    <geometryInfo x="1.74414" y="12.22595" width="0.83337" height="0.16663"/>
                   </field>
                   <field name="F_ANET" source="ANET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="2.74000" y="12.22000" width="1.25000" height="0.16000"/>
+                    <geometryInfo x="2.74414" y="12.22595" width="1.25000" height="0.16663"/>
                   </field>
                   <field name="F_ATAX" source="ATAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="4.16000" y="12.22000" width="1.25000" height="0.16000"/>
+                    <geometryInfo x="4.16089" y="12.22595" width="1.25000" height="0.16663"/>
                   </field>
                   <field name="F_ATOTAL" source="ATOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="5.57000" y="12.22000" width="1.25000" height="0.16000"/>
+                    <geometryInfo x="5.57751" y="12.22595" width="1.25000" height="0.16663"/>
                   </field>
                   <field name="F_ADOC" source="ADOC" minWidowLines="1" spacing="0" alignment="start">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="0.24000" y="12.39000" width="2.40000" height="0.16000"/>
+                    <geometryInfo x="0.24414" y="12.39258" width="2.40000" height="0.16000"/>
                   </field>
                 </repeatingFrame>
                 <frame name="M_2_FTR1">
-                  <geometryInfo x="0.16000" y="12.55000" width="6.75000" height="0.62000"/>
+                  <geometryInfo x="0.16089" y="12.55920" width="6.75000" height="0.62830"/>
                   <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject"/>
                   <line name="B_34" arrow="none">
-                    <geometryInfo x="0.25000" y="12.72000" width="6.57000" height="0.00000"/>
+                    <geometryInfo x="0.25000" y="12.72864" width="6.57288" height="0.00000"/>
                     <visualSettings linePattern="solid"/>
                     <points>
-                      <point x="0.25000" y="12.72000"/>
-                      <point x="6.82000" y="12.72000"/>
+                      <point x="0.25000" y="12.72864"/>
+                      <point x="6.82288" y="12.72864"/>
                     </points>
                   </line>
                   <field name="F_ATT_SUMS" source="CF_V_ATT_SUMS" minWidowLines="1" spacing="0" alignment="start">
                     <font face="Courier" size="7"/>
-                    <geometryInfo x="1.26000" y="12.81000" width="1.20000" height="0.15000"/>
+                    <geometryInfo x="1.26953" y="12.81201" width="1.20000" height="0.15625"/>
                   </field>
                   <field name="F_S_ANET" source="CS_ATT_NET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                     <font face="Courier" size="7" bold="yes"/>
-                    <geometryInfo x="2.74000" y="12.80000" width="1.25000" height="0.16000"/>
+                    <geometryInfo x="2.74414" y="12.80896" width="1.25000" height="0.16663"/>
                   </field>
                   <field name="F_S_ATAX" source="CS_ATT_TAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                     <font face="Courier" size="7" bold="yes"/>
-                    <geometryInfo x="4.16000" y="12.80000" width="1.25000" height="0.16000"/>
+                    <geometryInfo x="4.16089" y="12.80896" width="1.25000" height="0.16663"/>
                   </field>
                   <field name="F_S_ATOTAL" source="CS_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                     <font face="Courier" size="7" bold="yes"/>
-                    <geometryInfo x="5.57000" y="12.80000" width="1.25000" height="0.16000"/>
+                    <geometryInfo x="5.57751" y="12.80896" width="1.25000" height="0.16663"/>
                   </field>
                   <line name="B_35" arrow="none">
-                    <geometryInfo x="0.27000" y="13.08000" width="6.56000" height="0.00000"/>
+                    <geometryInfo x="0.27087" y="13.08276" width="6.56250" height="0.00000"/>
                     <visualSettings linePattern="solid"/>
                     <points>
-                      <point x="0.27000" y="13.08000"/>
-                      <point x="6.83000" y="13.08000"/>
+                      <point x="0.27087" y="13.08276"/>
+                      <point x="6.83337" y="13.08276"/>
                     </points>
                   </line>
                 </frame>

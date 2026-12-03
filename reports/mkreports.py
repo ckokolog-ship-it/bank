@@ -31,6 +31,7 @@ the report runs (bk_report.title and bk_report.label, in formula columns).
 
   python3 mkreports.py        (writes BK_*.xml here)
 """
+import re
 import os
 from xml.sax.saxutils import quoteattr
 
@@ -265,6 +266,104 @@ VTEXTS = (['BANK', 'BANK_FULL', 'BANK_ID', 'L_STORE', 'STORE', 'L_DEPT', 'DEPT',
              'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'ATT_TITLE', 'ATT_DATE', 'ATT_DOC', 'ATT_NET',
              'ATT_TAX', 'ATT_TOTAL', 'ATT_NO', 'ATT_SUMS'])
 ALL, FIRST, LAST, NOTLAST = 'allPage', 'firstPage', 'lastPage', 'allButLastPage'
+
+
+# the places of PAY_40 exactly (inches; the first copy had them cut to 2 decimals: a field on the edge of its frame,
+# outside it for Report Builder, REP-1213): name here -> (name in PAY_40, keep the width of here)
+PAY40_GEO = {
+    'M_2_GRPFR': (0.02075, 0.01038, 6.98962, 21.72949), 'R_2': (0.04175, 0.03125, 6.90613, 21.56287),
+    'M_1': (0.13513, 0.22876, 6.67737, 10.43787),
+    'F_Line1': (0.32251, 1.84534, 6.32336, 0.12463), 'F_Line2': (0.32251, 2.02209, 6.32336, 0.12463),
+    'F_Line3': (0.32251, 2.18848, 6.32336, 0.12463), 'F_Line4': (0.32251, 2.35498, 6.32336, 0.12463),
+    'F_Line5': (0.32251, 2.52148, 6.32336, 0.12708), 'F_Line6': (0.32092, 3.15125, 6.32336, 0.28625),
+    'F_LINE0': (0.32251, 1.68958, 6.32336, 0.12463),
+    'B_2': (0.32263, 0.36328, 2.06226, 0.15625), 'B_1': (0.32263, 0.67590, 1.05188, 0.15625),
+    'B_3': (1.21899, 0.67578, 3.29211, 0.15625), 'B_4': (0.32263, 0.85291, 0.96851, 0.15625),
+    'B_5': (1.21899, 0.85291, 2.50049, 0.15625), 'B_14': (3.62170, 0.34253, 2.58337, 0.15625),
+    'M_3': (0.14209, 3.58875, 6.58313, 0.27405), 'B_13': (0.32788, 3.64819, 1.58325, 0.15625),
+    'B_12': (2.03638, 3.64856, 1.42688, 0.15625), 'B_11': (2.88879, 3.63806, 0.33337, 0.15625),
+    'B_7': (6.05774, 3.63806, 0.58337, 0.13586), 'B_38': (4.63599, 3.65942, 0.58337, 0.13586),
+    'M_4': (1.09058, 1.12317, 4.10413, 0.21875), 'F_3': (1.13232, 1.17517, 4.02075, 0.14587),
+    'M_5': (0.14600, 6.81250, 6.61438, 0.47473), 'B_20': (0.32251, 1.51062, 1.44788, 0.16675),
+    'B_21': (2.91638, 1.51086, 2.00000, 0.15625), 'B_22': (0.14209, 3.55017, 6.60791, 0.00000),
+    'B_23': (0.14209, 3.92419, 6.58704, 0.00000), 'B_27': (0.19812, 2.70837, 6.54150, 0.00000),
+    'B_28': (2.43274, 2.85413, 1.66663, 0.15625), 'B_29': (0.20825, 3.08240, 6.54175, 0.00000),
+    'B_15': (3.62170, 0.51038, 3.00000, 0.15625), 'M_1_GRPFR': (0.14905, 4.01550, 6.61475, 2.67004),
+    'R_1': (0.14905, 4.04016, 6.59399, 0.45789), 'F_tr_ar_Axia': (2.90051, 4.32190, 0.87646, 0.12500),
+    'F_tr_debit': (5.33191, 4.15271, 1.30920, 0.13843), 'F_log_descr': (2.03638, 4.16125, 1.76904, 0.14575),
+    'F_tr_account': (0.32288, 4.16077, 1.59558, 0.14575), 'B_25': (0.14905, 4.45618, 6.58350, 0.00000),
+    'B_24': (0.14905, 4.06140, 6.57312, 0.00000), 'F_tr_debit1': (3.91016, 4.15320, 1.30920, 0.13843),
+    'F_2': (5.35693, 8.84009, 1.24963, 0.17456), 'B_18': (3.35449, 6.97913, 0.50000, 0.15625),
+    'F_4': (5.31592, 6.97913, 1.30920, 0.13843), 'B_19': (5.42261, 9.03674, 0.75000, 0.15625),
+    'B_26': (0.14600, 6.87012, 4.42688, 0.00000), 'FSynOl': (0.32288, 7.35278, 6.43750, 0.51184),
+    'B_8': (4.58081, 6.85413, 2.16663, 0.09375), 'B_9': (3.18909, 7.00000, 0.08337, 0.15625),
+    'B_16': (1.94641, 8.84302, 0.91663, 0.15625), 'B_17': (3.42566, 8.84314, 0.75000, 0.15625),
+    'B_10': (3.22937, 7.12524, 3.52063, 0.15625), 'B_30': (1.61279, 10.33069, 3.83337, 0.15625),
+    'F_6': (3.91016, 6.97961, 1.30920, 0.13843), 'FSynOl1': (0.32288, 7.98621, 6.43750, 0.51184),
+    'B_37': (0.26062, 10.17712, 1.66663, 0.15625), 'B_39': (5.02319, 1.51135, 1.02063, 0.14587),
+    'M_2_GRPFR2': (0.07751, 11.16602, 6.83337, 2.31250), 'R_4': (0.07751, 12.15625, 6.83337, 1.18750),
+    'M_2_GRPFR1': (0.16089, 12.22595, 6.75000, 1.00171), 'R_3': (0.16089, 12.22595, 6.75000, 0.33325),
+    'F_SP_HM_PARAST1': (0.24414, 12.22595, 0.83337, 0.16663),
+    'F_SP_SEIRA_PARAST1': (1.24414, 12.22595, 0.33337, 0.16663),
+    'F_SP_ARTIM1': (1.74414, 12.22595, 0.83337, 0.16663), 'F_SP_AXIATIM1': (2.74414, 12.22595, 1.25000, 0.16663),
+    'F_SP_POSOFPA1': (4.16089, 12.22595, 1.25000, 0.16663), 'F_SP_SYNOLO1': (5.57751, 12.22595, 1.25000, 0.16663),
+    'F_SP_ARPRAXHS1': (0.24414, 12.39258, 1.66675, 0.16663), 'M_2_FTR1': (0.16089, 12.55920, 6.75000, 0.62830),
+    'F_CSAxia1': (2.74414, 12.80896, 1.25000, 0.16663), 'F_CSPosoFPA1': (4.16089, 12.80896, 1.25000, 0.16663),
+    'F_CSSyn1': (5.57751, 12.80896, 1.25000, 0.16663), 'B_33': (1.26953, 12.81201, 0.58337, 0.15625),
+    'B_34': (0.25000, 12.72864, 6.57288, 0.00000), 'B_35': (0.27087, 13.08276, 6.56250, 0.00000),
+    'M_2_HDR1': (0.16089, 11.31018, 6.75000, 0.81494),
+    'B_SP_HM_PARAST1': (0.24414, 11.61108, 0.83337, 0.16907),
+    'B_SP_SEIRA_PARAST1': (1.24414, 11.61108, 1.34961, 0.18994),
+    'B_SP_AXIATIM1': (2.74414, 11.61108, 1.25000, 0.15869), 'B_SP_POSOFPA1': (4.16089, 11.61108, 1.25000, 0.16907),
+    'B_SP_SYNOLO1': (5.57751, 11.61108, 1.25000, 0.16907),
+    'B_SP_ARPRAXHS1': (0.24414, 11.79919, 1.66675, 0.17944), 'B_31': (0.25000, 11.53137, 6.59375, 0.00000),
+    'B_32': (0.26038, 12.04175, 6.57300, 0.00000), 'B_36': (0.89539, 11.33337, 3.66663, 0.15625)}
+SAME = ['M_2_GRPFR', 'R_2', 'M_1', 'M_3', 'M_4', 'M_5', 'M_1_GRPFR', 'R_1', 'M_2_GRPFR2', 'R_4', 'M_2_GRPFR1', 'R_3',
+        'M_2_FTR1', 'M_2_HDR1', 'B_22', 'B_23', 'B_27', 'B_29', 'B_24', 'B_25', 'B_26', 'B_31', 'B_32', 'B_34',
+        'B_35', 'B_8', 'B_9', 'B_10', 'F_LINE0']
+VGEO = dict({n: (n, False) for n in SAME}, **{
+    'F_BANK': ('B_2', False), 'F_BANK_FULL': ('B_14', False), 'F_BANK_ID': ('B_15', False),
+    'F_L_STORE': ('B_1', False), 'F_STORE': ('B_3', False), 'F_L_DEPT': ('B_4', False), 'F_DEPT': ('B_5', False),
+    'F_TITLE': ('F_3', False), 'F_NO': ('B_20', True), 'F_SERIES': ('B_21', True), 'F_PARNO': ('B_39', True),
+    'F_LINE1': ('F_Line1', False), 'F_LINE2': ('F_Line2', False), 'F_LINE3': ('F_Line3', False),
+    'F_LINE4': ('F_Line4', False), 'F_LINE5': ('F_Line5', False), 'F_LINE6': ('F_Line6', False),
+    'F_AITIOL': ('B_28', False), 'F_H_ACC': ('B_13', False), 'F_H_DESCR': ('B_12', True),
+    'F_H_AXIA': ('B_11', True), 'F_H_EUR': ('B_38', False), 'F_H_DRX': ('B_7', False),
+    'F_CODE': ('F_tr_account', False), 'F_DESCR': ('F_log_descr', False), 'F_AXIA': ('F_tr_ar_Axia', False),
+    'F_AMOUNT': ('F_tr_debit1', False), 'F_AMOUNT_GRD': ('F_tr_debit', False), 'F_TOTAL': ('B_18', False),
+    'F_TOTAL_EUR': ('F_6', False), 'F_TOTAL_GRD': ('F_4', False), 'F_WORDS_GRD': ('FSynOl', False),
+    'F_WORDS_EUR': ('FSynOl1', False), 'F_SIGN1': ('B_16', True), 'F_SIGN2': ('B_17', True),
+    'F_DAY': ('F_2', False), 'F_CHECKED': ('B_19', True), 'F_BOOKED': ('B_37', True),
+    'F_CONTINUES': ('B_30', False), 'F_ATT_TITLE': ('B_36', True), 'F_H_ADATE': ('B_SP_HM_PARAST1', False),
+    'F_H_ADOC': ('B_SP_SEIRA_PARAST1', False), 'F_H_ANET': ('B_SP_AXIATIM1', False),
+    'F_H_ATAX': ('B_SP_POSOFPA1', False), 'F_H_ATOTAL': ('B_SP_SYNOLO1', False),
+    'F_H_ANO': ('B_SP_ARPRAXHS1', False), 'F_ADATE': ('F_SP_HM_PARAST1', False),
+    'F_AKIND': ('F_SP_SEIRA_PARAST1', True), 'F_AENTRY': ('F_SP_ARTIM1', False),
+    'F_ANET': ('F_SP_AXIATIM1', False), 'F_ATAX': ('F_SP_POSOFPA1', False), 'F_ATOTAL': ('F_SP_SYNOLO1', False),
+    'F_ADOC': ('F_SP_ARPRAXHS1', True), 'F_ATT_SUMS': ('B_33', True), 'F_S_ANET': ('F_CSAxia1', False),
+    'F_S_ATAX': ('F_CSPosoFPA1', False), 'F_S_ATOTAL': ('F_CSSyn1', False)})
+
+
+def pay40_places(lines):
+    """the geometry (and the points of a line) of each object as in PAY_40"""
+    out, cur, pts = [], None, []
+    for ln in lines:
+        m = re.search(r'<(field|text|line|frame|repeatingFrame) name="([^"]+)"', ln)
+        if m:
+            cur, pts = m.group(2), []
+        elif cur in VGEO and '<geometryInfo ' in ln:
+            pay, keep_w = VGEO[cur]
+            x, y, w, h = PAY40_GEO[pay]
+            if keep_w:
+                w = float(re.search(r'width="([0-9.]+)"', ln).group(1))
+            if cur == 'F_ADOC':
+                h = 0.16                # (its 2nd row: not on the bottom edge of R_3, as before: REP-1213)
+            ln = ln[:ln.index('<geometryInfo')] + geo(x, y, w, h)
+            pts = [(x, y), (x + w, y)]
+        elif cur in VGEO and '<point ' in ln and pts:
+            ln = ln[:ln.index('<point')] + '<point x="%.5f" y="%.5f"/>' % pts.pop(0)
+        out.append(ln)
+    return out
 
 
 def vtext(key):
@@ -540,7 +639,7 @@ def build_voucher():
     out += ['  </programUnits>',
             '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
             '</report>']
-    xml = '\n'.join(out) + '\n'
+    xml = '\n'.join(pay40_places(out)) + '\n'
     assert all(ord(c) < 128 for c in xml), 'BK_VOUCHER'
     return xml
 
