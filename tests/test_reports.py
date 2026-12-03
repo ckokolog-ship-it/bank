@@ -546,3 +546,18 @@ def test_the_time_of_a_voucher():
     assert os.access(os.path.join(HERE, '..', 'reports', 'time_voucher.sh'), os.X_OK)
     tables = open(os.path.join(HERE, '..', 'db', 'BK_TABLES.sql'), encoding='utf-8').read()
     assert 'create index if not exists bk_entry_book_kind_ix on bk_entry (book_date, kind, id);' in tables
+
+
+def test_the_running_totals_of_a_line_are_not_under_its_amount():
+    """the running totals of a line on its 2nd row on the left, under the account, each with its word (ΠΡΟΟΔ. Χ:,
+    Π:): under ΕΥΡΩ and ΔΡΑΧΜΕΣ a credit of the line was read as a debit, and drachmas as a credit"""
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    g = {f.get('name'): f.find('geometryInfo') for f in root.iter('field')}
+    end = lambda n: float(g[n].get('x')) + float(g[n].get('width'))  # noqa: E731
+    for n in ('F_L_RUN_D', 'F_CUM_DEBIT', 'F_L_RUN_C', 'F_CUM_CREDIT'):
+        assert end(n) <= float(g['F_AXIA'].get('x')), n
+    assert end('F_L_RUN_D') <= float(g['F_CUM_DEBIT'].get('x')) and end('F_CUM_DEBIT') <= float(g['F_L_RUN_C'].get('x'))
+    assert end('F_L_RUN_C') <= float(g['F_CUM_CREDIT'].get('x'))
+    assert 'F_H_RUN_D' not in g and 'F_H_RUN_C' not in g
+    s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    assert "when 'H_RUN_D' then return 'ΠΡΟΟΔ. Χ:';" in s and "when 'H_RUN_C' then return 'Π:';" in s
