@@ -375,6 +375,8 @@ def pay40_places(lines):
             x, y, w, h = PAY40_GEO[pay]
             if keep_w:
                 w = float(re.search(r'width="([0-9.]+)"', ln).group(1))
+            if cur == 'M_3':
+                h = 0.33000             # (a 2nd row of headings: the running totals)
             if cur == 'F_ADOC':
                 h = 0.16                # (its 2nd row: not on the bottom edge of R_3, as before: REP-1213)
             if cur in TO_THE_BOX:
@@ -590,6 +592,9 @@ def build_voucher():
                           ('F_H_EUR', 'H_EUR', 4.63000, 3.65900, 0.58000),
                           ('F_H_DRX', 'H_DRX', 6.05000, 3.63800, 0.58000)):
         out += t(n, k, x, y, w, 0.13000, pad=p3)
+    # (a 2nd row of headings: the running totals, under the 2nd row of each line)
+    out += t('F_H_RUN_D', 'H_RUN_D', 3.91016, 3.78000, 1.30920, 0.12500, pad=p3, align='end')
+    out += t('F_H_RUN_C', 'H_RUN_C', 5.33191, 3.78000, 1.30920, 0.12500, pad=p3, align='end')
     out.append(p2 + '</frame>')
     out += vline('B_23', 0.14209, 3.92419, 6.58704, p2)
     out += frame('M_5', 0.14600, 6.81250, 6.61438, 0.47473, p2) + [p2 + '</frame>']
@@ -599,13 +604,11 @@ def build_voucher():
     out += vfield('F_CODE', 'CODE', 0.32000, 4.16000, 1.59000, 0.14000, p4, on=ALL)
     out += vfield('F_DESCR', 'DESCR', 2.03000, 4.16100, 1.76000, 0.14000, p4, on=ALL)
     out += vfield('F_AXIA', 'AXIA', 2.90000, 4.32100, 0.87000, 0.12000, p4)
-    # its 2nd row: the running totals, debit and credit up to it
-    # (on the left, under the account, with their own words: not under the columns ΕΥΡΩ and ΔΡΑΧΜΕΣ, where the
-    # amount of a line is a debit or a credit -- a credit was read as a debit)
-    out += t('F_L_RUN_D', 'H_RUN_D', 0.32000, 4.32190, 0.58000, 0.12500, pad=p4)
-    out += vfield('F_CUM_DEBIT', 'CUM_DEBIT', 0.90000, 4.32190, 0.84000, 0.12500, p4, align='end', mask=VMONEY)
-    out += t('F_L_RUN_C', 'H_RUN_C', 1.80000, 4.32190, 0.15000, 0.12500, pad=p4)
-    out += vfield('F_CUM_CREDIT', 'CUM_CREDIT', 1.95000, 4.32190, 0.84000, 0.12500, p4, align='end', mask=VMONEY)
+    # its 2nd row: the running totals, debit and credit up to it, under the amounts of the line in their columns
+    # (ΠΡΟΟΔ. ΧΡΕΩΣΗ under ΕΥΡΩ, ΠΡΟΟΔ. ΠΙΣΤΩΣΗ under ΔΡΑΧΜΕΣ: the 2nd row of the headings), and under them the
+    # totals of the page and the running ones (M_6) in the same columns
+    out += vfield('F_CUM_DEBIT', 'CUM_DEBIT', 3.91016, 4.32190, 1.30920, 0.12500, p4, align='end', mask=VMONEY)
+    out += vfield('F_CUM_CREDIT', 'CUM_CREDIT', 5.33191, 4.32190, 1.30920, 0.12500, p4, align='end', mask=VMONEY)
     out += vfield('F_AMOUNT', 'AMOUNT', 3.91000, 4.15300, 1.30000, 0.13000, p4, align='end', mask=VMONEY, on=ALL)
     out += vfield('F_AMOUNT_GRD', 'AMOUNT_GRD', 5.33000, 4.15200, 1.30000, 0.13000, p4, align='end', mask=VDRX,
                   on=ALL)
@@ -638,10 +641,9 @@ def build_voucher():
     out += vline('B_40', M1_X, 9.33000, M1_W, p3)
     for row, (key, srcs, y) in enumerate((('PG_SUMS', ('CS_PG_DEBIT', 'CS_PG_CREDIT'), 9.40000),
                                           ('RUN_SUMS', ('CS_RUN_DEBIT', 'CS_RUN_CREDIT'), 9.60000))):
-        out += t('F_' + key, key, 0.32288, y, 2.00000, pad=p3, bold=True)
-        out += t('F_%s_LD' % key, 'L_DEBIT', 2.40000, y, 0.80000, pad=p3)
-        out += vfield('F_%s_D' % key, srcs[0], 3.20000, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
-        out += t('F_%s_LC' % key, 'L_CREDIT', 4.62000, y, 0.80000, pad=p3)
+        # (debit under the running debit, credit under the running credit: the columns of the lines)
+        out += t('F_' + key, key, 0.32288, y, 3.40000, pad=p3, bold=True)
+        out += vfield('F_%s_D' % key, srcs[0], 3.91016, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
         out += vfield('F_%s_C' % key, srcs[1], 5.33191, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
     out.append(p2 + '</frame>')
     out += t('F_BOOKED', 'BOOKED', 0.26062, 10.17712, 3.00000)

@@ -619,11 +619,12 @@ create or replace package body bk_report as
       when 'H_AXIA' then return 'ΑΞΙΑ';
       when 'H_EUR' then return 'ΕΥΡΩ';
       when 'H_DRX' then return 'ΔΡΑΧΜΕΣ';
-      -- (the running totals of a line, on its 2nd row under the account: «ΠΡΟΟΔ. Χ: 257.099,75 Π: 5.173,00»)
-      when 'H_RUN_D' then return 'ΠΡΟΟΔ. Χ:';
-      when 'H_RUN_C' then return 'Π:';
-      when 'PG_SUMS' then return 'ΣΥΝΟΛΑ ΣΕΛΙΔΑΣ';
-      when 'RUN_SUMS' then return 'ΠΡΟΟΔΕΥΤΙΚΑ ΣΥΝΟΛΑ';
+      -- (the 2nd row of the headings: the running totals of each line, under ΕΥΡΩ and ΔΡΑΧΜΕΣ)
+      when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';
+      when 'H_RUN_C' then return 'ΠΡΟΟΔ. ΠΙΣΤΩΣΗ';
+      -- (their debit under ΠΡΟΟΔ. ΧΡΕΩΣΗ, their credit under ΠΡΟΟΔ. ΠΙΣΤΩΣΗ)
+      when 'PG_SUMS' then return 'ΣΥΝΟΛΑ ΣΕΛΙΔΑΣ (ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)';
+      when 'RUN_SUMS' then return 'ΠΡΟΟΔΕΥΤΙΚΑ ΣΥΝΟΛΑ (ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)';
       when 'L_DEBIT' then return 'ΧΡΕΩΣΗ:';
       when 'L_CREDIT' then return 'ΠΙΣΤΩΣΗ:';
       else null;
