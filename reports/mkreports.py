@@ -249,7 +249,8 @@ VPARAMS = [('P_ENTRY', 'number', 12, '9399'), ('P_DAY', 'character', 10, None), 
 VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
 # Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
 VQUERY = ('select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, '
-          'r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
+          'r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit,'
+          ' r.prior_debit, r.prior_credit\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
           'order by v.entry_id, r.seq' % VLIST)
 VG_ENT = [('ENTRY_ID', 'number', 22, 'v.entry_id'), ('BOOK_DATE', 'date', 9, 'v.book_date'),
           ('TOTAL', 'number', 22, 'v.total'), ('TOTAL_GRD', 'number', 22, 'v.total_grd')]
@@ -259,11 +260,15 @@ VG_LINES = [('SEQ', 'number', 22, 'r.seq'), ('CODE', 'vchar2', 34, 'r.code'), ('
             # (0, not null: a page of debits only, its credit 0,00 -- not empty)
             ('DEBIT', 'number', 22, 'nvl(r.debit, 0)'), ('CREDIT', 'number', 22, 'nvl(r.credit, 0)'),
             # (the running totals: debit and credit up to the line, of the voucher)
-            ('CUM_DEBIT', 'number', 22, 'r.cum_debit'), ('CUM_CREDIT', 'number', 22, 'r.cum_credit')]
+            ('CUM_DEBIT', 'number', 22, 'r.cum_debit'), ('CUM_CREDIT', 'number', 22, 'r.cum_credit'),
+            # (and before it: of the first line of a page, the «ΑΠΟ ΜΕΤΑΦΟΡΑ» of the page)
+            ('PRIOR_DEBIT', 'number', 22, 'r.prior_debit'), ('PRIOR_CREDIT', 'number', 22, 'r.prior_credit')]
 # the totals of the page (its lines) and the running ones (up to its last line), on every page; the last: debit =
 # credit. (Columns of the page: in fields only -- in a format trigger, REP-1275)
 VPAGE_SUMS = [('CS_PG_DEBIT', 'DEBIT', 'sum'), ('CS_PG_CREDIT', 'CREDIT', 'sum'),
-              ('CS_RUN_DEBIT', 'CUM_DEBIT', 'last'), ('CS_RUN_CREDIT', 'CUM_CREDIT', 'last')]
+              ('CS_RUN_DEBIT', 'CUM_DEBIT', 'last'), ('CS_RUN_CREDIT', 'CUM_CREDIT', 'last'),
+              # (brought forward: the running totals before the first line of the page -- those of the page before)
+              ('CS_CARRY_DEBIT', 'PRIOR_DEBIT', 'first'), ('CS_CARRY_CREDIT', 'PRIOR_CREDIT', 'first')]
 # Q_2: the attached, linked to the voucher (as Q_2 of PAY_40: G_3 / G_4); no WHERE of its own: the link adds it
 AQUERY = ('select v.entry_id att_of, a.seq aseq, a.adate, a.kind akind, a.entry_id aentry, a.doc adoc, a.net anet, '
           'a.tax atax, a.total atotal\nfrom %s, table(bk_report.attach_rows(v.entry_id)) a' % VLIST)
@@ -277,8 +282,11 @@ VTEXTS = (['BANK', 'BANK_FULL', 'BANK_ID', 'L_STORE', 'STORE', 'L_DEPT', 'DEPT',
           + ['AITIOL', 'H_ACC', 'H_DESCR', 'H_AXIA', 'H_EUR', 'H_DRX', 'TOTAL', 'WORDS_GRD', 'WORDS_EUR', 'SIGN1',
              'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'ATT_TITLE', 'ATT_DATE', 'ATT_DOC', 'ATT_NET',
              'ATT_TAX', 'ATT_TOTAL', 'ATT_NO', 'ATT_SUMS', 'H_RUN_D', 'H_RUN_C', 'PG_SUMS', 'RUN_SUMS', 'L_DEBIT',
-             'L_CREDIT'])
-ALL, FIRST, LAST, NOTLAST = 'allPage', 'firstPage', 'lastPage', 'allButLastPage'
+             'L_CREDIT', 'FROM_CARRY'])
+ALL, FIRST, LAST, NOTLAST, NOTFIRST = 'allPage', 'firstPage', 'lastPage', 'allButLastPage', 'allButFirstPage'
+# the lines (R_1) lower in their frame by this: over them, on all pages but the first, «ΑΠΟ ΜΕΤΑΦΟΡΑ» (5 lines still
+# fit: 0.20 + 5 x 0.458 < 2.67)
+R1_DOWN = 0.18000
 
 
 # the places of PAY_40 exactly (inches; the first copy had them cut to 2 decimals: a field on the edge of its frame,
@@ -387,6 +395,23 @@ def pay40_places(lines):
             pts = [(x, y), (x + w, y)]
         elif cur in VGEO and '<point ' in ln and pts:
             ln = ln[:ln.index('<point')] + '<point x="%.5f" y="%.5f"/>' % pts.pop(0)
+        out.append(ln)
+    return out
+
+
+def r1_down(lines):
+    """R_1 and all it holds R1_DOWN lower (its places those of PAY_40 before): room for «ΑΠΟ ΜΕΤΑΦΟΡΑ» over it"""
+    out, depth = [], 0
+    for ln in lines:
+        if '<repeatingFrame name="R_1"' in ln:
+            depth = 1
+        elif depth and '<repeatingFrame ' in ln:
+            depth += 1
+        if depth:
+            ln = re.sub(r'( y=")([0-9.]+)(")', lambda m: '%s%.5f%s' % (m.group(1), float(m.group(2)) + R1_DOWN,
+                                                                     m.group(3)), ln)
+        if depth and '</repeatingFrame>' in ln:
+            depth -= 1
         out.append(ln)
     return out
 
@@ -600,6 +625,13 @@ def build_voucher():
     out += frame('M_5', 0.14600, 6.81250, 6.61438, 0.47473, p2) + [p2 + '</frame>']
     # the lines: a fixed frame (what does not fit: the next page); two rows each, a rule above and under
     out += frame('M_1_GRPFR', 0.14209, 4.01538, 6.61000, 2.67000, p2)
+    # over the lines, on all pages but the first: «ΑΠΟ ΜΕΤΑΦΟΡΑ», the running totals of the page before, in their
+    # columns (the first page of the frame of the lines: the first of the voucher)
+    out += t('F_FROM_CARRY', 'FROM_CARRY', 0.32288, 4.04500, 2.00000, pad=p3, on=NOTFIRST, bold=True)
+    out += vfield('F_CARRY_DEBIT', 'CS_CARRY_DEBIT', 3.91016, 4.04500, 1.30920, 0.15625, p3, align='end',
+                  mask=VMONEY, on=NOTFIRST, bold=True)
+    out += vfield('F_CARRY_CREDIT', 'CS_CARRY_CREDIT', 5.33191, 4.04500, 1.30920, 0.15625, p3, align='end',
+                  mask=VMONEY, on=NOTFIRST, bold=True)
     out += rframe('R_1', 'G_LINES', 0.14905, 4.04016, 6.59399, 0.45789, p3, trigger='f_rowformattrigger')
     out += vfield('F_CODE', 'CODE', 0.32000, 4.16000, 1.59000, 0.14000, p4, on=ALL)
     out += vfield('F_DESCR', 'DESCR', 2.03000, 4.16100, 1.76000, 0.14000, p4, on=ALL)
@@ -712,7 +744,7 @@ def build_voucher():
     out += ['  </programUnits>',
             '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
             '</report>']
-    xml = '\n'.join(pay40_places(out)) + '\n'
+    xml = '\n'.join(r1_down(pay40_places(out))) + '\n'
     assert all(ord(c) < 128 for c in xml), 'BK_VOUCHER'
     return xml
 

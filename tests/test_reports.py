@@ -418,7 +418,8 @@ def test_the_voucher_is_the_tree_of_pay_40():
     r2 = root.find('.//repeatingFrame[@name="R_2"]')
     assert (r2.get('source'), r2.get('maxRecordsPerPage')) == ('G_ENT', '1')
     geo = {e.get('name'): e.find('geometryInfo') for e in root.iter() if e.find('geometryInfo') is not None}
-    for name, y in (('M_1', 0.22876), ('M_1_GRPFR', 4.01538), ('R_1', 4.04016), ('M_2_GRPFR2', 11.16602)):
+    # (R_1 0.18 lower than in PAY_40: «ΑΠΟ ΜΕΤΑΦΟΡΑ» over it)
+    for name, y in (('M_1', 0.22876), ('M_1_GRPFR', 4.01538), ('R_1', 4.04016 + 0.18), ('M_2_GRPFR2', 11.16602)):
         assert abs(float(geo[name].get('y')) - y) < 0.001, name
 
     def on(name):
@@ -647,3 +648,26 @@ def test_the_voucher_on_all_its_pages_and_its_attached_after():
     b = open(os.path.join(HERE, '..', 'reports', 'build_reports.sh'), encoding='utf-8').read()
     assert """sed 's/face="Courier New"/face="Courier"/g' "$xml" > "$srv\"""" in b
     assert b.index('xml=$srv') < b.index('conv yes')
+
+
+def test_the_carry_from_the_page_before():
+    """«ΑΠΟ ΜΕΤΑΦΟΡΑ» over the lines on all pages but the first: the running totals before the first line of the page
+    (summaries «first» of PRIOR_DEBIT/CREDIT reset by page), in the columns of the running totals; R_1 lower for it,
+    its 5 lines a page still in their frame"""
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    sums = {x.get('name'): x for x in root.iter('summary')}
+    for n, src in (('CS_CARRY_DEBIT', 'PRIOR_DEBIT'), ('CS_CARRY_CREDIT', 'PRIOR_CREDIT')):
+        assert (sums[n].get('source'), sums[n].get('function'), sums[n].get('reset')) == (src, 'first', 'page')
+    assert 'r.prior_debit' in root.find('.//dataSource[@name="Q_1"]/select').text
+    g = {f.get('name'): f for f in root.iter('field')}
+    grp = root.find('.//frame[@name="M_1_GRPFR"]')
+    for n in ('F_FROM_CARRY', 'F_CARRY_DEBIT', 'F_CARRY_CREDIT'):
+        assert grp.find('field[@name="%s"]' % n) is not None, n
+        assert g[n].find('advancedLayout').get('printObjectOnPage') == 'allButFirstPage', n
+    x = lambda n: g[n].find('geometryInfo').get('x')  # noqa: E731
+    assert x('F_CARRY_DEBIT') == x('F_CUM_DEBIT') and x('F_CARRY_CREDIT') == x('F_CUM_CREDIT')
+    carry = g['F_FROM_CARRY'].find('geometryInfo')
+    r1 = root.find('.//repeatingFrame[@name="R_1"]/geometryInfo')
+    f = grp.find('geometryInfo')
+    assert float(carry.get('y')) + float(carry.get('height')) <= float(r1.get('y'))
+    assert float(r1.get('y')) + 5 * float(r1.get('height')) <= float(f.get('y')) + float(f.get('height'))
