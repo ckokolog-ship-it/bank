@@ -3,7 +3,10 @@
 -- lab only: written straight into the tables (as BK_BENCH), the balances of the accounts with it; the accounts:
 -- the open ones in euro, the debits from those with the most money. At the end its number and its URL.
 --
---   sqlplus /@BK_DB @DEMO_SYMPSIFISTIKI.sql
+--   NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@BK_DB @DEMO_SYMPSIFISTIKI.sql
+--
+-- (without NLS_LANG the Greek of its description went in broken -- 9421: ORA-12713 in Report Builder; the script
+-- stops now unless the client is AL32UTF8)
 set serveroutput on
 set feedback off
 set define off
@@ -21,6 +24,10 @@ declare
   url varchar2(400);
   acc number;            -- (an element of a collection: first in a variable -- in SQL, PLS-00425 in 23ai)
 begin
+  if sys_context('userenv', 'language') not like '%.AL32UTF8' then
+    raise_application_error(-20001, 'Χωρίς NLS_LANG: NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus ... (client: '
+                            || sys_context('userenv', 'language') || ')');
+  end if;
   select id bulk collect into dr from (
     select id from bk_account where status = 'O' and currency = 'EUR' order by balance desc, id)
   where rownum <= 50;
