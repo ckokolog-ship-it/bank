@@ -328,7 +328,8 @@ def vline(name, x, y, w, pad, on=None, anchor=None):
                   pad + '</line>']
 
 
-def frame(name, x, y, w, h, pad, elastic=None, on=None, trigger=None, box=False, protect=False, horizontal=False):
+def frame(name, x, y, w, h, pad, elastic=None, on=None, trigger=None, box=False, protect=False, horizontal=False,
+          base='enclosingObject'):
     out = [pad + '<frame name="%s">' % name, pad + '  ' + geo(x, y, w, h)]
     g = {}
     if protect:
@@ -339,7 +340,7 @@ def frame(name, x, y, w, h, pad, elastic=None, on=None, trigger=None, box=False,
         g['horizontalElasticity'] = 'variable'
     if g:
         out.append(pad + '  <generalLayout %s/>' % attrs(g))
-    out += adv(on, trigger=trigger, pad=pad + '  ')
+    out += adv(on, base=base, trigger=trigger, pad=pad + '  ')
     if box:
         out.append(pad + '  <visualSettings lineWidth="1" linePattern="solid"/>')
     return out
@@ -485,7 +486,8 @@ def build_voucher():
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
     out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
                  trigger='f_attformattrigger')
-    out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL)
+    # (their «print on» based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216)
+    out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL, base='anchoringObject')
     out += t('F_ATT_TITLE', 'ATT_TITLE', 0.89000, 11.33000, 4.90000, pad=p3)
     out += vline('B_31', 0.25000, 11.53000, 6.59000, p3)
     for n, k, x, y, w in (('F_H_ADATE', 'ATT_DATE', 0.24000, 11.61000, 0.83000),
@@ -509,7 +511,7 @@ def build_voucher():
                                   ('F_ADOC', 'ADOC', 0.24000, 12.39000, 2.40000, 'start', None)):
         out += vfield(n, src, x, y, w, 0.16000, p5, align=a, mask=m)
     out.append(p4 + '</repeatingFrame>')
-    out += frame('M_2_FTR1', 0.16000, 12.55000, 6.75000, 0.62000, p4, on=LAST)
+    out += frame('M_2_FTR1', 0.16000, 12.55000, 6.75000, 0.62000, p4, on=LAST, base='anchoringObject')
     out += vline('B_34', 0.25000, 12.72000, 6.57000, p5)
     out += vfield('F_ATT_SUMS', vtext('ATT_SUMS'), 1.26000, 12.81000, 1.20000, 0.15000, p5)
     for n, src, x in (('F_S_ANET', 'CS_ATT_NET', 2.74000), ('F_S_ATAX', 'CS_ATT_TAX', 4.16000),

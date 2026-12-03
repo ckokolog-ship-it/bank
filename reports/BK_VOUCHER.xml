@@ -500,7 +500,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             <advancedLayout formatTrigger="f_attformattrigger"/>
             <frame name="M_2_HDR1">
               <geometryInfo x="0.16000" y="11.31000" width="6.75000" height="0.81000"/>
-              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="anchoringObject"/>
               <field name="F_ATT_TITLE" source="CF_V_ATT_TITLE" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
                 <geometryInfo x="0.89000" y="11.33000" width="4.90000" height="0.15625"/>
@@ -585,7 +585,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 </repeatingFrame>
                 <frame name="M_2_FTR1">
                   <geometryInfo x="0.16000" y="12.55000" width="6.75000" height="0.62000"/>
-                  <advancedLayout printObjectOnPage="lastPage" basePrintingOn="enclosingObject"/>
+                  <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject"/>
                   <line name="B_34" arrow="none">
                     <geometryInfo x="0.25000" y="12.72000" width="6.57000" height="0.00000"/>
                     <visualSettings linePattern="solid"/>

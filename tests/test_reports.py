@@ -420,6 +420,9 @@ def test_the_voucher_is_the_tree_of_pay_40():
         assert on(f) == ('lastPage', 'M_1_GRPFR'), f
     assert on('F_CONTINUES') == ('allButLastPage', 'M_1_GRPFR')
     assert on('M_2_FTR1')[0] == 'lastPage' and on('M_2_HDR1')[0] == 'allPage'
+    # (based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216 illegal print condition)
+    for f in ('M_2_FTR1', 'M_2_HDR1'):
+        assert root.find('.//*[@name="%s"]/advancedLayout' % f).get('basePrintingOn') == 'anchoringObject', f
     assert root.find('.//repeatingFrame[@name="R_1"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
     assert root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout').get('formatTrigger') == 'f_attformattrigger'
     # no format trigger reads a column of the page (REP-1275)
