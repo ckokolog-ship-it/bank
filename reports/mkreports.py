@@ -269,9 +269,11 @@ VPAGE_SUMS = [('CS_PG_DEBIT', 'DEBIT', 'sum'), ('CS_PG_CREDIT', 'CREDIT', 'sum')
               ('CS_RUN_DEBIT', 'CUM_DEBIT', 'last'), ('CS_RUN_CREDIT', 'CUM_CREDIT', 'last'),
               # (brought forward: the running totals before the first line of the page -- those of the page before)
               ('CS_CARRY_DEBIT', 'PRIOR_DEBIT', 'first'), ('CS_CARRY_CREDIT', 'PRIOR_CREDIT', 'first')]
-# Q_2: the attached, linked to the voucher (as Q_2 of PAY_40: G_3 / G_4); no WHERE of its own: the link adds it
+# Q_2: the attached of the vouchers of the parameters (as Q_2 of PAY_40: G_3 / G_4), not linked to Q_1: printed in the
+# trailer, after all, a voucher of attached a page (R_4); only the vouchers that have (attach_rows)
 AQUERY = ('select v.entry_id att_of, a.seq aseq, a.adate, a.kind akind, a.entry_id aentry, a.doc adoc, a.net anet, '
-          'a.tax atax, a.total atotal\nfrom %s, table(bk_report.attach_rows(v.entry_id)) a' % VLIST)
+          'a.tax atax, a.total atotal\nfrom %s, table(bk_report.attach_rows(v.entry_id)) a\n'
+          'order by v.entry_id, a.seq' % VLIST)
 AG_E = [('ATT_OF', 'number', 22, 'v.entry_id')]
 AG = [('ASEQ', 'number', 22, 'a.seq'), ('ADATE', 'date', 9, 'a.adate'), ('AKIND', 'vchar2', 3, 'a.kind'),
       ('AENTRY', 'number', 22, 'a.entry_id'), ('ADOC', 'vchar2', 100, 'a.doc'), ('ANET', 'number', 22, 'a.net'),
@@ -280,9 +282,18 @@ AG = [('ASEQ', 'number', 22, 'a.seq'), ('ADATE', 'date', 9, 'a.adate'), ('AKIND'
 VTEXTS = (['BANK', 'BANK_FULL', 'BANK_ID', 'L_STORE', 'STORE', 'L_DEPT', 'DEPT', 'TITLE', 'NO', 'SERIES', 'PARNO']
           + ['LINE%d' % i for i in range(7)]
           + ['AITIOL', 'H_ACC', 'H_DESCR', 'H_AXIA', 'H_EUR', 'H_DRX', 'TOTAL', 'WORDS_GRD', 'WORDS_EUR', 'SIGN1',
-             'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'ATT_TITLE', 'ATT_DATE', 'ATT_DOC', 'ATT_NET',
-             'ATT_TAX', 'ATT_TOTAL', 'ATT_NO', 'ATT_SUMS', 'H_RUN_D', 'H_RUN_C', 'PG_SUMS', 'RUN_SUMS', 'L_DEBIT',
+             'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'H_RUN_D', 'H_RUN_C', 'PG_SUMS', 'RUN_SUMS', 'L_DEBIT',
              'L_CREDIT', 'FROM_CARRY', 'TO_CARRY'])
+# the words of the attached: formulas of G_ATT_E (of its voucher, :ATT_OF) -- in the trailer, out of G_ENT
+ATEXTS = ['ATT_TITLE', 'ATT_DATE', 'ATT_DOC', 'ATT_NET', 'ATT_TAX', 'ATT_TOTAL', 'ATT_NO', 'ATT_SUMS']
+
+
+def atext(key):
+    return 'CF_A_' + key
+
+
+# the attached in the trailer: their places those of PAY_40 (from 11.17 on, after M_1) this higher
+TRAILER_UP = 11.00000
 ALL, FIRST, LAST, NOTLAST, NOTFIRST = 'allPage', 'firstPage', 'lastPage', 'allButLastPage', 'allButFirstPage'
 # the lines (R_1) lower in their frame by this: over them, on all pages but the first, «ΑΠΟ ΜΕΤΑΦΟΡΑ» (5 lines still
 # fit: 0.20 + 5 x 0.458 < 2.67)
@@ -339,7 +350,7 @@ PAY40_GEO = {
     'B_SP_SYNOLO1': (5.57751, 11.61108, 1.25000, 0.16907),
     'B_SP_ARPRAXHS1': (0.24414, 11.79919, 1.66675, 0.17944), 'B_31': (0.25000, 11.53137, 6.59375, 0.00000),
     'B_32': (0.26038, 12.04175, 6.57300, 0.00000), 'B_36': (0.89539, 11.33337, 3.66663, 0.15625)}
-SAME = ['M_2_GRPFR', 'R_2', 'M_1', 'M_3', 'M_4', 'M_5', 'M_1_GRPFR', 'R_1', 'M_2_GRPFR2', 'R_4', 'M_2_GRPFR1', 'R_3',
+SAME = ['M_2_GRPFR', 'R_2', 'M_1', 'M_3', 'M_4', 'M_5', 'M_1_GRPFR', 'R_1', 'M_2_GRPFR2', 'M_2_GRPFR1', 'R_3',
         'M_2_FTR1', 'M_2_HDR1', 'B_22', 'B_23', 'B_27', 'B_29', 'B_24', 'B_25', 'B_26', 'B_31', 'B_32', 'B_34',
         'B_35', 'B_9', 'F_LINE0']
 VGEO = dict({n: (n, False) for n in SAME}, **{
@@ -399,6 +410,22 @@ def pay40_places(lines):
     return out
 
 
+def trailer_up(lines):
+    """all of the trailer TRAILER_UP higher (the attached: at the top of their page, not at 11.17 of PAY_40); R_4 from
+    the head of the attached (M_2_HDR1 in it: of each voucher)"""
+    out, on = [], False
+    for ln in lines:
+        if '<section name="trailer"' in ln:
+            on = True
+        elif on and '</section>' in ln:
+            on = False
+        if on:
+            ln = re.sub(r'( y=")([0-9.]+)(")', lambda m: '%s%.5f%s' % (m.group(1), float(m.group(2)) - TRAILER_UP,
+                                                                     m.group(3)), ln)
+        out.append(ln)
+    return out
+
+
 def r1_down(lines):
     """R_1 and all it holds R1_DOWN lower (its places those of PAY_40 before): room for «ΑΠΟ ΜΕΤΑΦΟΡΑ» over it"""
     out, depth = [], 0
@@ -427,7 +454,7 @@ def wide_fit(lines, sql=os.path.join(os.path.dirname(os.path.abspath(__file__)),
     num = r'x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"'
     out, need, end, frames, opened = [], None, False, [], False
     for ln in lines:
-        m = re.search(r'<field name="[^"]+" source="CF_[VR]_([A-Z_0-9]+)"', ln)
+        m = re.search(r'<field name="[^"]+" source="CF_[VRA]_([A-Z_0-9]+)"', ln)
         if re.search(r'<(frame|repeatingFrame) ', ln):
             frames.append(None)
             opened = True
@@ -604,11 +631,12 @@ def build_voucher():
     for n, src in (('CS_ATT_NET', 'ANET'), ('CS_ATT_TAX', 'ATAX'), ('CS_ATT_TOTAL', 'ATOTAL')):
         out.append('        <summary %s/>' % attrs(dict(name=n, source=src, function='sum', width=22, precision=15,
                                                         scale=2, reset='G_ATT_E', compute='report')))
+    for k in ATEXTS:
+        out.append('        <formula %s/>' % attrs(dict(name=atext(k), source=atext(k).lower() + 'formula',
+                                                        datatype='character', width=1000)))
     out += ['      </group>', '      <group name="G_ATT">']
     out += items(AG, '        ', len(AG_E) + 1)
-    out += ['      </group>', '    </dataSource>',
-            '    <link parentGroup="G_ENT" parentColumn="ENTRY_ID" childQuery="Q_2" childColumn="ATT_OF" '
-            'condition="eq" sqlClause="where"/>']
+    out += ['      </group>', '    </dataSource>']
     for n, src, fn in VPAGE_SUMS:
         out.append('    <summary %s/>' % attrs(dict(name=n, source=src, function=fn, width=22, precision=15, scale=2,
                                                     reset='page', compute='report')))
@@ -634,10 +662,6 @@ def build_voucher():
     # M_1: the form, its frame drawn (as the box of PAY_40)
     # (on all the pages of the voucher, its box and its head with it: on the first page only, as in PAY_40, a voucher
     # of 20 pages had them on the first one, the rest its lines alone)
-    # M_0: M_1 alone in it, so that «on all pages» of M_1 is on the pages of the voucher (of M_0), not on those of R_2
-    # -- the attached after it on pages of R_2 too: with M_1 (10.44") on them, there was no room for R_4 (REP-1814
-    # «horizontally and vertically cannot fit within location R_4»)
-    out += frame('M_0', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable')
     out += frame('M_1', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable', on=ALL, box=True,
                  protect=True)
     # its head: the bank, the branch, the department; the title in M_4; the number, the series, the voucher
@@ -748,31 +772,31 @@ def build_voucher():
     out += vfield('F_TO_CARRY_C', 'CS_RUN_CREDIT', 5.33191, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
                   on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
     out.append(p1 + '</frame>')
-    out.append(p1 + '</frame>')
-    # the attached: only when there are (as SynPar), their head on every page, their sums on the last
-    # (after the last page of the voucher: M_0 holds all its pages -- M_1 alone, at 11.17 it was on its 2nd page,
-    # between its lines)
-    # (no anchor: under M_0 and across it, Reports pushes it after the last page of M_0 by itself, as in PAY_40; anchored
-    # to M_0 it kept its distance from an edge of M_0 and printed over the head of M_1. Page protected: its head and its
-    # first attached together, on a page of their own)
-    out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
-                 trigger='f_attformattrigger', protect=True)
-    # (their «print on» based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216)
-    out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL, base='anchoringObject')
-    out += t('F_ATT_TITLE', 'ATT_TITLE', 0.89000, 11.33000, 4.90000, pad=p3)
-    out += vline('B_31', 0.25000, 11.53000, 6.59000, p3)
+    out += ['        </repeatingFrame>', '      </frame>', '    </body>', '  </section>', '  </layout>',
+            '  <programUnits>']
+    # the attached: in the trailer, after all the pages of the vouchers -- in R_2 they were on pages of it, M_1 on all
+    # of them (10.44"): no room for R_4 (REP-1814 «horizontally and vertically cannot fit within location R_4»), or over
+    # its head. A voucher of attached a page (R_4), their head on each of its pages, their sums after them
+    tr = ['  <section name="trailer" width="8.50000" height="11.00000">',
+          '    <body width="8.46875" height="11.00000">',
+          '      <location x="0.00000" y="0.00000"/>']
+    tr += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable')
+    tr += rframe('R_4', 'G_ATT_E', 0.07751, 11.30000, 6.83337, 2.04375, p2, maxrec=1, elastic='variable')
+    tr += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p3, on=ALL)
+    tr += vfield('F_ATT_TITLE', atext('ATT_TITLE'), 0.89000, 11.33000, 4.90000, 0.15625, p4)
+    tr += vline('B_31', 0.25000, 11.53000, 6.59000, p4)
     for n, k, x, y, w in (('F_H_ADATE', 'ATT_DATE', 0.24000, 11.61000, 0.83000),
                           ('F_H_ADOC', 'ATT_DOC', 1.24000, 11.61000, 1.34000),
                           ('F_H_ANET', 'ATT_NET', 2.74000, 11.61000, 1.25000),
                           ('F_H_ATAX', 'ATT_TAX', 4.16000, 11.61000, 1.25000),
                           ('F_H_ATOTAL', 'ATT_TOTAL', 5.57000, 11.61000, 1.25000),
                           ('F_H_ANO', 'ATT_NO', 0.24000, 11.79000, 1.66000)):
-        out += t(n, k, x, y, w, pad=p3, align='end' if k in ('ATT_NET', 'ATT_TAX', 'ATT_TOTAL') else 'start')
-    out += vline('B_32', 0.26000, 12.04000, 6.57000, p3)
-    out.append(p2 + '</frame>')
-    out += rframe('R_4', 'G_ATT_E', 0.07751, 12.15625, 6.83337, 1.18750, p2, elastic='variable')
-    out += frame('M_2_GRPFR1', 0.16000, 12.22000, 6.75000, 1.00000, p3, elastic='variable')
-    out += rframe('R_3', 'G_ATT', 0.16000, 12.22000, 6.75000, 0.33000, p4)
+        tr += vfield(n, atext(k), x, y, w, 0.15625, p4,
+                     align='end' if k in ('ATT_NET', 'ATT_TAX', 'ATT_TOTAL') else 'start')
+    tr += vline('B_32', 0.26000, 12.04000, 6.57000, p4)
+    tr.append(p3 + '</frame>')
+    tr += frame('M_2_GRPFR1', 0.16000, 12.22000, 6.75000, 1.00000, p3, elastic='variable')
+    tr += rframe('R_3', 'G_ATT', 0.16000, 12.22000, 6.75000, 0.33000, p4)
     for n, src, x, y, w, a, m in (('F_ADATE', 'ADATE', 0.24000, 12.22000, 0.83000, 'start', 'DD/MM/YYYY'),
                                   ('F_AKIND', 'AKIND', 1.24000, 12.22000, 0.45000, 'start', None),
                                   ('F_AENTRY', 'AENTRY', 1.74000, 12.22000, 0.83000, 'start', None),
@@ -780,18 +804,27 @@ def build_voucher():
                                   ('F_ATAX', 'ATAX', 4.16000, 12.22000, 1.25000, 'end', VMONEY),
                                   ('F_ATOTAL', 'ATOTAL', 5.57000, 12.22000, 1.25000, 'end', VMONEY),
                                   ('F_ADOC', 'ADOC', 0.24000, 12.39000, 2.40000, 'start', None)):
-        out += vfield(n, src, x, y, w, 0.16000, p5, align=a, mask=m)
-    out.append(p4 + '</repeatingFrame>')
-    out += frame('M_2_FTR1', 0.16000, 12.55000, 6.75000, 0.62000, p4, on=LAST, base='anchoringObject')
-    out += vline('B_34', 0.25000, 12.72000, 6.57000, p5)
-    out += vfield('F_ATT_SUMS', vtext('ATT_SUMS'), 1.26000, 12.81000, 1.20000, 0.15000, p5)
+        tr += vfield(n, src, x, y, w, 0.16000, p5, align=a, mask=m)
+    tr.append(p4 + '</repeatingFrame>')
+    # (their sums once, after the last of them: no «print on» of the last page)
+    tr += frame('M_2_FTR1', 0.16000, 12.55000, 6.75000, 0.62000, p4)
+    tr += vline('B_34', 0.25000, 12.72000, 6.57000, p5)
+    tr += vfield('F_ATT_SUMS', atext('ATT_SUMS'), 1.26000, 12.81000, 1.20000, 0.15000, p5)
     for n, src, x in (('F_S_ANET', 'CS_ATT_NET', 2.74000), ('F_S_ATAX', 'CS_ATT_TAX', 4.16000),
                       ('F_S_ATOTAL', 'CS_ATT_TOTAL', 5.57000)):
-        out += vfield(n, src, x, 12.80000, 1.25000, 0.16000, p5, align='end', mask=VMONEY, bold=True)
-    out += vline('B_35', 0.27000, 13.08000, 6.56000, p5)
-    out += [p4 + '</frame>', p3 + '</frame>', p2 + '</repeatingFrame>', p1 + '</frame>',
-            '        </repeatingFrame>', '      </frame>', '    </body>', '  </section>', '  </layout>',
-            '  <programUnits>']
+        tr += vfield(n, src, x, 12.80000, 1.25000, 0.16000, p5, align='end', mask=VMONEY, bold=True)
+    tr += vline('B_35', 0.27000, 13.08000, 6.56000, p5)
+    tr += [p4 + '</frame>', p3 + '</frame>', p2 + '</repeatingFrame>', p1 + '</frame>', '    </body>', '  </section>']
+    # (the trailer before the main section, as in the XML of PAY_40)
+    i = out.index('  <layout>') + 1
+    out[i:i] = tr
+    for k in ATEXTS:
+        out.extend(['    <function name="%s" returnType="character">' % (atext(k).lower() + 'formula'),
+                    '      <textSource>',
+                    "      <![CDATA[function %sformula return Char is\nbegin\n  return bk_report.voucher_text('%s', "
+                    ":ATT_OF);\nend;]]>" % (atext(k).lower(), k),
+                    '      </textSource>',
+                    '    </function>'])
     for k in VRTEXTS:
         out.extend(['    <function name="%s" returnType="character">' % (vrtext(k).lower() + 'formula'),
                     '      <textSource>',
@@ -806,10 +839,9 @@ def build_voucher():
                     ":ENTRY_ID);\nend;]]>" % (vtext(k).lower(), k),
                     '      </textSource>',
                     '    </function>'])
-    # the format triggers: the cash not printed (as the accounts 38 of R_1FormatTrigger); the attached only when
-    # there are (as M_2_GRPFR2FormatTrigger with SynPar)
-    for n, body in (('f_rowformattrigger', "begin\n  return nvl(:IS_CASH, 'N') <> 'Y';"),
-                    ('f_attformattrigger', 'begin\n  return bk_report.attach_count(:ENTRY_ID) > 0;')):
+    # the format trigger: the cash not printed (as the accounts 38 of R_1FormatTrigger); the attached need none: in
+    # Q_2 only the vouchers that have
+    for n, body in (('f_rowformattrigger', "begin\n  return nvl(:IS_CASH, 'N') <> 'Y';"),):
         out.extend(['    <function name="%s">' % n,
                     '      <textSource>',
                     '      <![CDATA[function %s return boolean is\n%s\nend;]]>' % (n, body),
@@ -818,7 +850,7 @@ def build_voucher():
     out += ['  </programUnits>',
             '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
             '</report>']
-    xml = '\n'.join(wide_fit(r1_down(pay40_places(out)))) + '\n'
+    xml = '\n'.join(wide_fit(r1_down(trailer_up(pay40_places(out))))) + '\n'
     assert all(ord(c) < 128 for c in xml), 'BK_VOUCHER'
     return xml
 
