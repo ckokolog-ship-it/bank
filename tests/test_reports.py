@@ -716,3 +716,15 @@ def test_the_words_of_the_totals_fit_even_a_wide_font():
     for k in ('PG_SUMS', 'RUN_SUMS', 'TO_CARRY', 'FROM_CARRY', 'CONTINUES'):
         w = g.get('CF_V_' + k, g.get('CF_R_' + k))
         assert len(words[k]) * 0.1 <= w, (k, words[k], w)
+
+
+def test_the_pdf_fonts_of_report_builder_on_windows():
+    """windows/builder_pdf_fonts.ps1: the PDF of Report Builder with cour.ttf for Courier New (and its bold first),
+    no alias of it in [ Global ], the fonts of Windows in REPORTS_PATH; ASCII (Windows PowerShell 5: ANSI)"""
+    raw = open(os.path.join(HERE, '..', 'windows', 'builder_pdf_fonts.ps1'), 'rb').read()
+    raw.decode('ascii')
+    t = raw.decode('ascii')
+    assert """'"Courier New"...Bold' = 'courbd.ttf'; '"Courier New"' = 'cour.ttf'""" in t
+    assert t.index('"Courier New"...Bold') < t.index("'\"Courier New\"' = 'cour.ttf'")
+    for s in ("$section -eq 'Global'", "PDF:Subset", "'REPORTS_PATH'", "REPORTS_ENHANCED_SUBSET", '.bak', '-Check'):
+        assert s in t, s
