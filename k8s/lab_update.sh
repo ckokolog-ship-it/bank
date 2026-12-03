@@ -204,6 +204,12 @@ if [ -n "${CHANGED[propo]:-}" ] && changed_in propo db/; then
     echo "       (else by hand: sqlplus propo@PROPOPDB @db/PROPO_SCHEMA.sql on db1)"
   fi
 fi
+if [ -n "${CHANGED[bank]:-}" ] && changed_in bank reports/; then
+  # (the .rdf of the Reports Server were compiled against the package of before: an old one with a new BK_REPORT
+  # is REP-1247, uncompiled program units)
+  echo "== [!] the bank: its reports/ changed -- those by hand, as oracle with X11 (a screen):"
+  echo "   cd ~/bank/reports && ./build_reports.sh"
+fi
 if [ -n "${CHANGED[bank]:-}" ] && changed_in bank forms/; then
   echo "== [!] the bank: its forms/ changed -- those by hand (they need a screen: a session as oracle with X11,"
   echo "   ~/bank/forms/build_forms.sh; the reports ~/bank/reports/build_reports.sh)"

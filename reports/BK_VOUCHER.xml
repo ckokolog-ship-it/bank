@@ -2,888 +2,661 @@
 <report name="bk_voucher" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">
   <data>
     <userParameter name="P_ENTRY" datatype="number" width="12"/>
-    <dataSource name="Q_LINES">
+    <userParameter name="P_DAY" datatype="character" width="10"/>
+    <userParameter name="P_BRANCH" datatype="character" width="4"/>
+    <userParameter name="P_FROM" datatype="number" width="12"/>
+    <userParameter name="P_TO" datatype="number" width="12"/>
+    <dataSource name="Q_1">
       <select>
-      <![CDATA[select seq, code, descr, descr2, cur, debit_cur, credit_cur, debit, credit, is_cash, prior_debit, prior_credit, cum_debit, cum_credit
-from table(bk_report.voucher_rows(:P_ENTRY))
-order by seq]]>
+      <![CDATA[select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, r.amount_grd, r.is_cash
+from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.voucher_rows(v.entry_id)) r
+order by v.entry_id, r.seq]]>
       </select>
+      <group name="G_ENT">
+        <dataItem name="ENTRY_ID" datatype="number" columnOrder="11" width="22" defaultLabel="Entry_Id">
+          <dataDescriptor expression="v.entry_id" descriptiveExpression="ENTRY_ID" order="1" width="22"/>
+        </dataItem>
+        <dataItem name="BOOK_DATE" datatype="date" columnOrder="12" width="9" defaultLabel="Book_Date">
+          <dataDescriptor expression="v.book_date" descriptiveExpression="BOOK_DATE" order="2" width="9"/>
+        </dataItem>
+        <dataItem name="TOTAL" datatype="number" columnOrder="13" width="22" defaultLabel="Total">
+          <dataDescriptor expression="v.total" descriptiveExpression="TOTAL" order="3" width="22"/>
+        </dataItem>
+        <dataItem name="TOTAL_GRD" datatype="number" columnOrder="14" width="22" defaultLabel="Total_Grd">
+          <dataDescriptor expression="v.total_grd" descriptiveExpression="TOTAL_GRD" order="4" width="22"/>
+        </dataItem>
+        <formula name="CF_V_BANK" source="cf_v_bankformula" datatype="character" width="1000"/>
+        <formula name="CF_V_BANK_FULL" source="cf_v_bank_fullformula" datatype="character" width="1000"/>
+        <formula name="CF_V_BANK_ID" source="cf_v_bank_idformula" datatype="character" width="1000"/>
+        <formula name="CF_V_L_STORE" source="cf_v_l_storeformula" datatype="character" width="1000"/>
+        <formula name="CF_V_STORE" source="cf_v_storeformula" datatype="character" width="1000"/>
+        <formula name="CF_V_L_DEPT" source="cf_v_l_deptformula" datatype="character" width="1000"/>
+        <formula name="CF_V_DEPT" source="cf_v_deptformula" datatype="character" width="1000"/>
+        <formula name="CF_V_TITLE" source="cf_v_titleformula" datatype="character" width="1000"/>
+        <formula name="CF_V_NO" source="cf_v_noformula" datatype="character" width="1000"/>
+        <formula name="CF_V_SERIES" source="cf_v_seriesformula" datatype="character" width="1000"/>
+        <formula name="CF_V_PARNO" source="cf_v_parnoformula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE0" source="cf_v_line0formula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE1" source="cf_v_line1formula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE2" source="cf_v_line2formula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE3" source="cf_v_line3formula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE4" source="cf_v_line4formula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE5" source="cf_v_line5formula" datatype="character" width="1000"/>
+        <formula name="CF_V_LINE6" source="cf_v_line6formula" datatype="character" width="1000"/>
+        <formula name="CF_V_AITIOL" source="cf_v_aitiolformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_ACC" source="cf_v_h_accformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_DESCR" source="cf_v_h_descrformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_AXIA" source="cf_v_h_axiaformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_EUR" source="cf_v_h_eurformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_DRX" source="cf_v_h_drxformula" datatype="character" width="1000"/>
+        <formula name="CF_V_TOTAL" source="cf_v_totalformula" datatype="character" width="1000"/>
+        <formula name="CF_V_WORDS_GRD" source="cf_v_words_grdformula" datatype="character" width="1000"/>
+        <formula name="CF_V_WORDS_EUR" source="cf_v_words_eurformula" datatype="character" width="1000"/>
+        <formula name="CF_V_SIGN1" source="cf_v_sign1formula" datatype="character" width="1000"/>
+        <formula name="CF_V_SIGN2" source="cf_v_sign2formula" datatype="character" width="1000"/>
+        <formula name="CF_V_PLACE" source="cf_v_placeformula" datatype="character" width="1000"/>
+        <formula name="CF_V_CHECKED" source="cf_v_checkedformula" datatype="character" width="1000"/>
+        <formula name="CF_V_BOOKED" source="cf_v_bookedformula" datatype="character" width="1000"/>
+        <formula name="CF_V_CONTINUES" source="cf_v_continuesformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_TITLE" source="cf_v_att_titleformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_DATE" source="cf_v_att_dateformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_DOC" source="cf_v_att_docformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_NET" source="cf_v_att_netformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_TAX" source="cf_v_att_taxformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_TOTAL" source="cf_v_att_totalformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_NO" source="cf_v_att_noformula" datatype="character" width="1000"/>
+        <formula name="CF_V_ATT_SUMS" source="cf_v_att_sumsformula" datatype="character" width="1000"/>
+      </group>
       <group name="G_LINES">
-        <dataItem name="SEQ" datatype="number" columnOrder="11" width="22" defaultLabel="Seq">
-          <dataDescriptor expression="seq" descriptiveExpression="SEQ" order="1" width="22"/>
+        <dataItem name="SEQ" datatype="number" columnOrder="15" width="22" defaultLabel="Seq">
+          <dataDescriptor expression="r.seq" descriptiveExpression="SEQ" order="5" width="22"/>
         </dataItem>
-        <dataItem name="CODE" datatype="vchar2" columnOrder="12" width="34" defaultLabel="Code">
-          <dataDescriptor expression="code" descriptiveExpression="CODE" order="2" width="34"/>
+        <dataItem name="CODE" datatype="vchar2" columnOrder="16" width="34" defaultLabel="Code">
+          <dataDescriptor expression="r.code" descriptiveExpression="CODE" order="6" width="34"/>
         </dataItem>
-        <dataItem name="DESCR" datatype="vchar2" columnOrder="13" width="300" defaultLabel="Descr">
-          <dataDescriptor expression="descr" descriptiveExpression="DESCR" order="3" width="300"/>
+        <dataItem name="DESCR" datatype="vchar2" columnOrder="17" width="300" defaultLabel="Descr">
+          <dataDescriptor expression="r.descr" descriptiveExpression="DESCR" order="7" width="300"/>
         </dataItem>
-        <dataItem name="DESCR2" datatype="vchar2" columnOrder="14" width="300" defaultLabel="Descr2">
-          <dataDescriptor expression="descr2" descriptiveExpression="DESCR2" order="4" width="300"/>
+        <dataItem name="AXIA" datatype="vchar2" columnOrder="18" width="30" defaultLabel="Axia">
+          <dataDescriptor expression="r.axia" descriptiveExpression="AXIA" order="8" width="30"/>
         </dataItem>
-        <dataItem name="CUR" datatype="vchar2" columnOrder="15" width="3" defaultLabel="Cur">
-          <dataDescriptor expression="cur" descriptiveExpression="CUR" order="5" width="3"/>
+        <dataItem name="AMOUNT" datatype="number" columnOrder="19" width="22" defaultLabel="Amount">
+          <dataDescriptor expression="r.amount" descriptiveExpression="AMOUNT" order="9" width="22"/>
         </dataItem>
-        <dataItem name="DEBIT_CUR" datatype="number" columnOrder="16" width="22" defaultLabel="Debit_Cur">
-          <dataDescriptor expression="debit_cur" descriptiveExpression="DEBIT_CUR" order="6" width="22"/>
+        <dataItem name="AMOUNT_GRD" datatype="number" columnOrder="20" width="22" defaultLabel="Amount_Grd">
+          <dataDescriptor expression="r.amount_grd" descriptiveExpression="AMOUNT_GRD" order="10" width="22"/>
         </dataItem>
-        <dataItem name="CREDIT_CUR" datatype="number" columnOrder="17" width="22" defaultLabel="Credit_Cur">
-          <dataDescriptor expression="credit_cur" descriptiveExpression="CREDIT_CUR" order="7" width="22"/>
-        </dataItem>
-        <dataItem name="DEBIT" datatype="number" columnOrder="18" width="22" defaultLabel="Debit">
-          <dataDescriptor expression="debit" descriptiveExpression="DEBIT" order="8" width="22"/>
-        </dataItem>
-        <dataItem name="CREDIT" datatype="number" columnOrder="19" width="22" defaultLabel="Credit">
-          <dataDescriptor expression="credit" descriptiveExpression="CREDIT" order="9" width="22"/>
-        </dataItem>
-        <dataItem name="IS_CASH" datatype="vchar2" columnOrder="20" width="1" defaultLabel="Is_Cash">
-          <dataDescriptor expression="is_cash" descriptiveExpression="IS_CASH" order="10" width="1"/>
-        </dataItem>
-        <dataItem name="PRIOR_DEBIT" datatype="number" columnOrder="21" width="22" defaultLabel="Prior_Debit">
-          <dataDescriptor expression="prior_debit" descriptiveExpression="PRIOR_DEBIT" order="11" width="22"/>
-        </dataItem>
-        <dataItem name="PRIOR_CREDIT" datatype="number" columnOrder="22" width="22" defaultLabel="Prior_Credit">
-          <dataDescriptor expression="prior_credit" descriptiveExpression="PRIOR_CREDIT" order="12" width="22"/>
-        </dataItem>
-        <dataItem name="CUM_DEBIT" datatype="number" columnOrder="23" width="22" defaultLabel="Cum_Debit">
-          <dataDescriptor expression="cum_debit" descriptiveExpression="CUM_DEBIT" order="13" width="22"/>
-        </dataItem>
-        <dataItem name="CUM_CREDIT" datatype="number" columnOrder="24" width="22" defaultLabel="Cum_Credit">
-          <dataDescriptor expression="cum_credit" descriptiveExpression="CUM_CREDIT" order="14" width="22"/>
+        <dataItem name="IS_CASH" datatype="vchar2" columnOrder="21" width="1" defaultLabel="Is_Cash">
+          <dataDescriptor expression="r.is_cash" descriptiveExpression="IS_CASH" order="11" width="1"/>
         </dataItem>
       </group>
     </dataSource>
-    <dataSource name="Q_ATT">
+    <dataSource name="Q_2">
       <select>
-      <![CDATA[select seq aseq, adate, entry_id aentry, doc adoc, net anet, tax atax, total atotal
-from table(bk_report.attach_rows(:P_ENTRY))
-order by seq]]>
+      <![CDATA[select v.entry_id att_of, a.seq aseq, a.adate, a.kind akind, a.entry_id aentry, a.doc adoc, a.net anet, a.tax atax, a.total atotal
+from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.attach_rows(v.entry_id)) a]]>
       </select>
+      <group name="G_ATT_E">
+        <dataItem name="ATT_OF" datatype="number" columnOrder="11" width="22" defaultLabel="Att_Of">
+          <dataDescriptor expression="v.entry_id" descriptiveExpression="ATT_OF" order="1" width="22"/>
+        </dataItem>
+        <summary name="CS_ATT_NET" source="ANET" function="sum" width="22" precision="15" scale="2" reset="G_ATT_E" compute="report"/>
+        <summary name="CS_ATT_TAX" source="ATAX" function="sum" width="22" precision="15" scale="2" reset="G_ATT_E" compute="report"/>
+        <summary name="CS_ATT_TOTAL" source="ATOTAL" function="sum" width="22" precision="15" scale="2" reset="G_ATT_E" compute="report"/>
+      </group>
       <group name="G_ATT">
-        <dataItem name="ASEQ" datatype="number" columnOrder="11" width="22" defaultLabel="Aseq">
-          <dataDescriptor expression="seq" descriptiveExpression="ASEQ" order="1" width="22"/>
+        <dataItem name="ASEQ" datatype="number" columnOrder="12" width="22" defaultLabel="Aseq">
+          <dataDescriptor expression="a.seq" descriptiveExpression="ASEQ" order="2" width="22"/>
         </dataItem>
-        <dataItem name="ADATE" datatype="date" columnOrder="12" width="9" defaultLabel="Adate">
-          <dataDescriptor expression="adate" descriptiveExpression="ADATE" order="2" width="9"/>
+        <dataItem name="ADATE" datatype="date" columnOrder="13" width="9" defaultLabel="Adate">
+          <dataDescriptor expression="a.adate" descriptiveExpression="ADATE" order="3" width="9"/>
         </dataItem>
-        <dataItem name="AENTRY" datatype="number" columnOrder="13" width="22" defaultLabel="Aentry">
-          <dataDescriptor expression="entry_id" descriptiveExpression="AENTRY" order="3" width="22"/>
+        <dataItem name="AKIND" datatype="vchar2" columnOrder="14" width="3" defaultLabel="Akind">
+          <dataDescriptor expression="a.kind" descriptiveExpression="AKIND" order="4" width="3"/>
         </dataItem>
-        <dataItem name="ADOC" datatype="vchar2" columnOrder="14" width="100" defaultLabel="Adoc">
-          <dataDescriptor expression="doc" descriptiveExpression="ADOC" order="4" width="100"/>
+        <dataItem name="AENTRY" datatype="number" columnOrder="15" width="22" defaultLabel="Aentry">
+          <dataDescriptor expression="a.entry_id" descriptiveExpression="AENTRY" order="5" width="22"/>
         </dataItem>
-        <dataItem name="ANET" datatype="number" columnOrder="15" width="22" defaultLabel="Anet">
-          <dataDescriptor expression="net" descriptiveExpression="ANET" order="5" width="22"/>
+        <dataItem name="ADOC" datatype="vchar2" columnOrder="16" width="100" defaultLabel="Adoc">
+          <dataDescriptor expression="a.doc" descriptiveExpression="ADOC" order="6" width="100"/>
         </dataItem>
-        <dataItem name="ATAX" datatype="number" columnOrder="16" width="22" defaultLabel="Atax">
-          <dataDescriptor expression="tax" descriptiveExpression="ATAX" order="6" width="22"/>
+        <dataItem name="ANET" datatype="number" columnOrder="17" width="22" defaultLabel="Anet">
+          <dataDescriptor expression="a.net" descriptiveExpression="ANET" order="7" width="22"/>
         </dataItem>
-        <dataItem name="ATOTAL" datatype="number" columnOrder="17" width="22" defaultLabel="Atotal">
-          <dataDescriptor expression="total" descriptiveExpression="ATOTAL" order="7" width="22"/>
+        <dataItem name="ATAX" datatype="number" columnOrder="18" width="22" defaultLabel="Atax">
+          <dataDescriptor expression="a.tax" descriptiveExpression="ATAX" order="8" width="22"/>
+        </dataItem>
+        <dataItem name="ATOTAL" datatype="number" columnOrder="19" width="22" defaultLabel="Atotal">
+          <dataDescriptor expression="a.total" descriptiveExpression="ATOTAL" order="9" width="22"/>
         </dataItem>
       </group>
     </dataSource>
-    <summary name="CS_PF_DEBIT" source="PRIOR_DEBIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
-    <summary name="CS_PF_CREDIT" source="PRIOR_CREDIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
-    <summary name="CS_PL_DEBIT" source="CUM_DEBIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
-    <summary name="CS_PL_CREDIT" source="CUM_CREDIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
-    <summary name="CS_T_DEBIT" source="DEBIT" function="sum" width="22" precision="15" scale="2" reset="report" compute="report"/>
-    <summary name="CS_T_CREDIT" source="CREDIT" function="sum" width="22" precision="15" scale="2" reset="report" compute="report"/>
-    <summary name="CS_PL_SEQ" source="SEQ" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
-    <summary name="CS_N" source="SEQ" function="count" width="22" precision="15" scale="2" reset="report" compute="report"/>
-    <summary name="CS_ATT_NET" source="ANET" function="sum" width="22" precision="15" scale="2" reset="report" compute="report"/>
-    <summary name="CS_ATT_TAX" source="ATAX" function="sum" width="22" precision="15" scale="2" reset="report" compute="report"/>
-    <summary name="CS_ATT_TOTAL" source="ATOTAL" function="sum" width="22" precision="15" scale="2" reset="report" compute="report"/>
-    <formula name="CF_V_TITLE" source="cf_v_titleformula" datatype="character" width="1000"/>
-    <formula name="CF_V_STORE" source="cf_v_storeformula" datatype="character" width="1000"/>
-    <formula name="CF_V_DEPT" source="cf_v_deptformula" datatype="character" width="1000"/>
-    <formula name="CF_V_DATE" source="cf_v_dateformula" datatype="character" width="1000"/>
-    <formula name="CF_V_NO" source="cf_v_noformula" datatype="character" width="1000"/>
-    <formula name="CF_V_SERIES" source="cf_v_seriesformula" datatype="character" width="1000"/>
-    <formula name="CF_V_PARNO" source="cf_v_parnoformula" datatype="character" width="1000"/>
-    <formula name="CF_V_AITIOL" source="cf_v_aitiolformula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE0" source="cf_v_line0formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE1" source="cf_v_line1formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE2" source="cf_v_line2formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE3" source="cf_v_line3formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE4" source="cf_v_line4formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE5" source="cf_v_line5formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE6" source="cf_v_line6formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE7" source="cf_v_line7formula" datatype="character" width="1000"/>
-    <formula name="CF_V_LINE8" source="cf_v_line8formula" datatype="character" width="1000"/>
-    <formula name="CF_V_TOTAL" source="cf_v_totalformula" datatype="character" width="1000"/>
-    <formula name="CF_V_WORDS_EUR" source="cf_v_words_eurformula" datatype="character" width="1000"/>
-    <formula name="CF_V_WORDS_GRD" source="cf_v_words_grdformula" datatype="character" width="1000"/>
-    <formula name="CF_V_SIGN1" source="cf_v_sign1formula" datatype="character" width="1000"/>
-    <formula name="CF_V_SIGN2" source="cf_v_sign2formula" datatype="character" width="1000"/>
-    <formula name="CF_V_PLACE" source="cf_v_placeformula" datatype="character" width="1000"/>
-    <formula name="CF_V_CHECKED" source="cf_v_checkedformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ID" source="cf_v_idformula" datatype="character" width="1000"/>
-    <formula name="CF_V_RECEIVED" source="cf_v_receivedformula" datatype="character" width="1000"/>
-    <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="1000"/>
-    <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="1000"/>
-    <formula name="CF_V_CONTINUES" source="cf_v_continuesformula" datatype="character" width="1000"/>
-    <formula name="CF_V_PAGE" source="cf_v_pageformula" datatype="character" width="1000"/>
-    <formula name="CF_V_OF" source="cf_v_offormula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_TITLE" source="cf_v_att_titleformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_DATE" source="cf_v_att_dateformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_NO" source="cf_v_att_noformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_DOC" source="cf_v_att_docformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_NET" source="cf_v_att_netformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_TAX" source="cf_v_att_taxformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_TOTAL" source="cf_v_att_totalformula" datatype="character" width="1000"/>
-    <formula name="CF_V_ATT_SUMS" source="cf_v_att_sumsformula" datatype="character" width="1000"/>
+    <link parentGroup="G_ENT" parentColumn="ENTRY_ID" childQuery="Q_2" childColumn="ATT_OF" condition="eq" sqlClause="where"/>
   </data>
   <layout>
-  <section name="main" width="8.27000" height="11.69000">
-    <body width="7.47000" height="6.92000">
-      <location x="0.40000" y="4.02000"/>
-      <frame name="M_LINES">
-        <geometryInfo x="0.00000" y="0.00000" width="7.30000" height="2.25000"/>
+  <section name="main" width="8.50000" height="11.00000">
+    <body width="8.46875" height="11.00000">
+      <location x="0.00000" y="0.00000"/>
+      <frame name="M_2_GRPFR">
+        <geometryInfo x="0.02075" y="0.01038" width="6.98962" height="21.72949"/>
         <generalLayout verticalElasticity="variable"/>
-        <repeatingFrame name="R_LINES" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
-          <geometryInfo x="0.00000" y="0.00000" width="7.30000" height="0.32000"/>
-          <generalLayout verticalElasticity="expand"/>
-          <advancedLayout formatTrigger="f_rowformattrigger"/>
-          <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="0.00000" y="0.01000" width="2.26667" height="0.15000"/>
-          </field>
-          <field name="F_CUR" source="CUR" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="2.33333" y="0.01000" width="0.26667" height="0.15000"/>
-          </field>
-          <field name="F_DEBIT_CUR" source="DEBIT_CUR" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="2.60000" y="0.01000" width="0.93333" height="0.15000"/>
-          </field>
-          <field name="F_CREDIT_CUR" source="CREDIT_CUR" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="3.53333" y="0.01000" width="0.93333" height="0.15000"/>
-          </field>
-          <field name="F_DEBIT" source="DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="4.46667" y="0.01000" width="1.06667" height="0.15000"/>
-          </field>
-          <field name="F_CREDIT" source="CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="5.53333" y="0.01000" width="0.93333" height="0.15000"/>
-          </field>
-          <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="0.26667" y="0.16000" width="2.00000" height="0.15000"/>
-          </field>
-          <field name="F_DESCR2" source="DESCR2" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Courier" size="8"/>
-            <geometryInfo x="2.33333" y="0.16000" width="4.13333" height="0.15000"/>
-          </field>
+        <repeatingFrame name="R_2" source="G_ENT" printDirection="down" maxRecordsPerPage="1" minWidowRecords="1" columnMode="no">
+          <geometryInfo x="0.04175" y="0.03125" width="6.90613" height="21.56287"/>
+          <generalLayout verticalElasticity="variable"/>
+          <advancedLayout printObjectOnPage="firstPage" basePrintingOn="enclosingObject"/>
+          <frame name="M_1">
+            <geometryInfo x="0.13513" y="0.22876" width="6.67737" height="10.43787"/>
+            <generalLayout pageProtect="yes" verticalElasticity="variable"/>
+            <advancedLayout printObjectOnPage="firstPage" basePrintingOn="enclosingObject"/>
+            <visualSettings lineWidth="1" linePattern="solid"/>
+            <field name="F_BANK" source="CF_V_BANK" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="0.36255" width="2.06250" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_BANK_FULL" source="CF_V_BANK_FULL" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="3.62000" y="0.34167" width="2.58000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_BANK_ID" source="CF_V_BANK_ID" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="3.62000" y="0.51000" width="3.00000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_L_STORE" source="CF_V_L_STORE" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="0.67505" width="0.85000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_STORE" source="CF_V_STORE" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="1.21000" y="0.67505" width="3.29000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_L_DEPT" source="CF_V_L_DEPT" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="0.85205" width="0.85000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_DEPT" source="CF_V_DEPT" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="1.21000" y="0.85205" width="2.50000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <frame name="M_4">
+              <geometryInfo x="1.09058" y="1.12317" width="4.10413" height="0.21875"/>
+              <generalLayout horizontalElasticity="variable"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <field name="F_TITLE" source="CF_V_TITLE" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="9" bold="yes"/>
+                <geometryInfo x="1.13232" y="1.17517" width="4.02075" height="0.14587"/>
+              </field>
+            </frame>
+            <field name="F_NO" source="CF_V_NO" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="1.51062" width="2.50000" height="0.16675"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_SERIES" source="CF_V_SERIES" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="2.91000" y="1.51062" width="2.05000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_PARNO" source="CF_V_PARNO" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="5.02000" y="1.51100" width="1.65000" height="0.14000"/>
+            </field>
+            <field name="F_LINE0" source="CF_V_LINE0" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="1.68909" width="6.32336" height="0.12463"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+            </field>
+            <field name="F_LINE1" source="CF_V_LINE1" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="1.84534" width="6.32336" height="0.12463"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <field name="F_LINE2" source="CF_V_LINE2" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="2.02200" width="6.32336" height="0.12463"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <field name="F_LINE3" source="CF_V_LINE3" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="2.18800" width="6.32336" height="0.12463"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <field name="F_LINE4" source="CF_V_LINE4" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="2.35400" width="6.32336" height="0.12463"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <field name="F_LINE5" source="CF_V_LINE5" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="2.52100" width="6.32336" height="0.12463"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <line name="B_27" arrow="none">
+              <geometryInfo x="0.19812" y="2.70837" width="6.54150" height="0.00000"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings linePattern="solid"/>
+              <points>
+                <point x="0.19812" y="2.70837"/>
+                <point x="6.73962" y="2.70837"/>
+              </points>
+            </line>
+            <field name="F_AITIOL" source="CF_V_AITIOL" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="2.43274" y="2.85413" width="1.66663" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <line name="B_29" arrow="none">
+              <geometryInfo x="0.20825" y="3.08240" width="6.54175" height="0.00000"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings linePattern="solid"/>
+              <points>
+                <point x="0.20825" y="3.08240"/>
+                <point x="6.75000" y="3.08240"/>
+              </points>
+            </line>
+            <field name="F_LINE6" source="CF_V_LINE6" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32251" y="3.15100" width="6.32336" height="0.28000"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <visualSettings fillBackgroundColor="gray"/>
+            </field>
+            <line name="B_22" arrow="none">
+              <geometryInfo x="0.14209" y="3.55017" width="6.60791" height="0.00000"/>
+              <visualSettings linePattern="solid"/>
+              <points>
+                <point x="0.14209" y="3.55017"/>
+                <point x="6.75000" y="3.55017"/>
+              </points>
+            </line>
+            <frame name="M_3">
+              <geometryInfo x="0.14209" y="3.58800" width="6.58000" height="0.27000"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <field name="F_H_ACC" source="CF_V_H_ACC" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="0.32251" y="3.64800" width="1.58000" height="0.13000"/>
+              </field>
+              <field name="F_H_DESCR" source="CF_V_H_DESCR" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="2.03000" y="3.64800" width="0.80000" height="0.13000"/>
+              </field>
+              <field name="F_H_AXIA" source="CF_V_H_AXIA" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="2.88000" y="3.63800" width="0.45000" height="0.13000"/>
+              </field>
+              <field name="F_H_EUR" source="CF_V_H_EUR" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="4.63000" y="3.65900" width="0.58000" height="0.13000"/>
+              </field>
+              <field name="F_H_DRX" source="CF_V_H_DRX" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="6.05000" y="3.63800" width="0.58000" height="0.13000"/>
+              </field>
+            </frame>
+            <line name="B_23" arrow="none">
+              <geometryInfo x="0.14209" y="3.92419" width="6.58704" height="0.00000"/>
+              <visualSettings linePattern="solid"/>
+              <points>
+                <point x="0.14209" y="3.92419"/>
+                <point x="6.72913" y="3.92419"/>
+              </points>
+            </line>
+            <frame name="M_5">
+              <geometryInfo x="0.14600" y="6.81250" width="6.61438" height="0.47473"/>
+            </frame>
+            <frame name="M_1_GRPFR">
+              <geometryInfo x="0.14209" y="4.01538" width="6.61000" height="2.67000"/>
+              <repeatingFrame name="R_1" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
+                <geometryInfo x="0.14905" y="4.04016" width="6.59399" height="0.45789"/>
+                <advancedLayout formatTrigger="f_rowformattrigger"/>
+                <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="0.32000" y="4.16000" width="1.59000" height="0.14000"/>
+                  <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+                </field>
+                <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="2.03000" y="4.16100" width="1.76000" height="0.14000"/>
+                  <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+                </field>
+                <field name="F_AXIA" source="AXIA" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="2.90000" y="4.32100" width="0.87000" height="0.12000"/>
+                </field>
+                <field name="F_AMOUNT" source="AMOUNT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="3.91000" y="4.15300" width="1.30000" height="0.13000"/>
+                  <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+                </field>
+                <field name="F_AMOUNT_GRD" source="AMOUNT_GRD" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNNNGNN0">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="5.33000" y="4.15200" width="1.30000" height="0.13000"/>
+                  <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+                </field>
+                <line name="B_24" arrow="none">
+                  <geometryInfo x="0.14209" y="4.06100" width="6.57000" height="0.00000"/>
+                  <visualSettings linePattern="solid"/>
+                  <points>
+                    <point x="0.14209" y="4.06100"/>
+                    <point x="6.71209" y="4.06100"/>
+                  </points>
+                </line>
+                <line name="B_25" arrow="none">
+                  <geometryInfo x="0.14209" y="4.45600" width="6.58000" height="0.00000"/>
+                  <visualSettings linePattern="solid"/>
+                  <points>
+                    <point x="0.14209" y="4.45600"/>
+                    <point x="6.72209" y="4.45600"/>
+                  </points>
+                </line>
+              </repeatingFrame>
+            </frame>
+            <line name="B_26" arrow="none">
+              <geometryInfo x="0.14600" y="6.87012" width="4.42688" height="0.00000"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="23" childEdgePercent="39"/>
+              </advancedLayout>
+              <visualSettings linePattern="solid"/>
+              <points>
+                <point x="0.14600" y="6.87012"/>
+                <point x="4.57288" y="6.87012"/>
+              </points>
+            </line>
+            <text name="B_8" minWidowLines="1">
+              <textSettings spacing="0"/>
+              <geometryInfo x="4.58081" y="6.85413" width="2.16663" height="0.09375"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
+              </advancedLayout>
+              <textSegment>
+                <font face="Courier" size="7"/>
+                <string>
+                <![CDATA[--------------------------]]>
+                </string>
+              </textSegment>
+            </text>
+            <text name="B_9" minWidowLines="1">
+              <textSettings spacing="0"/>
+              <geometryInfo x="3.18909" y="7.00000" width="0.08337" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="61" childEdgePercent="47"/>
+              </advancedLayout>
+              <textSegment>
+                <font face="Courier" size="7"/>
+                <string>
+                <![CDATA[!]]>
+                </string>
+              </textSegment>
+            </text>
+            <field name="F_TOTAL" source="CF_V_TOTAL" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="3.35449" y="6.97913" width="0.50000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="64"/>
+              </advancedLayout>
+            </field>
+            <field name="F_TOTAL_EUR" source="TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+              <font face="Courier" size="7" bold="yes"/>
+              <geometryInfo x="3.91000" y="6.97913" width="1.30920" height="0.13843"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="84" childEdgePercent="46"/>
+              </advancedLayout>
+            </field>
+            <field name="F_TOTAL_GRD" source="TOTAL_GRD" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNNNGNN0">
+              <font face="Courier" size="7" bold="yes"/>
+              <geometryInfo x="5.31592" y="6.97913" width="1.30920" height="0.13843"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="96" childEdgePercent="91"/>
+              </advancedLayout>
+            </field>
+            <text name="B_10" minWidowLines="1">
+              <textSettings spacing="0"/>
+              <geometryInfo x="3.22937" y="7.12524" width="3.52063" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
+              </advancedLayout>
+              <textSegment>
+                <font face="Courier" size="7"/>
+                <string>
+                <![CDATA[------------------------------------------]]>
+                </string>
+              </textSegment>
+            </text>
+            <field name="F_WORDS_GRD" source="CF_V_WORDS_GRD" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32288" y="7.35278" width="6.43750" height="0.51184"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="43" childEdgePercent="50"/>
+              </advancedLayout>
+            </field>
+            <field name="F_WORDS_EUR" source="CF_V_WORDS_EUR" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.32288" y="7.98600" width="6.43750" height="0.51184"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="28" childEdgePercent="35"/>
+              </advancedLayout>
+            </field>
+            <field name="F_SIGN1" source="CF_V_SIGN1" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="1.94000" y="8.84300" width="1.00000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="14" childEdgePercent="50"/>
+              </advancedLayout>
+            </field>
+            <field name="F_SIGN2" source="CF_V_SIGN2" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="3.42000" y="8.84300" width="0.80000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="31" childEdgePercent="25"/>
+              </advancedLayout>
+            </field>
+            <field name="F_PLACE" source="CF_V_PLACE" minWidowLines="1" spacing="0" alignment="end">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="4.30000" y="8.84800" width="1.00000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="50" childEdgePercent="43"/>
+              </advancedLayout>
+            </field>
+            <field name="F_DAY" source="BOOK_DATE" minWidowLines="1" spacing="0" alignment="start" formatMask="DD/MM/YYYY">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="5.35693" y="8.84009" width="1.24963" height="0.17456"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="54" childEdgePercent="17"/>
+              </advancedLayout>
+            </field>
+            <field name="F_CHECKED" source="CF_V_CHECKED" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="5.42000" y="9.03600" width="0.80000" height="0.15625"/>
+              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="52" childEdgePercent="9"/>
+              </advancedLayout>
+            </field>
+            <field name="F_BOOKED" source="CF_V_BOOKED" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="0.26062" y="10.17712" width="3.00000" height="0.15625"/>
+            </field>
+            <field name="F_CONTINUES" source="CF_V_CONTINUES" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier" size="7"/>
+              <geometryInfo x="1.61279" y="10.33069" width="3.83337" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
+              </advancedLayout>
+            </field>
+          </frame>
+          <frame name="M_2_GRPFR2">
+            <geometryInfo x="0.07751" y="11.16602" width="6.83337" height="2.31250"/>
+            <generalLayout verticalElasticity="variable"/>
+            <advancedLayout formatTrigger="f_attformattrigger"/>
+            <frame name="M_2_HDR1">
+              <geometryInfo x="0.16000" y="11.31000" width="6.75000" height="0.81000"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <field name="F_ATT_TITLE" source="CF_V_ATT_TITLE" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="0.89000" y="11.33000" width="4.90000" height="0.15625"/>
+              </field>
+              <line name="B_31" arrow="none">
+                <geometryInfo x="0.25000" y="11.53000" width="6.59000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="0.25000" y="11.53000"/>
+                  <point x="6.84000" y="11.53000"/>
+                </points>
+              </line>
+              <field name="F_H_ADATE" source="CF_V_ATT_DATE" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="0.24000" y="11.61000" width="0.83000" height="0.15625"/>
+              </field>
+              <field name="F_H_ADOC" source="CF_V_ATT_DOC" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="1.24000" y="11.61000" width="1.34000" height="0.15625"/>
+              </field>
+              <field name="F_H_ANET" source="CF_V_ATT_NET" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="2.74000" y="11.61000" width="1.25000" height="0.15625"/>
+              </field>
+              <field name="F_H_ATAX" source="CF_V_ATT_TAX" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="4.16000" y="11.61000" width="1.25000" height="0.15625"/>
+              </field>
+              <field name="F_H_ATOTAL" source="CF_V_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="5.57000" y="11.61000" width="1.25000" height="0.15625"/>
+              </field>
+              <field name="F_H_ANO" source="CF_V_ATT_NO" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="0.24000" y="11.79000" width="1.66000" height="0.15625"/>
+              </field>
+              <line name="B_32" arrow="none">
+                <geometryInfo x="0.26000" y="12.04000" width="6.57000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="0.26000" y="12.04000"/>
+                  <point x="6.83000" y="12.04000"/>
+                </points>
+              </line>
+            </frame>
+            <repeatingFrame name="R_4" source="G_ATT_E" printDirection="down" minWidowRecords="1" columnMode="no">
+              <geometryInfo x="0.07751" y="12.15625" width="6.83337" height="1.18750"/>
+              <generalLayout verticalElasticity="variable"/>
+              <frame name="M_2_GRPFR1">
+                <geometryInfo x="0.16000" y="12.22000" width="6.75000" height="1.00000"/>
+                <generalLayout verticalElasticity="variable"/>
+                <repeatingFrame name="R_3" source="G_ATT" printDirection="down" minWidowRecords="1" columnMode="no">
+                  <geometryInfo x="0.16000" y="12.22000" width="6.75000" height="0.33000"/>
+                  <field name="F_ADATE" source="ADATE" minWidowLines="1" spacing="0" alignment="start" formatMask="DD/MM/YYYY">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="0.24000" y="12.22000" width="0.83000" height="0.16000"/>
+                  </field>
+                  <field name="F_AKIND" source="AKIND" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="1.24000" y="12.22000" width="0.45000" height="0.16000"/>
+                  </field>
+                  <field name="F_AENTRY" source="AENTRY" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="1.74000" y="12.22000" width="0.83000" height="0.16000"/>
+                  </field>
+                  <field name="F_ANET" source="ANET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="2.74000" y="12.22000" width="1.25000" height="0.16000"/>
+                  </field>
+                  <field name="F_ATAX" source="ATAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="4.16000" y="12.22000" width="1.25000" height="0.16000"/>
+                  </field>
+                  <field name="F_ATOTAL" source="ATOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="5.57000" y="12.22000" width="1.25000" height="0.16000"/>
+                  </field>
+                  <field name="F_ADOC" source="ADOC" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="0.24000" y="12.39000" width="2.40000" height="0.16000"/>
+                  </field>
+                </repeatingFrame>
+                <frame name="M_2_FTR1">
+                  <geometryInfo x="0.16000" y="12.55000" width="6.75000" height="0.62000"/>
+                  <advancedLayout printObjectOnPage="lastPage" basePrintingOn="enclosingObject"/>
+                  <line name="B_34" arrow="none">
+                    <geometryInfo x="0.25000" y="12.72000" width="6.57000" height="0.00000"/>
+                    <visualSettings linePattern="solid"/>
+                    <points>
+                      <point x="0.25000" y="12.72000"/>
+                      <point x="6.82000" y="12.72000"/>
+                    </points>
+                  </line>
+                  <field name="F_ATT_SUMS" source="CF_V_ATT_SUMS" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier" size="7"/>
+                    <geometryInfo x="1.26000" y="12.81000" width="1.20000" height="0.15000"/>
+                  </field>
+                  <field name="F_S_ANET" source="CS_ATT_NET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier" size="7" bold="yes"/>
+                    <geometryInfo x="2.74000" y="12.80000" width="1.25000" height="0.16000"/>
+                  </field>
+                  <field name="F_S_ATAX" source="CS_ATT_TAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier" size="7" bold="yes"/>
+                    <geometryInfo x="4.16000" y="12.80000" width="1.25000" height="0.16000"/>
+                  </field>
+                  <field name="F_S_ATOTAL" source="CS_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier" size="7" bold="yes"/>
+                    <geometryInfo x="5.57000" y="12.80000" width="1.25000" height="0.16000"/>
+                  </field>
+                  <line name="B_35" arrow="none">
+                    <geometryInfo x="0.27000" y="13.08000" width="6.56000" height="0.00000"/>
+                    <visualSettings linePattern="solid"/>
+                    <points>
+                      <point x="0.27000" y="13.08000"/>
+                      <point x="6.83000" y="13.08000"/>
+                    </points>
+                  </line>
+                </frame>
+              </frame>
+            </repeatingFrame>
+          </frame>
         </repeatingFrame>
-        <frame name="M_FOOT">
-          <geometryInfo x="0.00000" y="0.40000" width="7.30000" height="1.80000"/>
-          <line name="B_TOTAL_1" arrow="none">
-            <geometryInfo x="0.00000" y="0.42000" width="7.30000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.42000"/>
-              <point x="7.30000" y="0.42000"/>
-            </points>
-          </line>
-          <line name="B_TOTAL_2" arrow="none">
-            <geometryInfo x="0.00000" y="0.64000" width="7.30000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.64000"/>
-              <point x="7.30000" y="0.64000"/>
-            </points>
-          </line>
-          <line name="B_TOTAL_3" arrow="none">
-            <geometryInfo x="0.00000" y="0.42000" width="0.00000" height="0.22000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.42000"/>
-              <point x="0.00000" y="0.64000"/>
-            </points>
-          </line>
-          <line name="B_TOTAL_4" arrow="none">
-            <geometryInfo x="7.30000" y="0.42000" width="0.00000" height="0.22000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="7.30000" y="0.42000"/>
-              <point x="7.30000" y="0.64000"/>
-            </points>
-          </line>
-          <field name="F_TOTAL" source="CF_V_TOTAL" minWidowLines="1" spacing="0" alignment="end">
-            <font face="Courier" size="8" bold="yes"/>
-            <geometryInfo x="2.33333" y="0.45000" width="2.13333" height="0.15000"/>
-          </field>
-          <field name="F_T_DEBIT" source="CS_T_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Courier" size="8" bold="yes"/>
-            <geometryInfo x="4.46667" y="0.45000" width="1.06667" height="0.15000"/>
-          </field>
-          <field name="F_T_CREDIT" source="CS_T_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Courier" size="8" bold="yes"/>
-            <geometryInfo x="5.53333" y="0.45000" width="0.93333" height="0.15000"/>
-          </field>
-          <line name="B_WORDS_EUR_1" arrow="none">
-            <geometryInfo x="0.00000" y="0.70000" width="7.30000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.70000"/>
-              <point x="7.30000" y="0.70000"/>
-            </points>
-          </line>
-          <line name="B_WORDS_EUR_2" arrow="none">
-            <geometryInfo x="0.00000" y="0.92000" width="7.30000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.92000"/>
-              <point x="7.30000" y="0.92000"/>
-            </points>
-          </line>
-          <line name="B_WORDS_EUR_3" arrow="none">
-            <geometryInfo x="0.00000" y="0.70000" width="0.00000" height="0.22000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.70000"/>
-              <point x="0.00000" y="0.92000"/>
-            </points>
-          </line>
-          <line name="B_WORDS_EUR_4" arrow="none">
-            <geometryInfo x="7.30000" y="0.70000" width="0.00000" height="0.22000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="7.30000" y="0.70000"/>
-              <point x="7.30000" y="0.92000"/>
-            </points>
-          </line>
-          <field name="F_WORDS_EUR" source="CF_V_WORDS_EUR" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Courier" size="8" bold="yes"/>
-            <geometryInfo x="0.05000" y="0.73000" width="7.20000" height="0.15000"/>
-          </field>
-          <line name="B_WORDS_GRD_1" arrow="none">
-            <geometryInfo x="0.00000" y="0.96000" width="7.30000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.96000"/>
-              <point x="7.30000" y="0.96000"/>
-            </points>
-          </line>
-          <line name="B_WORDS_GRD_2" arrow="none">
-            <geometryInfo x="0.00000" y="1.18000" width="7.30000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="1.18000"/>
-              <point x="7.30000" y="1.18000"/>
-            </points>
-          </line>
-          <line name="B_WORDS_GRD_3" arrow="none">
-            <geometryInfo x="0.00000" y="0.96000" width="0.00000" height="0.22000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="0.00000" y="0.96000"/>
-              <point x="0.00000" y="1.18000"/>
-            </points>
-          </line>
-          <line name="B_WORDS_GRD_4" arrow="none">
-            <geometryInfo x="7.30000" y="0.96000" width="0.00000" height="0.22000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="7.30000" y="0.96000"/>
-              <point x="7.30000" y="1.18000"/>
-            </points>
-          </line>
-          <field name="F_WORDS_GRD" source="CF_V_WORDS_GRD" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Courier" size="8" bold="yes"/>
-            <geometryInfo x="0.05000" y="0.99000" width="7.20000" height="0.15000"/>
-          </field>
-          <field name="F_RECEIVED" source="CF_V_RECEIVED" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="0.10000" y="1.28000" width="3.00000" height="0.17000"/>
-          </field>
-          <field name="F_SIGN1" source="CF_V_SIGN1" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="0.10000" y="1.48000" width="2.20000" height="0.17000"/>
-          </field>
-          <field name="F_SIGN2" source="CF_V_SIGN2" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="2.60000" y="1.48000" width="1.80000" height="0.17000"/>
-          </field>
-          <field name="F_PLACE" source="CF_V_PLACE" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="4.60000" y="1.48000" width="2.60000" height="0.17000"/>
-          </field>
-          <field name="F_ID" source="CF_V_ID" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="0.10000" y="1.90000" width="4.00000" height="0.17000"/>
-          </field>
-          <field name="F_CHECKED" source="CF_V_CHECKED" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="4.60000" y="1.90000" width="2.60000" height="0.17000"/>
-          </field>
-        </frame>
-      </frame>
-      <frame name="M_ATT">
-        <geometryInfo x="0.00000" y="2.35000" width="7.30000" height="1.15000"/>
-        <generalLayout verticalElasticity="variable"/>
-        <advancedLayout formatTrigger="f_attformattrigger"/>
-        <field name="F_ATT_TITLE" source="CF_V_ATT_TITLE" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="0.00000" y="2.38000" width="7.30000" height="0.18000"/>
-        </field>
-        <line name="B_ATT_HEAD_1" arrow="none">
-          <geometryInfo x="0.00000" y="2.60000" width="7.30000" height="0.00000"/>
-          <visualSettings linePattern="solid"/>
-          <points>
-            <point x="0.00000" y="2.60000"/>
-            <point x="7.30000" y="2.60000"/>
-          </points>
-        </line>
-        <line name="B_ATT_HEAD_2" arrow="none">
-          <geometryInfo x="0.00000" y="2.80000" width="7.30000" height="0.00000"/>
-          <visualSettings linePattern="solid"/>
-          <points>
-            <point x="0.00000" y="2.80000"/>
-            <point x="7.30000" y="2.80000"/>
-          </points>
-        </line>
-        <line name="B_ATT_HEAD_3" arrow="none">
-          <geometryInfo x="0.00000" y="2.60000" width="0.00000" height="0.20000"/>
-          <visualSettings linePattern="solid"/>
-          <points>
-            <point x="0.00000" y="2.60000"/>
-            <point x="0.00000" y="2.80000"/>
-          </points>
-        </line>
-        <line name="B_ATT_HEAD_4" arrow="none">
-          <geometryInfo x="7.30000" y="2.60000" width="0.00000" height="0.20000"/>
-          <visualSettings linePattern="solid"/>
-          <points>
-            <point x="7.30000" y="2.60000"/>
-            <point x="7.30000" y="2.80000"/>
-          </points>
-        </line>
-        <field name="F_H_ADATE" source="CF_V_ATT_DATE" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="0.05000" y="2.62000" width="0.85000" height="0.17000"/>
-        </field>
-        <field name="F_H_AENTRY" source="CF_V_ATT_NO" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="0.95000" y="2.62000" width="0.85000" height="0.17000"/>
-        </field>
-        <field name="F_H_ADOC" source="CF_V_ATT_DOC" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="1.95000" y="2.62000" width="2.15000" height="0.17000"/>
-        </field>
-        <field name="F_H_ANET" source="CF_V_ATT_NET" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="4.15000" y="2.62000" width="1.00000" height="0.17000"/>
-        </field>
-        <field name="F_H_ATAX" source="CF_V_ATT_TAX" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="5.20000" y="2.62000" width="0.95000" height="0.17000"/>
-        </field>
-        <field name="F_H_ATOTAL" source="CF_V_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="6.20000" y="2.62000" width="1.05000" height="0.17000"/>
-        </field>
-        <repeatingFrame name="R_ATT" source="G_ATT" printDirection="down" minWidowRecords="1" columnMode="no">
-          <geometryInfo x="0.00000" y="2.84000" width="7.30000" height="0.18000"/>
-          <generalLayout verticalElasticity="expand"/>
-          <field name="F_ADATE" source="ADATE" minWidowLines="1" spacing="0" alignment="start" formatMask="DD/MM/YYYY">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="0.05000" y="2.85000" width="0.85000" height="0.17000"/>
-          </field>
-          <field name="F_AENTRY" source="AENTRY" minWidowLines="1" spacing="0" alignment="end">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="0.95000" y="2.85000" width="0.85000" height="0.17000"/>
-          </field>
-          <field name="F_ADOC" source="ADOC" minWidowLines="1" spacing="0" alignment="start">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="1.95000" y="2.85000" width="2.15000" height="0.17000"/>
-          </field>
-          <field name="F_ANET" source="ANET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="4.15000" y="2.85000" width="1.00000" height="0.17000"/>
-          </field>
-          <field name="F_ATAX" source="ATAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="5.20000" y="2.85000" width="0.95000" height="0.17000"/>
-          </field>
-          <field name="F_ATOTAL" source="ATOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Helvetica" size="8"/>
-            <geometryInfo x="6.20000" y="2.85000" width="1.05000" height="0.17000"/>
-          </field>
-        </repeatingFrame>
-        <frame name="M_ATT_SUMS">
-          <geometryInfo x="0.00000" y="3.06000" width="7.30000" height="0.30000"/>
-          <line name="L_ATT_SUMS" arrow="none">
-            <geometryInfo x="4.15000" y="3.08000" width="3.10000" height="0.00000"/>
-            <visualSettings linePattern="solid"/>
-            <points>
-              <point x="4.15000" y="3.08000"/>
-              <point x="7.25000" y="3.08000"/>
-            </points>
-          </line>
-          <field name="F_ATT_SUMS" source="CF_V_ATT_SUMS" minWidowLines="1" spacing="0" alignment="end">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="1.95000" y="3.11000" width="2.15000" height="0.17000"/>
-          </field>
-          <field name="F_S_ANET" source="CS_ATT_NET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="4.15000" y="3.11000" width="1.00000" height="0.17000"/>
-          </field>
-          <field name="F_S_ATAX" source="CS_ATT_TAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="5.20000" y="3.11000" width="0.95000" height="0.17000"/>
-          </field>
-          <field name="F_S_ATOTAL" source="CS_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-            <font face="Helvetica" size="8" bold="yes"/>
-            <geometryInfo x="6.20000" y="3.11000" width="1.05000" height="0.17000"/>
-          </field>
-        </frame>
       </frame>
     </body>
-    <margin>
-        <field name="F_STORE" source="CF_V_STORE" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="0.40000" y="0.30000" width="3.70000" height="0.17000"/>
-        </field>
-        <field name="F_DEPT" source="CF_V_DEPT" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="0.40000" y="0.47000" width="3.70000" height="0.17000"/>
-        </field>
-        <field name="F_DATE" source="CF_V_DATE" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="0.40000" y="0.64000" width="3.70000" height="0.17000"/>
-        </field>
-      <line name="B_TITLE_1" arrow="none">
-        <geometryInfo x="4.30000" y="0.28000" width="3.40000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="4.30000" y="0.28000"/>
-          <point x="7.70000" y="0.28000"/>
-        </points>
-      </line>
-      <line name="B_TITLE_2" arrow="none">
-        <geometryInfo x="4.30000" y="0.60000" width="3.40000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="4.30000" y="0.60000"/>
-          <point x="7.70000" y="0.60000"/>
-        </points>
-      </line>
-      <line name="B_TITLE_3" arrow="none">
-        <geometryInfo x="4.30000" y="0.28000" width="0.00000" height="0.32000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="4.30000" y="0.28000"/>
-          <point x="4.30000" y="0.60000"/>
-        </points>
-      </line>
-      <line name="B_TITLE_4" arrow="none">
-        <geometryInfo x="7.70000" y="0.28000" width="0.00000" height="0.32000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="0.28000"/>
-          <point x="7.70000" y="0.60000"/>
-        </points>
-      </line>
-        <field name="F_TITLE" source="CF_V_TITLE" minWidowLines="1" spacing="0" alignment="center">
-          <font face="Helvetica" size="11" bold="yes"/>
-          <geometryInfo x="4.35000" y="0.33000" width="3.30000" height="0.22000"/>
-        </field>
-        <field name="F_L_PAGE" source="CF_V_PAGE" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="8"/>
-          <geometryInfo x="5.60000" y="0.66000" width="0.75000" height="0.17000"/>
-        </field>
-        <field name="F_PAGE" source="PageNumber" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="8"/>
-          <geometryInfo x="6.40000" y="0.66000" width="0.35000" height="0.17000"/>
-        </field>
-        <field name="F_L_OF" source="CF_V_OF" minWidowLines="1" spacing="0" alignment="center">
-          <font face="Helvetica" size="8"/>
-          <geometryInfo x="6.78000" y="0.66000" width="0.40000" height="0.17000"/>
-        </field>
-        <field name="F_PAGES" source="TotalPages" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="8"/>
-          <geometryInfo x="7.20000" y="0.66000" width="0.45000" height="0.17000"/>
-        </field>
-      <line name="L_HEAD" arrow="none">
-        <geometryInfo x="0.40000" y="0.90000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="0.90000"/>
-          <point x="7.70000" y="0.90000"/>
-        </points>
-      </line>
-        <field name="F_NO" source="CF_V_NO" minWidowLines="1" spacing="0" alignment="start">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="0.40000" y="0.96000" width="2.40000" height="0.17000"/>
-        </field>
-        <field name="F_SERIES" source="CF_V_SERIES" minWidowLines="1" spacing="0" alignment="center">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="2.80000" y="0.96000" width="2.90000" height="0.17000"/>
-        </field>
-        <field name="F_PARNO" source="CF_V_PARNO" minWidowLines="1" spacing="0" alignment="end">
-          <font face="Helvetica" size="9" bold="yes"/>
-          <geometryInfo x="5.70000" y="0.96000" width="2.00000" height="0.17000"/>
-        </field>
-      <line name="B_LINE0_1" arrow="none">
-        <geometryInfo x="0.40000" y="1.20000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.20000"/>
-          <point x="7.70000" y="1.20000"/>
-        </points>
-      </line>
-      <line name="B_LINE0_2" arrow="none">
-        <geometryInfo x="0.40000" y="1.40000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.40000"/>
-          <point x="7.70000" y="1.40000"/>
-        </points>
-      </line>
-      <line name="B_LINE0_3" arrow="none">
-        <geometryInfo x="0.40000" y="1.20000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.20000"/>
-          <point x="0.40000" y="1.40000"/>
-        </points>
-      </line>
-      <line name="B_LINE0_4" arrow="none">
-        <geometryInfo x="7.70000" y="1.20000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="1.20000"/>
-          <point x="7.70000" y="1.40000"/>
-        </points>
-      </line>
-      <field name="F_LINE0" source="CF_V_LINE0" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="1.23000" width="7.20000" height="0.14000"/>
-      </field>
-      <line name="B_LINE1_1" arrow="none">
-        <geometryInfo x="0.40000" y="1.42000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.42000"/>
-          <point x="7.70000" y="1.42000"/>
-        </points>
-      </line>
-      <line name="B_LINE1_2" arrow="none">
-        <geometryInfo x="0.40000" y="1.62000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.62000"/>
-          <point x="7.70000" y="1.62000"/>
-        </points>
-      </line>
-      <line name="B_LINE1_3" arrow="none">
-        <geometryInfo x="0.40000" y="1.42000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.42000"/>
-          <point x="0.40000" y="1.62000"/>
-        </points>
-      </line>
-      <line name="B_LINE1_4" arrow="none">
-        <geometryInfo x="7.70000" y="1.42000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="1.42000"/>
-          <point x="7.70000" y="1.62000"/>
-        </points>
-      </line>
-      <field name="F_LINE1" source="CF_V_LINE1" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="1.45000" width="7.20000" height="0.14000"/>
-      </field>
-      <line name="B_LINE2_1" arrow="none">
-        <geometryInfo x="0.40000" y="1.64000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.64000"/>
-          <point x="7.70000" y="1.64000"/>
-        </points>
-      </line>
-      <line name="B_LINE2_2" arrow="none">
-        <geometryInfo x="0.40000" y="1.84000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.84000"/>
-          <point x="7.70000" y="1.84000"/>
-        </points>
-      </line>
-      <line name="B_LINE2_3" arrow="none">
-        <geometryInfo x="0.40000" y="1.64000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.64000"/>
-          <point x="0.40000" y="1.84000"/>
-        </points>
-      </line>
-      <line name="B_LINE2_4" arrow="none">
-        <geometryInfo x="7.70000" y="1.64000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="1.64000"/>
-          <point x="7.70000" y="1.84000"/>
-        </points>
-      </line>
-      <field name="F_LINE2" source="CF_V_LINE2" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="1.67000" width="7.20000" height="0.14000"/>
-      </field>
-      <line name="B_LINE3_1" arrow="none">
-        <geometryInfo x="0.40000" y="1.86000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.86000"/>
-          <point x="7.70000" y="1.86000"/>
-        </points>
-      </line>
-      <line name="B_LINE3_2" arrow="none">
-        <geometryInfo x="0.40000" y="2.20000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.20000"/>
-          <point x="7.70000" y="2.20000"/>
-        </points>
-      </line>
-      <line name="B_LINE3_3" arrow="none">
-        <geometryInfo x="0.40000" y="1.86000" width="0.00000" height="0.34000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="1.86000"/>
-          <point x="0.40000" y="2.20000"/>
-        </points>
-      </line>
-      <line name="B_LINE3_4" arrow="none">
-        <geometryInfo x="7.70000" y="1.86000" width="0.00000" height="0.34000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="1.86000"/>
-          <point x="7.70000" y="2.20000"/>
-        </points>
-      </line>
-      <field name="F_LINE3" source="CF_V_LINE3" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="1.89000" width="7.20000" height="0.28000"/>
-      </field>
-      <line name="B_LINE4_1" arrow="none">
-        <geometryInfo x="0.40000" y="2.22000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.22000"/>
-          <point x="7.70000" y="2.22000"/>
-        </points>
-      </line>
-      <line name="B_LINE4_2" arrow="none">
-        <geometryInfo x="0.40000" y="2.42000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.42000"/>
-          <point x="7.70000" y="2.42000"/>
-        </points>
-      </line>
-      <line name="B_LINE4_3" arrow="none">
-        <geometryInfo x="0.40000" y="2.22000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.22000"/>
-          <point x="0.40000" y="2.42000"/>
-        </points>
-      </line>
-      <line name="B_LINE4_4" arrow="none">
-        <geometryInfo x="7.70000" y="2.22000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="2.22000"/>
-          <point x="7.70000" y="2.42000"/>
-        </points>
-      </line>
-      <field name="F_LINE4" source="CF_V_LINE4" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="2.25000" width="7.20000" height="0.14000"/>
-      </field>
-      <line name="B_LINE5_1" arrow="none">
-        <geometryInfo x="0.40000" y="2.44000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.44000"/>
-          <point x="7.70000" y="2.44000"/>
-        </points>
-      </line>
-      <line name="B_LINE5_2" arrow="none">
-        <geometryInfo x="0.40000" y="2.64000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.64000"/>
-          <point x="7.70000" y="2.64000"/>
-        </points>
-      </line>
-      <line name="B_LINE5_3" arrow="none">
-        <geometryInfo x="0.40000" y="2.44000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.44000"/>
-          <point x="0.40000" y="2.64000"/>
-        </points>
-      </line>
-      <line name="B_LINE5_4" arrow="none">
-        <geometryInfo x="7.70000" y="2.44000" width="0.00000" height="0.20000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="2.44000"/>
-          <point x="7.70000" y="2.64000"/>
-        </points>
-      </line>
-      <field name="F_LINE5" source="CF_V_LINE5" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="2.47000" width="7.20000" height="0.14000"/>
-      </field>
-      <line name="L_AITIOL1" arrow="none">
-        <geometryInfo x="0.40000" y="2.74000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.74000"/>
-          <point x="7.70000" y="2.74000"/>
-        </points>
-      </line>
-        <field name="F_AITIOL" source="CF_V_AITIOL" minWidowLines="1" spacing="0" alignment="center">
-          <font face="Helvetica" size="8"/>
-          <geometryInfo x="0.40000" y="2.77000" width="7.30000" height="0.17000"/>
-        </field>
-      <line name="L_AITIOL2" arrow="none">
-        <geometryInfo x="0.40000" y="2.96000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="2.96000"/>
-          <point x="7.70000" y="2.96000"/>
-        </points>
-      </line>
-      <line name="B_LINE6_1" arrow="none">
-        <geometryInfo x="0.40000" y="3.02000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="3.02000"/>
-          <point x="7.70000" y="3.02000"/>
-        </points>
-      </line>
-      <line name="B_LINE6_2" arrow="none">
-        <geometryInfo x="0.40000" y="3.36000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="3.36000"/>
-          <point x="7.70000" y="3.36000"/>
-        </points>
-      </line>
-      <line name="B_LINE6_3" arrow="none">
-        <geometryInfo x="0.40000" y="3.02000" width="0.00000" height="0.34000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="3.02000"/>
-          <point x="0.40000" y="3.36000"/>
-        </points>
-      </line>
-      <line name="B_LINE6_4" arrow="none">
-        <geometryInfo x="7.70000" y="3.02000" width="0.00000" height="0.34000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="3.02000"/>
-          <point x="7.70000" y="3.36000"/>
-        </points>
-      </line>
-      <field name="F_LINE6" source="CF_V_LINE6" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8"/>
-        <geometryInfo x="0.45000" y="3.05000" width="7.20000" height="0.28000"/>
-      </field>
-      <line name="B_HEAD_1" arrow="none">
-        <geometryInfo x="0.40000" y="3.42000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="3.42000"/>
-          <point x="7.70000" y="3.42000"/>
-        </points>
-      </line>
-      <line name="B_HEAD_2" arrow="none">
-        <geometryInfo x="0.40000" y="3.78000" width="7.30000" height="0.00000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="3.78000"/>
-          <point x="7.70000" y="3.78000"/>
-        </points>
-      </line>
-      <line name="B_HEAD_3" arrow="none">
-        <geometryInfo x="0.40000" y="3.42000" width="0.00000" height="0.36000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="0.40000" y="3.42000"/>
-          <point x="0.40000" y="3.78000"/>
-        </points>
-      </line>
-      <line name="B_HEAD_4" arrow="none">
-        <geometryInfo x="7.70000" y="3.42000" width="0.00000" height="0.36000"/>
-        <visualSettings linePattern="solid"/>
-        <points>
-          <point x="7.70000" y="3.42000"/>
-          <point x="7.70000" y="3.78000"/>
-        </points>
-      </line>
-      <field name="F_LINE7" source="CF_V_LINE7" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="0.40000" y="3.45000" width="7.30000" height="0.15000"/>
-      </field>
-      <field name="F_LINE8" source="CF_V_LINE8" minWidowLines="1" spacing="0" alignment="start">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="0.40000" y="3.61000" width="7.30000" height="0.15000"/>
-      </field>
-      <field name="F_FROM" source="CF_V_FROM_CARRY" minWidowLines="1" spacing="0" alignment="end">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="2.73333" y="3.82000" width="2.13333" height="0.15000"/>
-        <advancedLayout formatTrigger="f_fromformattrigger"/>
-      </field>
-      <field name="F_FROM_DEBIT" source="CS_PF_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="4.86667" y="3.82000" width="1.06667" height="0.15000"/>
-        <advancedLayout formatTrigger="f_fromformattrigger"/>
-      </field>
-      <field name="F_FROM_CREDIT" source="CS_PF_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="5.93333" y="3.82000" width="0.93333" height="0.15000"/>
-        <advancedLayout formatTrigger="f_fromformattrigger"/>
-      </field>
-      <field name="F_TO" source="CF_V_TO_CARRY" minWidowLines="1" spacing="0" alignment="end">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="2.73333" y="10.99000" width="2.13333" height="0.15000"/>
-        <advancedLayout formatTrigger="f_toformattrigger"/>
-      </field>
-      <field name="F_TO_DEBIT" source="CS_PL_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="4.86667" y="10.99000" width="1.06667" height="0.15000"/>
-        <advancedLayout formatTrigger="f_toformattrigger"/>
-      </field>
-      <field name="F_TO_CREDIT" source="CS_PL_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-        <font face="Courier" size="8" bold="yes"/>
-        <geometryInfo x="5.93333" y="10.99000" width="0.93333" height="0.15000"/>
-        <advancedLayout formatTrigger="f_toformattrigger"/>
-      </field>
-        <field name="F_CONTINUES" source="CF_V_CONTINUES" minWidowLines="1" spacing="0" alignment="center">
-          <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="0.40000" y="11.20000" width="7.30000" height="0.20000"/>
-          <advancedLayout formatTrigger="f_toformattrigger"/>
-        </field>
-    </margin>
   </section>
   </layout>
   <programUnits>
-    <function name="cf_v_titleformula" returnType="character">
+    <function name="cf_v_bankformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_titleformula return Char is
+      <![CDATA[function cf_v_bankformula return Char is
 begin
-  return bk_report.voucher_text('TITLE', :P_ENTRY);
+  return bk_report.voucher_text('BANK', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_bank_fullformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_bank_fullformula return Char is
+begin
+  return bk_report.voucher_text('BANK_FULL', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_bank_idformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_bank_idformula return Char is
+begin
+  return bk_report.voucher_text('BANK_ID', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_l_storeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_l_storeformula return Char is
+begin
+  return bk_report.voucher_text('L_STORE', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -891,7 +664,15 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_storeformula return Char is
 begin
-  return bk_report.voucher_text('STORE', :P_ENTRY);
+  return bk_report.voucher_text('STORE', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_l_deptformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_l_deptformula return Char is
+begin
+  return bk_report.voucher_text('L_DEPT', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -899,15 +680,15 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_deptformula return Char is
 begin
-  return bk_report.voucher_text('DEPT', :P_ENTRY);
+  return bk_report.voucher_text('DEPT', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_dateformula" returnType="character">
+    <function name="cf_v_titleformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_dateformula return Char is
+      <![CDATA[function cf_v_titleformula return Char is
 begin
-  return bk_report.voucher_text('DATE', :P_ENTRY);
+  return bk_report.voucher_text('TITLE', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -915,7 +696,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_noformula return Char is
 begin
-  return bk_report.voucher_text('NO', :P_ENTRY);
+  return bk_report.voucher_text('NO', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -923,7 +704,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_seriesformula return Char is
 begin
-  return bk_report.voucher_text('SERIES', :P_ENTRY);
+  return bk_report.voucher_text('SERIES', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -931,15 +712,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_parnoformula return Char is
 begin
-  return bk_report.voucher_text('PARNO', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_aitiolformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_aitiolformula return Char is
-begin
-  return bk_report.voucher_text('AITIOL', :P_ENTRY);
+  return bk_report.voucher_text('PARNO', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -947,7 +720,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line0formula return Char is
 begin
-  return bk_report.voucher_text('LINE0', :P_ENTRY);
+  return bk_report.voucher_text('LINE0', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -955,7 +728,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line1formula return Char is
 begin
-  return bk_report.voucher_text('LINE1', :P_ENTRY);
+  return bk_report.voucher_text('LINE1', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -963,7 +736,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line2formula return Char is
 begin
-  return bk_report.voucher_text('LINE2', :P_ENTRY);
+  return bk_report.voucher_text('LINE2', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -971,7 +744,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line3formula return Char is
 begin
-  return bk_report.voucher_text('LINE3', :P_ENTRY);
+  return bk_report.voucher_text('LINE3', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -979,7 +752,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line4formula return Char is
 begin
-  return bk_report.voucher_text('LINE4', :P_ENTRY);
+  return bk_report.voucher_text('LINE4', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -987,7 +760,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line5formula return Char is
 begin
-  return bk_report.voucher_text('LINE5', :P_ENTRY);
+  return bk_report.voucher_text('LINE5', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -995,23 +768,55 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_line6formula return Char is
 begin
-  return bk_report.voucher_text('LINE6', :P_ENTRY);
+  return bk_report.voucher_text('LINE6', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_line7formula" returnType="character">
+    <function name="cf_v_aitiolformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_line7formula return Char is
+      <![CDATA[function cf_v_aitiolformula return Char is
 begin
-  return bk_report.voucher_text('LINE7', :P_ENTRY);
+  return bk_report.voucher_text('AITIOL', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_line8formula" returnType="character">
+    <function name="cf_v_h_accformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_line8formula return Char is
+      <![CDATA[function cf_v_h_accformula return Char is
 begin
-  return bk_report.voucher_text('LINE8', :P_ENTRY);
+  return bk_report.voucher_text('H_ACC', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_descrformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_descrformula return Char is
+begin
+  return bk_report.voucher_text('H_DESCR', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_axiaformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_axiaformula return Char is
+begin
+  return bk_report.voucher_text('H_AXIA', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_eurformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_eurformula return Char is
+begin
+  return bk_report.voucher_text('H_EUR', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_drxformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_drxformula return Char is
+begin
+  return bk_report.voucher_text('H_DRX', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1019,15 +824,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_totalformula return Char is
 begin
-  return bk_report.voucher_text('TOTAL', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_words_eurformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_words_eurformula return Char is
-begin
-  return bk_report.voucher_text('WORDS_EUR', :P_ENTRY);
+  return bk_report.voucher_text('TOTAL', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1035,7 +832,15 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_words_grdformula return Char is
 begin
-  return bk_report.voucher_text('WORDS_GRD', :P_ENTRY);
+  return bk_report.voucher_text('WORDS_GRD', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_words_eurformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_words_eurformula return Char is
+begin
+  return bk_report.voucher_text('WORDS_EUR', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1043,7 +848,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_sign1formula return Char is
 begin
-  return bk_report.voucher_text('SIGN1', :P_ENTRY);
+  return bk_report.voucher_text('SIGN1', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1051,7 +856,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_sign2formula return Char is
 begin
-  return bk_report.voucher_text('SIGN2', :P_ENTRY);
+  return bk_report.voucher_text('SIGN2', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1059,7 +864,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_placeformula return Char is
 begin
-  return bk_report.voucher_text('PLACE', :P_ENTRY);
+  return bk_report.voucher_text('PLACE', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1067,39 +872,15 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_checkedformula return Char is
 begin
-  return bk_report.voucher_text('CHECKED', :P_ENTRY);
+  return bk_report.voucher_text('CHECKED', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_idformula" returnType="character">
+    <function name="cf_v_bookedformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_idformula return Char is
+      <![CDATA[function cf_v_bookedformula return Char is
 begin
-  return bk_report.voucher_text('ID', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_receivedformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_receivedformula return Char is
-begin
-  return bk_report.voucher_text('RECEIVED', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_from_carryformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_from_carryformula return Char is
-begin
-  return bk_report.voucher_text('FROM_CARRY', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_to_carryformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_to_carryformula return Char is
-begin
-  return bk_report.voucher_text('TO_CARRY', :P_ENTRY);
+  return bk_report.voucher_text('BOOKED', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1107,23 +888,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_continuesformula return Char is
 begin
-  return bk_report.voucher_text('CONTINUES', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_pageformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_pageformula return Char is
-begin
-  return bk_report.voucher_text('PAGE', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_offormula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_offormula return Char is
-begin
-  return bk_report.voucher_text('OF', :P_ENTRY);
+  return bk_report.voucher_text('CONTINUES', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1131,7 +896,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_titleformula return Char is
 begin
-  return bk_report.voucher_text('ATT_TITLE', :P_ENTRY);
+  return bk_report.voucher_text('ATT_TITLE', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1139,15 +904,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_dateformula return Char is
 begin
-  return bk_report.voucher_text('ATT_DATE', :P_ENTRY);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_noformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_noformula return Char is
-begin
-  return bk_report.voucher_text('ATT_NO', :P_ENTRY);
+  return bk_report.voucher_text('ATT_DATE', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1155,7 +912,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_docformula return Char is
 begin
-  return bk_report.voucher_text('ATT_DOC', :P_ENTRY);
+  return bk_report.voucher_text('ATT_DOC', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1163,7 +920,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_netformula return Char is
 begin
-  return bk_report.voucher_text('ATT_NET', :P_ENTRY);
+  return bk_report.voucher_text('ATT_NET', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1171,7 +928,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_taxformula return Char is
 begin
-  return bk_report.voucher_text('ATT_TAX', :P_ENTRY);
+  return bk_report.voucher_text('ATT_TAX', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1179,7 +936,15 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_totalformula return Char is
 begin
-  return bk_report.voucher_text('ATT_TOTAL', :P_ENTRY);
+  return bk_report.voucher_text('ATT_TOTAL', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_att_noformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_att_noformula return Char is
+begin
+  return bk_report.voucher_text('ATT_NO', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1187,7 +952,7 @@ end;]]>
       <textSource>
       <![CDATA[function cf_v_att_sumsformula return Char is
 begin
-  return bk_report.voucher_text('ATT_SUMS', :P_ENTRY);
+  return bk_report.voucher_text('ATT_SUMS', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1199,29 +964,11 @@ begin
 end;]]>
       </textSource>
     </function>
-    <function name="f_fromformattrigger">
-      <textSource>
-      <![CDATA[function f_fromformattrigger return boolean is
-p number;
-begin
-  srw.get_page_num(p);
-  return p > 1;
-end;]]>
-      </textSource>
-    </function>
-    <function name="f_toformattrigger">
-      <textSource>
-      <![CDATA[function f_toformattrigger return boolean is
-begin
-  return nvl(:CS_PL_SEQ, 0) < nvl(:CS_N, 0);
-end;]]>
-      </textSource>
-    </function>
     <function name="f_attformattrigger">
       <textSource>
       <![CDATA[function f_attformattrigger return boolean is
 begin
-  return bk_report.attach_count(:P_ENTRY) > 0;
+  return bk_report.attach_count(:ENTRY_ID) > 0;
 end;]]>
       </textSource>
     </function>
