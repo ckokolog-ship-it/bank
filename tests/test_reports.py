@@ -427,11 +427,19 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert on('F_LINE1') == ('allPage', None) and on('M_4') == ('allPage', None)
     for f in ('F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_9'):
         assert on(f) == ('lastPage', 'M_1_GRPFR'), f
-    # «συνεχίζεται»: in M_6, under the totals, on all but the last page, no anchor (REP-1814 anchored)
-    m6 = root.find('.//frame[@name="M_6"]')
-    fc = m6.find('field[@name="F_CONTINUES"]')
-    assert fc is not None and fc.find('advancedLayout').get('printObjectOnPage') == 'allButLastPage'
-    assert fc.find('advancedLayout/anchor') is None
+    # «συνεχίζεται»: in M_1 right under the totals (M_6), on all but the last page, anchored to the frame of the lines
+    # and printed by it as B_30 of PAY_40 (no anchor: REP-1216; at 10.33: REP-1814)
+    def y(name):
+        g = root.find('.//*[@name="%s"]/geometryInfo' % name)
+        return float(g.get('y')), float(g.get('y')) + float(g.get('height'))
+    assert root.find('.//frame[@name="M_1"]/field[@name="F_CONTINUES"]') is not None
+    assert on('F_CONTINUES') == ('allButLastPage', 'M_1_GRPFR')
+    assert y('M_6')[1] <= y('F_CONTINUES')[0] and y('F_CONTINUES')[1] <= y('F_BOOKED')[0]
+    # the last page or all but it: of the anchoring object, never of the enclosing one (REP-1216: M_2_FTR1, F_CONTINUES)
+    for e in root.iter():
+        a = e.find('advancedLayout')
+        if a is not None and a.get('printObjectOnPage') in ('lastPage', 'allButLastPage'):
+            assert a.get('basePrintingOn') == 'anchoringObject', e.get('name')
     assert on('M_2_FTR1')[0] == 'lastPage' and on('M_2_HDR1')[0] == 'allPage'
     # (based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216 illegal print condition)
     for f in ('M_2_FTR1', 'M_2_HDR1'):
