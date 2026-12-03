@@ -669,7 +669,8 @@ create or replace package body bk_report as
         return 'Κατάσταση Συνημμένων Παραστατικών του ' || e.id || ' :';
       else
         if k like 'LINE_' then
-          return voucher_line(to_number(substr(k, 5)), e, g);
+          -- (at most 80 letters: one row of its field -- in two, REP-1814)
+          return substr(voucher_line(to_number(substr(k, 5)), e, g), 1, case when k = 'LINE6' then 160 else 80 end);
         end if;
         return p_key;
     end case;

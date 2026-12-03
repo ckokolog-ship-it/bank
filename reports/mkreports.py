@@ -238,7 +238,9 @@ def build(name, r):
 # (lastPage): the total in euro and drachmas, in words, the signatures; «continues» on all but the last
 # (allButLastPage) -- no format trigger with a column of the page (REP-1275). The attached (M_2_GRPFR2): only when
 # there are (the format trigger, as SynPar), their head on every page, their sums on the last.
-VFONT, VSIZE = 'Courier', 7
+# (Courier New: TrueType, of any size; «Courier» of Windows is a bitmap one of 10, 12, 15 only -- Report Builder
+# drew the 7 as 10: the IBAN cut, LINE1 in two rows, REP-1814)
+VFONT, VSIZE = 'Courier New', 7
 VMONEY, VDRX = 'NNNGNNNGNN0D00', 'NNNGNNNGNNNGNN0'
 # (name, type, width, its value at first: the voucher 9399, the one the lab ran, so that it runs in Report Builder
 # at once; P_DAY given wins over it -- bk_report.voucher_list)
@@ -247,14 +249,15 @@ VPARAMS = [('P_ENTRY', 'number', 12, '9399'), ('P_DAY', 'character', 10, None), 
 VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
 # Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
 VQUERY = ('select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, '
-          'r.amount_grd, r.is_cash, r.debit, r.credit, r.cum_debit, r.cum_credit\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
+          'r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
           'order by v.entry_id, r.seq' % VLIST)
 VG_ENT = [('ENTRY_ID', 'number', 22, 'v.entry_id'), ('BOOK_DATE', 'date', 9, 'v.book_date'),
           ('TOTAL', 'number', 22, 'v.total'), ('TOTAL_GRD', 'number', 22, 'v.total_grd')]
 VG_LINES = [('SEQ', 'number', 22, 'r.seq'), ('CODE', 'vchar2', 34, 'r.code'), ('DESCR', 'vchar2', 300, 'r.descr'),
             ('AXIA', 'vchar2', 30, 'r.axia'), ('AMOUNT', 'number', 22, 'r.amount'),
             ('AMOUNT_GRD', 'number', 22, 'r.amount_grd'), ('IS_CASH', 'vchar2', 1, 'r.is_cash'),
-            ('DEBIT', 'number', 22, 'r.debit'), ('CREDIT', 'number', 22, 'r.credit'),
+            # (0, not null: a page of debits only, its credit 0,00 -- not empty)
+            ('DEBIT', 'number', 22, 'nvl(r.debit, 0)'), ('CREDIT', 'number', 22, 'nvl(r.credit, 0)'),
             # (the running totals: debit and credit up to the line, of the voucher)
             ('CUM_DEBIT', 'number', 22, 'r.cum_debit'), ('CUM_CREDIT', 'number', 22, 'r.cum_credit')]
 # the totals of the page (its lines) and the running ones (up to its last line), on every page; the last: debit =
