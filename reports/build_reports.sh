@@ -61,6 +61,12 @@ for r in $REPORTS; do
   rdf=$OUT/$name.rdf
   log=$OUT/$name.log
   rm -f "$rdf" "$log"
+  # the font of the server: "Courier New" (TrueType of Windows, for Report Builder there: its "Courier" is of
+  # bitmaps, 10 at least) as Courier here -- the engine has the metrics (AFM) of Courier alone, and pdf_fonts.sh puts
+  # DejaVu Sans Mono for it in the PDF; "Courier New" was DeviceFont10cpi (WinAnsi: no Greek, 10 a inch: all cut)
+  srv=$OUT/$name.server.xml
+  sed 's/face="Courier New"/face="Courier"/g' "$xml" > "$srv" || die "$srv: not written"
+  xml=$srv
   echo "== $name: $xml -> $rdf"
   conv yes
   rc=$?
