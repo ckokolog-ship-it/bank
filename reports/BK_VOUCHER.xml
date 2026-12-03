@@ -1337,7 +1337,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </line>
               <field name="F_PG_SUMS" source="CF_V_PG_SUMS" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="0.32288" y="9.40000" width="3.40000" height="0.15625"/>
+                <geometryInfo x="0.32288" y="9.40000" width="3.50000" height="0.15625"/>
               </field>
               <field name="F_PG_SUMS_D" source="CS_PG_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
@@ -1349,7 +1349,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </field>
               <field name="F_RUN_SUMS" source="CF_V_RUN_SUMS" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="0.32288" y="9.60000" width="3.40000" height="0.15625"/>
+                <geometryInfo x="0.32288" y="9.60000" width="3.50000" height="0.15625"/>
               </field>
               <field name="F_RUN_SUMS_D" source="CS_RUN_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
@@ -1366,7 +1366,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </field>
             <field name="F_CONTINUES" source="CF_R_CONTINUES" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
-              <geometryInfo x="1.61279" y="9.88000" width="3.83337" height="0.15625"/>
+              <geometryInfo x="0.95000" y="9.88000" width="4.80000" height="0.15625"/>
               <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
               </advancedLayout>
