@@ -573,8 +573,9 @@ create or replace package body bk_report as
       return amount_words(p_amount);
   end;
 
-  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is
+  function voucher_text0(p_key varchar2, p_entry_id number) return varchar2 is
     e bk_entry%rowtype;
+    acc number;
     k varchar2(20 char) := upper(p_key);
     g varchar2(1 char);
     t varchar2(400 char);
@@ -618,6 +619,11 @@ create or replace package body bk_report as
       else null;
     end case;
     select * into e from bk_entry where id = p_entry_id;
+    -- (no branch, e-banking or ATM of another: that of its account -- ΚΑΤΑΣΤΗΜΑ, ΥΠ/ΚΑ, the place)
+    if e.branch_code is null then
+      acc := voucher_account(e.id);            -- (a function of the body: in a variable first, not in SQL)
+      select max(a.branch_code) into e.branch_code from bk_account a where a.id = acc;
+    end if;
     g := case when e.kind in ('DEP', 'INC') then 'R' when e.kind in ('WDR', 'OUT', 'PUR') then 'P' else 'S' end;
     case k
       when 'TITLE' then
@@ -670,6 +676,24 @@ create or replace package body bk_report as
   exception
     when no_data_found then
       return null;
+  end;
+
+  -- the words in what the client can show: a letter its character set has not (Report Builder on Windows,
+  -- EL8MSWIN1253: an emoji, an arrow of a description) was ORA-12713 in a formula of the voucher; now a «?». The
+  -- set of the client from USERENV LANGUAGE (AMERICAN_GREECE.AL32UTF8: the same as the database, as it was)
+  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is
+    t varchar2(4000 char) := voucher_text0(p_key, p_entry_id);
+    cs varchar2(64 char) := substr(sys_context('userenv', 'language'), instr(sys_context('userenv', 'language'), '.') + 1);
+    db varchar2(64 char);
+  begin
+    select value into db from nls_database_parameters where parameter = 'NLS_CHARACTERSET';
+    if t is null or cs is null or cs = db then
+      return t;
+    end if;
+    return convert(convert(t, cs, db), db, cs);
+  exception
+    when others then
+      return t;
   end;
 
   -- the other entries of the account of an entry on its day (none for an entry of the bank alone)
