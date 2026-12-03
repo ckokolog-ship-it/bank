@@ -529,3 +529,15 @@ def test_the_dashes_of_the_total_fill_their_width():
         w = float(t.find('geometryInfo').get('width'))
         n = len(t.find('.//string').text.strip())
         assert n * 0.6 * 7 / 72 <= w < (n + 1) * 0.6 * 7 / 72, name
+
+
+def test_the_time_of_a_voucher():
+    """time_voucher.sh: each part of a slow voucher timed (the database, the Reports Server, its engine); the number
+    of the title counted in an index (book_date, kind, id), not in the rows of the year"""
+    t = open(os.path.join(HERE, '..', 'reports', 'time_voucher.sh'), encoding='utf-8').read()
+    for s in ('bk_report.voucher_rows', 'bk_report.attach_rows', 'bk_report.voucher_text', 'showenv', 'rwserver.conf',
+              'destype=cache&desformat=PDF'):
+        assert s in t, s
+    assert os.access(os.path.join(HERE, '..', 'reports', 'time_voucher.sh'), os.X_OK)
+    tables = open(os.path.join(HERE, '..', 'db', 'BK_TABLES.sql'), encoding='utf-8').read()
+    assert 'create index if not exists bk_entry_book_kind_ix on bk_entry (book_date, kind, id);' in tables

@@ -570,6 +570,9 @@ end;
 
 create index if not exists bk_account_branch_ix on bk_account (branch_code);
 create index if not exists bk_entry_branch_ix on bk_entry (branch_code, book_date);
+-- the number of a voucher in its year among those of its kind (BK_REPORT, TITLE): counted in this index alone,
+-- not in the rows of the year
+create index if not exists bk_entry_book_kind_ix on bk_entry (book_date, kind, id);
 
 -- the statement of an account: its lines in their order, the balance after each (the running balance)
 create or replace view bk_statement as
