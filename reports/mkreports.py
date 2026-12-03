@@ -347,7 +347,7 @@ VGEO = dict({n: (n, False) for n in SAME}, **{
     'F_TOTAL_EUR': ('F_6', False), 'F_TOTAL_GRD': ('F_4', False), 'F_WORDS_GRD': ('FSynOl', False),
     'F_WORDS_EUR': ('FSynOl1', False), 'F_SIGN1': ('B_16', True), 'F_SIGN2': ('B_17', True),
     'F_DAY': ('F_2', False), 'F_CHECKED': ('B_19', True), 'F_BOOKED': ('B_37', True),
-    'F_CONTINUES': ('B_30', False), 'F_ATT_TITLE': ('B_36', True), 'F_H_ADATE': ('B_SP_HM_PARAST1', False),
+    'F_ATT_TITLE': ('B_36', True), 'F_H_ADATE': ('B_SP_HM_PARAST1', False),
     'F_H_ADOC': ('B_SP_SEIRA_PARAST1', False), 'F_H_ANET': ('B_SP_AXIATIM1', False),
     'F_H_ATAX': ('B_SP_POSOFPA1', False), 'F_H_ATOTAL': ('B_SP_SYNOLO1', False),
     'F_H_ANO': ('B_SP_ARPRAXHS1', False), 'F_ADATE': ('F_SP_HM_PARAST1', False),
@@ -428,16 +428,15 @@ DASH, GAP = 0.05000, 0.03000
 
 
 def vdashes(name, x, y, w, pad, on=None, anchor=None):
-    """dashes of a width w: a frame (printed and anchored as the text of dashes of PAY_40, there of Fixedsys) of short
-    rules -- of no font, the same width in Report Builder and in the PDF (a dashed line: no «dashStyle» in the XML of
-    Reports, REP-6106)"""
-    out = frame(name, x, y - 0.02, w, 0.04, pad, on=on, anchor=anchor)
-    i, a = 0, x
+    """dashes of a width w: short rules (B_8_1, B_8_2, ...), each printed and anchored as the text of dashes of PAY_40
+    (there of Fixedsys) -- of no font, the same width in Report Builder and in the PDF. No «dashStyle» in the XML of
+    Reports (REP-6106); no frame of them (a frame over F_CONTINUES: REP-1814)"""
+    out, i, a = [], 0, x
     while a < x + w - 1e-6:
         i += 1
-        out += vline('%s_%d' % (name, i), a, y, min(DASH, x + w - a), pad + '  ')
+        out += vline('%s_%d' % (name, i), a, y, min(DASH, x + w - a), pad, on=on, anchor=anchor)
         a += DASH + GAP
-    return out + [pad + '</frame>']
+    return out
 
 
 def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
@@ -615,14 +614,14 @@ def build_voucher():
         ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
         + ([('childEdgePercent', ce)] if ce is not None else []))
     out += vline('B_26', 0.14600, 6.87012, 4.42688, p2, on=LAST, anchor=A(23, 39))
-    out += vdashes('M_DASH8', 4.58081, 6.85413 + 0.09375 / 2, 2.16663, p2, on=LAST, anchor=A(73, 22, 'bottom'))
+    out += vdashes('B_8', 4.58081, 6.85413 + 0.09375 / 2, 2.16663, p2, on=LAST, anchor=A(73, 22, 'bottom'))
     out += vtextobj('B_9', '!', 3.18909, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
     out += t('F_TOTAL', 'TOTAL', 3.35449, 6.97913, 0.50000, on=LAST, anchor=A(64, None, 'left'))
     out += vfield('F_TOTAL_EUR', 'TOTAL', 3.91000, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(84, 46), bold=True)
     out += vfield('F_TOTAL_GRD', 'TOTAL_GRD', 5.31592, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VDRX,
                   on=LAST, anchor=A(96, 91), bold=True)
-    out += vdashes('M_DASH10', 3.22937, 7.12524 + 0.15625 / 2, 3.52063, p2, on=LAST, anchor=A(57, 53, 'left'))
+    out += vdashes('B_10', 3.22937, 7.12524 + 0.15625 / 2, 3.52063, p2, on=LAST, anchor=A(57, 53, 'left'))
     out += t('F_WORDS_GRD', 'WORDS_GRD', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(43, 50))
     out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.98600, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
     out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))
@@ -632,7 +631,9 @@ def build_voucher():
                   anchor=A(54, 17))
     out += t('F_CHECKED', 'CHECKED', 5.42000, 9.03600, 0.80000, on=LAST, anchor=A(52, 9, 'left'))
     # the totals of the page and the running ones, on every page, under the signatures
-    out += frame('M_6', M1_X, 9.30000, M1_W, 0.55000, p2, on=ALL)
+    # (and under them, on all but the last page, «ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ...»: in M_6, no anchor -- anchored to
+    # M_1_GRPFR at 10.33 as B_30 of PAY_40 it was REP-1814, «cannot fit within location F_CONTINUES»)
+    out += frame('M_6', M1_X, 9.30000, M1_W, 0.75000, p2, on=ALL)
     out += vline('B_40', M1_X, 9.33000, M1_W, p3)
     for row, (key, srcs, y) in enumerate((('PG_SUMS', ('CS_PG_DEBIT', 'CS_PG_CREDIT'), 9.40000),
                                           ('RUN_SUMS', ('CS_RUN_DEBIT', 'CS_RUN_CREDIT'), 9.60000))):
@@ -641,9 +642,9 @@ def build_voucher():
         out += vfield('F_%s_D' % key, srcs[0], 3.20000, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
         out += t('F_%s_LC' % key, 'L_CREDIT', 4.62000, y, 0.80000, pad=p3)
         out += vfield('F_%s_C' % key, srcs[1], 5.33191, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
+    out += t('F_CONTINUES', 'CONTINUES', 1.61279, 9.82000, 3.83337, pad=p3, on=NOTLAST)
     out.append(p2 + '</frame>')
     out += t('F_BOOKED', 'BOOKED', 0.26062, 10.17712, 3.00000)
-    out += t('F_CONTINUES', 'CONTINUES', 1.61279, 10.33069, 3.83337, on=NOTLAST, anchor=A(7, 7, 'left'))
     out.append(p1 + '</frame>')
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
     out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',

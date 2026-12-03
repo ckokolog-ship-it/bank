@@ -396,9 +396,9 @@ def test_the_greek_of_the_package_fits():
 
 
 # the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there; and M_6 of here, the
-# totals of the page and the running ones; M_DASH8 and M_DASH10, the dashes of the total (a text there)
+# totals of the page and the running ones (and «συνεχίζεται»)
 PAY_40 = ('M_2_GRPFR', [('R_2', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
-                                          ('M_1_GRPFR', [('R_1', [])]), ('M_DASH8', []), ('M_DASH10', []),
+                                          ('M_1_GRPFR', [('R_1', [])]),
                                           ('M_6', [])]),
                                  ('M_2_GRPFR2', [('M_2_HDR1', []),
                                                  ('R_4', [('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])])])
@@ -427,7 +427,11 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert on('F_LINE1') == ('allPage', None) and on('M_4') == ('allPage', None)
     for f in ('F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_9'):
         assert on(f) == ('lastPage', 'M_1_GRPFR'), f
-    assert on('F_CONTINUES') == ('allButLastPage', 'M_1_GRPFR')
+    # «συνεχίζεται»: in M_6, under the totals, on all but the last page, no anchor (REP-1814 anchored)
+    m6 = root.find('.//frame[@name="M_6"]')
+    fc = m6.find('field[@name="F_CONTINUES"]')
+    assert fc is not None and fc.find('advancedLayout').get('printObjectOnPage') == 'allButLastPage'
+    assert fc.find('advancedLayout/anchor') is None
     assert on('M_2_FTR1')[0] == 'lastPage' and on('M_2_HDR1')[0] == 'allPage'
     # (based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216 illegal print condition)
     for f in ('M_2_FTR1', 'M_2_HDR1'):
@@ -528,25 +532,22 @@ def test_the_voucher_is_not_slow():
 
 
 def test_the_dashes_of_the_total_fill_their_width():
-    """the dashes over and under the total (B_8, B_10 of PAY_40, a text of Fixedsys there): frames of short rules of
-    the width of PAY_40, of no font; printed and anchored as there. No «dashStyle»: not in the XML of Reports
-    (REP-6106)"""
+    """the dashes over and under the total (B_8, B_10 of PAY_40, a text of Fixedsys there): short rules of the width
+    of PAY_40, of no font, each printed and anchored as there. No «dashStyle» (REP-6106), no frame of them"""
     xml = open(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml'), encoding='ascii').read()
-    assert 'dashStyle' not in xml
+    assert 'dashStyle' not in xml and 'M_DASH' not in xml
     root = ET.fromstring(xml)
-    for name, x, w in (('M_DASH8', 4.58081, 2.16663), ('M_DASH10', 3.22937, 3.52063)):
-        f = root.find('.//frame[@name="%s"]' % name)
-        g = f.find('geometryInfo')
-        assert abs(float(g.get('x')) - x) < 1e-5 and abs(float(g.get('width')) - w) < 1e-5, name
-        a = f.find('advancedLayout')
-        assert a.get('printObjectOnPage') == 'lastPage' and a.find('anchor').get('parentObjectName') == 'M_1_GRPFR'
-        segs = [ln.find('geometryInfo') for ln in f.findall('line')]
+    for name, x, w in (('B_8', 4.58081, 2.16663), ('B_10', 3.22937, 3.52063)):
+        segs = [ln for ln in root.iter('line') if ln.get('name').startswith(name + '_')]
         assert len(segs) > 20, name
-        assert abs(float(segs[0].get('x')) - x) < 1e-5
-        last = float(segs[-1].get('x')) + float(segs[-1].get('width'))
+        for ln in segs:
+            a = ln.find('advancedLayout')
+            assert a.get('printObjectOnPage') == 'lastPage' and a.find('anchor').get('parentObjectName') == 'M_1_GRPFR'
+        g = [ln.find('geometryInfo') for ln in segs]
+        assert abs(float(g[0].get('x')) - x) < 1e-5
+        last = float(g[-1].get('x')) + float(g[-1].get('width'))
         assert x + w - 0.08 < last <= x + w + 1e-5, name
     assert root.find('.//text[@name="B_8"]') is None and root.find('.//text[@name="B_10"]') is None
-
 
 def test_the_time_of_a_voucher():
     """time_voucher.sh: each part of a slow voucher timed (the database, the Reports Server, its engine); the number
