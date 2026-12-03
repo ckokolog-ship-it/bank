@@ -425,6 +425,25 @@ def test_the_voucher_is_the_tree_of_pay_40():
         assert root.find('.//*[@name="%s"]/advancedLayout' % f).get('basePrintingOn') == 'anchoringObject', f
     assert root.find('.//repeatingFrame[@name="R_1"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
     assert root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout').get('formatTrigger') == 'f_attformattrigger'
+    # each object inside its frame, as Report Builder places it by its geometry (a field out of its repeating
+    # frame: REP-1213); the places of PAY_40 (it has some of 0.00001 over the edge, by itself)
+    def box(e):
+        g = e.find('geometryInfo')
+        return [float(g.get(k)) for k in ('x', 'y', 'width', 'height')]
+
+    def inside(parent):
+        for c in parent:
+            if c.find('geometryInfo') is not None:
+                if parent.tag in ('frame', 'repeatingFrame'):
+                    px, py, pw, ph = box(parent)
+                    x, y, w, h = box(c)
+                    assert x >= px - 2e-5 and y >= py - 2e-5 and x + w <= px + pw + 2e-5 and y + h <= py + ph + 2e-5, \
+                        (c.get('name'), parent.get('name'))
+                inside(c)
+    inside(body)
+    adoc, r3 = box(root.find('.//field[@name="F_ADOC"]')), box(root.find('.//repeatingFrame[@name="R_3"]'))
+    assert adoc[1] + adoc[3] < r3[1] + r3[3] - 0.001
+    assert abs(box(root.find('.//line[@name="B_24"]'))[0] - 0.14905) < 1e-6
     # no format trigger reads a column of the page (REP-1275)
     funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
     assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger', 'f_attformattrigger'}
