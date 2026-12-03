@@ -73,6 +73,7 @@ order by v.entry_id, r.seq]]>
         <formula name="CF_V_L_DEBIT" source="cf_v_l_debitformula" datatype="character" width="1000"/>
         <formula name="CF_V_L_CREDIT" source="cf_v_l_creditformula" datatype="character" width="1000"/>
         <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="1000"/>
+        <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="1000"/>
       </group>
       <group name="G_LINES">
         <dataItem name="SEQ" datatype="number" columnOrder="15" width="22" defaultLabel="Seq">
@@ -1368,6 +1369,27 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
               </advancedLayout>
             </field>
+            <field name="F_TO_CARRY" source="CF_V_TO_CARRY" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier New" size="7" bold="yes"/>
+              <geometryInfo x="0.32288" y="6.68700" width="2.00000" height="0.12500"/>
+              <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
+              </advancedLayout>
+            </field>
+            <field name="F_TO_CARRY_D" source="CS_RUN_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+              <font face="Courier New" size="7" bold="yes"/>
+              <geometryInfo x="3.91016" y="6.68700" width="1.30920" height="0.12500"/>
+              <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
+              </advancedLayout>
+            </field>
+            <field name="F_TO_CARRY_C" source="CS_RUN_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+              <font face="Courier New" size="7" bold="yes"/>
+              <geometryInfo x="5.33191" y="6.68700" width="1.30920" height="0.12500"/>
+              <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
+              </advancedLayout>
+            </field>
           </frame>
           <frame name="M_2_GRPFR2">
             <geometryInfo x="0.07751" y="11.16602" width="6.83337" height="2.31250"/>
@@ -1886,6 +1908,14 @@ end;]]>
       <![CDATA[function cf_v_from_carryformula return Char is
 begin
   return bk_report.voucher_text('FROM_CARRY', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_to_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_to_carryformula return Char is
+begin
+  return bk_report.voucher_text('TO_CARRY', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>

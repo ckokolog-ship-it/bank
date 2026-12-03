@@ -671,3 +671,22 @@ def test_the_carry_from_the_page_before():
     f = grp.find('geometryInfo')
     assert float(carry.get('y')) + float(carry.get('height')) <= float(r1.get('y'))
     assert float(r1.get('y')) + 5 * float(r1.get('height')) <= float(f.get('y')) + float(f.get('height'))
+
+
+def test_the_carry_to_the_next_page():
+    """«ΣΕ ΜΕΤΑΦΟΡΑ» right under the lines on all pages but the last: the running totals of the page, in their
+    columns, anchored to the frame of the lines and printed by it (REP-1216), before the place of the total"""
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    g = {f.get('name'): f for f in root.iter('field')}
+    m1 = root.find('.//frame[@name="M_1"]')
+    for n, src in (('F_TO_CARRY_D', 'CS_RUN_DEBIT'), ('F_TO_CARRY_C', 'CS_RUN_CREDIT'), ('F_TO_CARRY', 'CF_V_TO_CARRY')):
+        assert m1.find('field[@name="%s"]' % n) is not None and g[n].get('source') == src, n
+        a = g[n].find('advancedLayout')
+        assert (a.get('printObjectOnPage'), a.get('basePrintingOn'), a.find('anchor').get('parentObjectName')) == \
+            ('allButLastPage', 'anchoringObject', 'M_1_GRPFR'), n
+    x = lambda n: g[n].find('geometryInfo').get('x')  # noqa: E731
+    assert x('F_TO_CARRY_D') == x('F_CUM_DEBIT') and x('F_TO_CARRY_C') == x('F_CUM_CREDIT')
+    y = float(g['F_TO_CARRY'].find('geometryInfo').get('y'))
+    f = root.find('.//frame[@name="M_1_GRPFR"]/geometryInfo')
+    assert float(f.get('y')) + float(f.get('height')) <= y
+    assert y + 0.125 <= float(g['F_TOTAL_EUR'].find('geometryInfo').get('y'))

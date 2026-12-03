@@ -282,7 +282,7 @@ VTEXTS = (['BANK', 'BANK_FULL', 'BANK_ID', 'L_STORE', 'STORE', 'L_DEPT', 'DEPT',
           + ['AITIOL', 'H_ACC', 'H_DESCR', 'H_AXIA', 'H_EUR', 'H_DRX', 'TOTAL', 'WORDS_GRD', 'WORDS_EUR', 'SIGN1',
              'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'ATT_TITLE', 'ATT_DATE', 'ATT_DOC', 'ATT_NET',
              'ATT_TAX', 'ATT_TOTAL', 'ATT_NO', 'ATT_SUMS', 'H_RUN_D', 'H_RUN_C', 'PG_SUMS', 'RUN_SUMS', 'L_DEBIT',
-             'L_CREDIT', 'FROM_CARRY'])
+             'L_CREDIT', 'FROM_CARRY', 'TO_CARRY'])
 ALL, FIRST, LAST, NOTLAST, NOTFIRST = 'allPage', 'firstPage', 'lastPage', 'allButLastPage', 'allButFirstPage'
 # the lines (R_1) lower in their frame by this: over them, on all pages but the first, «ΑΠΟ ΜΕΤΑΦΟΡΑ» (5 lines still
 # fit: 0.20 + 5 x 0.458 < 2.67)
@@ -683,6 +683,15 @@ def build_voucher():
     # lines and printed by it (all but last page of the enclosing object: REP-1216); right under the totals, not at
     # 10.33 of PAY_40 (there REP-1814, «cannot fit within location F_CONTINUES»)
     out += t('F_CONTINUES', 'CONTINUES', 1.61279, 9.88000, 3.83337, on=NOTLAST, anchor=A(7, 7, 'left'))
+    # right under the lines, on all pages but the last: «ΣΕ ΜΕΤΑΦΟΡΑ», the running totals of the page (to the next one,
+    # its «ΑΠΟ ΜΕΤΑΦΟΡΑ»), in their columns; anchored and printed as F_CONTINUES (REP-1216). Where on the last page
+    # the total is
+    out += t('F_TO_CARRY', 'TO_CARRY', 0.32288, 6.68700, 2.00000, 0.12500, on=NOTLAST, anchor=A(7, 7, 'left'),
+             bold=True)
+    out += vfield('F_TO_CARRY_D', 'CS_RUN_DEBIT', 3.91016, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
+                  on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
+    out += vfield('F_TO_CARRY_C', 'CS_RUN_CREDIT', 5.33191, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
+                  on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
     out.append(p1 + '</frame>')
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
     # (after the last page of the voucher: anchored under M_1 -- without, at 11.17 it was on its 2nd page, between
