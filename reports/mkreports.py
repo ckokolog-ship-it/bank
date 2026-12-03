@@ -416,6 +416,42 @@ def r1_down(lines):
     return out
 
 
+WIDE_CHAR = 0.10000     # a letter of the widest font of a PDF (DeviceFont10cpi: 10 a inch, whatever its size)
+
+
+def wide_fit(lines, sql=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'db', 'BK_REPORT.sql')):
+    """each field of a word of BK_REPORT (CF_V_*, CF_R_*) wide enough for it even at WIDE_CHAR a letter: no REP-1814
+    «cannot fit» in a PDF whose font is wider than that of the screen (Report Builder: F_RUN_SUMS, F_AITIOL). Wider to
+    the right (to the left one of alignment end), never out of the box"""
+    words = dict(re.findall(r"when '([A-Z_]+)' then return '([^']*)';", open(sql, encoding='utf-8').read()))
+    num = r'x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="([0-9.]+)"'
+    out, need, end, frames, opened = [], None, False, [], False
+    for ln in lines:
+        m = re.search(r'<field name="[^"]+" source="CF_[VR]_([A-Z_0-9]+)"', ln)
+        if re.search(r'<(frame|repeatingFrame) ', ln):
+            frames.append(None)
+            opened = True
+        elif re.search(r'</(frame|repeatingFrame)>', ln):
+            frames.pop()
+        elif m:
+            need = len(words.get(m.group(1), '')) * WIDE_CHAR
+            end = 'alignment="end"' in ln
+        elif opened and '<geometryInfo ' in ln:
+            x, y, w, h = [float(v) for v in re.search(num, ln).groups()]
+            frames[-1] = x + w
+            opened = False
+        elif need is not None and '<geometryInfo ' in ln:
+            x, y, w, h = [float(v) for v in re.search(num, ln).groups()]
+            if need > w + 1e-6:
+                right = min(r for r in frames + [M1_X + M1_W] if r is not None)
+                x = x + w - need if end else min(x, right - need)
+                w = need
+                ln = ln[:ln.index('<geometryInfo')] + geo(x, y, w, h)
+            need = None
+        out.append(ln)
+    return out
+
+
 # the words of the report (not of a voucher: the same for all)
 VRTEXTS = ['TO_CARRY', 'CONTINUES']
 
@@ -775,7 +811,7 @@ def build_voucher():
     out += ['  </programUnits>',
             '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
             '</report>']
-    xml = '\n'.join(r1_down(pay40_places(out))) + '\n'
+    xml = '\n'.join(wide_fit(r1_down(pay40_places(out)))) + '\n'
     assert all(ord(c) < 128 for c in xml), 'BK_VOUCHER'
     return xml
 
