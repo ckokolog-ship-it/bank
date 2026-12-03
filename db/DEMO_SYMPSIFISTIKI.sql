@@ -1,0 +1,63 @@
+-- DEMO_SYMPSIFISTIKI.sql -- a ΣΥΜΨΗΦΙΣΤΙΚΗ ΕΓΓΡΑΦΗ of 100 lines for the voucher (BK_VOUCHER): one entry (TRF),
+-- 50 debits of accounts and 50 credits of accounts, the sum of the debits equal to the sum of the credits. Of the
+-- lab only: written straight into the tables (as BK_BENCH), the balances of the accounts with it; the accounts:
+-- the open ones in euro, the debits from those with the most money. At the end its number and its URL.
+--
+--   sqlplus /@BK_DB @DEMO_SYMPSIFISTIKI.sql
+set serveroutput on
+set feedback off
+set define off
+declare
+  type t_ids is table of number;
+  dr t_ids;
+  cr t_ids;
+  e number;
+  d date := bk_core.open_day;
+  amt number;
+  tot number := 0;
+  rest number;
+  dsum number;
+  csum number;
+  url varchar2(400);
+begin
+  select id bulk collect into dr from (
+    select id from bk_account where status = 'O' and currency = 'EUR' order by balance desc, id)
+  where rownum <= 50;
+  select id bulk collect into cr from (
+    select id from bk_account where status = 'O' and currency = 'EUR' order by balance, id)
+  where rownum <= 50;
+  if dr.count = 0 then
+    raise_application_error(-20001, 'Κανένας ανοιχτός λογαριασμός σε ευρώ');
+  end if;
+  insert into bk_entry (kind, book_date, value_date, descr, channel, branch_code)
+  values ('TRF', d, d, 'Συμψηφιστική εγγραφή 100 γραμμών (lab)', 'BR', bk_core.session_branch)
+  returning id into e;
+  -- 50 debits: amounts of every size (10,00 .. 9.999,99); fewer accounts: the same ones again
+  for i in 1 .. 50 loop
+    amt := round(10 + mod(i * 7919, 9990) + mod(i * 37, 100) / 100, 2);
+    insert into bk_line (entry_id, account_id, gl_code, debit, credit, op, value_date, currency, base_debit, base_credit)
+    values (e, dr(mod(i - 1, dr.count) + 1), null, amt, 0, 'TRO', d, 'EUR', amt, 0);
+    update bk_account set balance = balance - amt where id = dr(mod(i - 1, dr.count) + 1);
+    tot := tot + amt;
+  end loop;
+  -- 50 credits: the total in 50, the last one the rest (to the cent)
+  rest := tot;
+  for i in 1 .. 50 loop
+    amt := case when i < 50 then round(tot / 50 + mod(i * 131, 200) - 100, 2) else rest end;
+    rest := rest - amt;
+    insert into bk_line (entry_id, account_id, gl_code, debit, credit, op, value_date, currency, base_debit, base_credit)
+    values (e, cr(mod(i - 1, cr.count) + 1), null, 0, amt, 'TRI', d, 'EUR', 0, amt);
+    update bk_account set balance = balance + amt where id = cr(mod(i - 1, cr.count) + 1);
+  end loop;
+  select sum(debit), sum(credit) into dsum, csum from bk_line where entry_id = e;
+  if dsum <> csum then
+    raise_application_error(-20001, 'Χρέωση ' || dsum || ' <> πίστωση ' || csum);
+  end if;
+  commit;
+  dbms_output.put_line('== η συμψηφιστική: ' || e || ', 100 γραμμές, χρέωση = πίστωση = '
+                       || to_char(dsum, 'FM999G999G990D00'));
+  select max(value) into url from bk_setting where name = 'REPORTS_URL';
+  dbms_output.put_line('   ' || nvl(url, 'http://forms1.home.lan:9012/reports/rwservlet?bank')
+                       || '&report=BK_VOUCHER.rdf&desformat=PDF&P_ENTRY=' || e);
+end;
+/

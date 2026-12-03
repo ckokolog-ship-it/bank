@@ -519,7 +519,8 @@ create or replace package body bk_report as
       when 0 then
         return 'ΠΕΛΑΤΗΣ: ' || nvl(cust.name, '-');
       when 1 then
-        return rpad('Κωδ. Πελάτη : ' || nvl(to_char(cust.id), '-'), 22) || rpad('Αρ. Λογαριασμού : ' || nvl(iban, '-'), 50)
+        -- (up to about 80 letters: the width of the line in Report Builder; the 89 of before lost the Α.Φ.Μ.)
+        return rpad('Κωδ. Πελάτη: ' || nvl(to_char(cust.id), '-'), 18) || rpad('Αρ. Λογ/σμού: ' || nvl(iban, '-'), 43)
                || 'Α.Φ.Μ.: ' || nvl(cust.afm, '-');
       when 2 then
         return case g when 'R' then 'Η κατάθεση έγινε από :' when 'P' then 'Τα χρήματα παρέλαβε :' else 'Η εγγραφή αφορά :' end;
@@ -600,7 +601,7 @@ create or replace package body bk_report as
       -- the head of the form (a bank of the lab: no name of a real one)
       when 'BANK' then return 'ΤΡΑΠΕΖΑ LAB';
       when 'BANK_FULL' then return 'ΤΡΑΠΕΖΑ LAB Α.Ε. (ΕΡΓΑΣΤΗΡΙΟ)';
-      when 'BANK_ID' then return 'ΑΦΜ 000000000  ΑΡ.Μ.Α.Ε. 00000/00/Β/00/00';
+      when 'BANK_ID' then return 'ΑΦΜ 000000000 ΑΡ.Μ.Α.Ε. 00000/00/Β/00';
       when 'L_STORE' then return 'ΚΑΤΑΣΤΗΜΑ:';
       when 'L_DEPT' then return 'ΤΜΗΜΑ:';
       when 'H_ACC' then return 'ΚΩΔΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΥ';
@@ -635,8 +636,8 @@ create or replace package body bk_report as
         return 'Ημ/νία Καταχώρησης: ' || to_char(e.book_date, 'dd/mm/yyyy');
       when 'SERIES' then
         -- the code of the reason by the kind, as CF_AitiolFormula of PAY_40 (there by the account: 14, 3, 15)
-        return 'ΣΕΙΡΑ: ' || e.kind || nvl2(e.branch_code, '-' || e.branch_code, null) || '   ΑΙΤΙΟΛΟΓΙΑ: '
-               || case g when 'R' then '14' when 'P' then '3' else '15' end;
+        -- (short, as «ΣΕΙΡΑ: Z2 ΑΙΤΙΟΛΟΓΙΑ: ΛΔ»: longer, it ran into ΑΡ. ΠΑΡ/ΚΟΥ)
+        return 'ΣΕΙΡΑ: ' || e.kind || ' ΑΙΤΙΟΛΟΓΙΑ: ' || case g when 'R' then '14' when 'P' then '3' else '15' end;
       when 'PARNO' then
         return 'ΑΡ. ΠΑΡ/ΚΟΥ: ' || e.id;
       when 'WORDS_EUR' then
