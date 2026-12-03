@@ -686,8 +686,24 @@ create or replace package body bk_report as
     cs varchar2(64 char) := substr(sys_context('userenv', 'language'), instr(sys_context('userenv', 'language'), '.') + 1);
     db varchar2(64 char);
   begin
+    if t is null then
+      return t;
+    end if;
+    -- a letter of 4 bytes (an emoji: past the 65.536 of the BMP): «?» always -- the PL/SQL of Report Builder
+    -- takes none even with AL32UTF8 on both sides (ORA-12713 in cf_v_line6formula again after the conversion)
+    -- (each letter: the words are short, a few hundred letters at most)
+    declare
+      o varchar2(4000 char);
+      c varchar2(4 char);
+    begin
+      for i in 1 .. length(t) loop
+        c := substr(t, i, 1);
+        o := o || case when lengthb(c) > 3 then '?' else c end;
+      end loop;
+      t := o;
+    end;
     select value into db from nls_database_parameters where parameter = 'NLS_CHARACTERSET';
-    if t is null or cs is null or cs = db then
+    if cs is null or cs = db then
       return t;
     end if;
     return convert(convert(t, cs, db), db, cs);

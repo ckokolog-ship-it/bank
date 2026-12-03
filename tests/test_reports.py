@@ -486,5 +486,8 @@ def test_the_words_of_the_voucher_fit_the_client():
     body = body[:body.index('\n  end;')]
     assert "sys_context('userenv', 'language')" in body and 'convert(convert(t, cs, db), db, cs)' in body
     assert 'voucher_text0(p_key, p_entry_id)' in body
+    # (a letter of 4 bytes, an emoji, «?» always: even with AL32UTF8 on both sides, ORA-12713 in Report Builder)
+    assert "case when lengthb(c) > 3 then '?' else c end" in body
+    assert body.index('lengthb(c) > 3') < body.index('if cs is null or cs = db then')
     t0 = s[s.index('  function voucher_text0('):]
     assert 'acc := voucher_account(e.id);' in t0[:t0.index('g := case')]
