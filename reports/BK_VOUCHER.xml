@@ -8,7 +8,7 @@
     <userParameter name="P_TO" datatype="number" width="12"/>
     <dataSource name="Q_1">
       <select>
-      <![CDATA[select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, r.amount_grd, r.is_cash
+      <![CDATA[select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, r.amount_grd, r.is_cash, r.debit, r.credit, r.cum_debit, r.cum_credit
 from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.voucher_rows(v.entry_id)) r
 order by v.entry_id, r.seq]]>
       </select>
@@ -66,6 +66,12 @@ order by v.entry_id, r.seq]]>
         <formula name="CF_V_ATT_TOTAL" source="cf_v_att_totalformula" datatype="character" width="1000"/>
         <formula name="CF_V_ATT_NO" source="cf_v_att_noformula" datatype="character" width="1000"/>
         <formula name="CF_V_ATT_SUMS" source="cf_v_att_sumsformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_RUN_D" source="cf_v_h_run_dformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_RUN_C" source="cf_v_h_run_cformula" datatype="character" width="1000"/>
+        <formula name="CF_V_PG_SUMS" source="cf_v_pg_sumsformula" datatype="character" width="1000"/>
+        <formula name="CF_V_RUN_SUMS" source="cf_v_run_sumsformula" datatype="character" width="1000"/>
+        <formula name="CF_V_L_DEBIT" source="cf_v_l_debitformula" datatype="character" width="1000"/>
+        <formula name="CF_V_L_CREDIT" source="cf_v_l_creditformula" datatype="character" width="1000"/>
       </group>
       <group name="G_LINES">
         <dataItem name="SEQ" datatype="number" columnOrder="15" width="22" defaultLabel="Seq">
@@ -88,6 +94,18 @@ order by v.entry_id, r.seq]]>
         </dataItem>
         <dataItem name="IS_CASH" datatype="vchar2" columnOrder="21" width="1" defaultLabel="Is_Cash">
           <dataDescriptor expression="r.is_cash" descriptiveExpression="IS_CASH" order="11" width="1"/>
+        </dataItem>
+        <dataItem name="DEBIT" datatype="number" columnOrder="22" width="22" defaultLabel="Debit">
+          <dataDescriptor expression="r.debit" descriptiveExpression="DEBIT" order="12" width="22"/>
+        </dataItem>
+        <dataItem name="CREDIT" datatype="number" columnOrder="23" width="22" defaultLabel="Credit">
+          <dataDescriptor expression="r.credit" descriptiveExpression="CREDIT" order="13" width="22"/>
+        </dataItem>
+        <dataItem name="CUM_DEBIT" datatype="number" columnOrder="24" width="22" defaultLabel="Cum_Debit">
+          <dataDescriptor expression="r.cum_debit" descriptiveExpression="CUM_DEBIT" order="14" width="22"/>
+        </dataItem>
+        <dataItem name="CUM_CREDIT" datatype="number" columnOrder="25" width="22" defaultLabel="Cum_Credit">
+          <dataDescriptor expression="r.cum_credit" descriptiveExpression="CUM_CREDIT" order="15" width="22"/>
         </dataItem>
       </group>
     </dataSource>
@@ -132,6 +150,10 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
       </group>
     </dataSource>
     <link parentGroup="G_ENT" parentColumn="ENTRY_ID" childQuery="Q_2" childColumn="ATT_OF" condition="eq" sqlClause="where"/>
+    <summary name="CS_PG_DEBIT" source="DEBIT" function="sum" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_PG_CREDIT" source="CREDIT" function="sum" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_RUN_DEBIT" source="CUM_DEBIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_RUN_CREDIT" source="CUM_CREDIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
   </data>
   <layout>
   <section name="main" width="8.50000" height="11.00000">
@@ -281,7 +303,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </points>
             </line>
             <frame name="M_3">
-              <geometryInfo x="0.14209" y="3.58875" width="6.58313" height="0.27405"/>
+              <geometryInfo x="0.14209" y="3.58875" width="6.58313" height="0.33000"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <field name="F_H_ACC" source="CF_V_H_ACC" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
@@ -302,6 +324,14 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <field name="F_H_DRX" source="CF_V_H_DRX" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier" size="7"/>
                 <geometryInfo x="6.05774" y="3.63806" width="0.58337" height="0.13586"/>
+              </field>
+              <field name="F_H_RUN_D" source="CF_V_H_RUN_D" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="3.91016" y="3.78000" width="1.30920" height="0.12500"/>
+              </field>
+              <field name="F_H_RUN_C" source="CF_V_H_RUN_C" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="5.33191" y="3.78000" width="1.30920" height="0.12500"/>
               </field>
             </frame>
             <line name="B_23" arrow="none">
@@ -333,6 +363,14 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <field name="F_AXIA" source="AXIA" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier" size="7"/>
                   <geometryInfo x="2.90051" y="4.32190" width="0.87646" height="0.12500"/>
+                </field>
+                <field name="F_CUM_DEBIT" source="CUM_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="3.91016" y="4.32190" width="1.30920" height="0.12500"/>
+                </field>
+                <field name="F_CUM_CREDIT" source="CUM_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                  <font face="Courier" size="7"/>
+                  <geometryInfo x="5.33191" y="4.32190" width="1.30920" height="0.12500"/>
                 </field>
                 <field name="F_AMOUNT" source="AMOUNT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier" size="7"/>
@@ -482,6 +520,58 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="52" childEdgePercent="9"/>
               </advancedLayout>
             </field>
+            <frame name="M_6">
+              <geometryInfo x="0.14905" y="9.30000" width="6.61475" height="0.55000"/>
+              <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+              <line name="B_40" arrow="none">
+                <geometryInfo x="0.14905" y="9.33000" width="6.58350" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="0.14905" y="9.33000"/>
+                  <point x="6.73255" y="9.33000"/>
+                </points>
+              </line>
+              <field name="F_PG_SUMS" source="CF_V_PG_SUMS" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7" bold="yes"/>
+                <geometryInfo x="0.32288" y="9.40000" width="2.00000" height="0.15625"/>
+              </field>
+              <field name="F_PG_SUMS_LD" source="CF_V_L_DEBIT" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="2.40000" y="9.40000" width="0.80000" height="0.15625"/>
+              </field>
+              <field name="F_PG_SUMS_D" source="CS_PG_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <font face="Courier" size="7" bold="yes"/>
+                <geometryInfo x="3.20000" y="9.40000" width="1.30920" height="0.15625"/>
+              </field>
+              <field name="F_PG_SUMS_LC" source="CF_V_L_CREDIT" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="4.62000" y="9.40000" width="0.80000" height="0.15625"/>
+              </field>
+              <field name="F_PG_SUMS_C" source="CS_PG_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <font face="Courier" size="7" bold="yes"/>
+                <geometryInfo x="5.33191" y="9.40000" width="1.30920" height="0.15625"/>
+              </field>
+              <field name="F_RUN_SUMS" source="CF_V_RUN_SUMS" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7" bold="yes"/>
+                <geometryInfo x="0.32288" y="9.60000" width="2.00000" height="0.15625"/>
+              </field>
+              <field name="F_RUN_SUMS_LD" source="CF_V_L_DEBIT" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="2.40000" y="9.60000" width="0.80000" height="0.15625"/>
+              </field>
+              <field name="F_RUN_SUMS_D" source="CS_RUN_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <font face="Courier" size="7" bold="yes"/>
+                <geometryInfo x="3.20000" y="9.60000" width="1.30920" height="0.15625"/>
+              </field>
+              <field name="F_RUN_SUMS_LC" source="CF_V_L_CREDIT" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier" size="7"/>
+                <geometryInfo x="4.62000" y="9.60000" width="0.80000" height="0.15625"/>
+              </field>
+              <field name="F_RUN_SUMS_C" source="CS_RUN_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <font face="Courier" size="7" bold="yes"/>
+                <geometryInfo x="5.33191" y="9.60000" width="1.30920" height="0.15625"/>
+              </field>
+            </frame>
             <field name="F_BOOKED" source="CF_V_BOOKED" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier" size="7"/>
               <geometryInfo x="0.26062" y="10.17712" width="3.00000" height="0.15625"/>
@@ -953,6 +1043,54 @@ end;]]>
       <![CDATA[function cf_v_att_sumsformula return Char is
 begin
   return bk_report.voucher_text('ATT_SUMS', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_run_dformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_run_dformula return Char is
+begin
+  return bk_report.voucher_text('H_RUN_D', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_run_cformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_run_cformula return Char is
+begin
+  return bk_report.voucher_text('H_RUN_C', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_pg_sumsformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_pg_sumsformula return Char is
+begin
+  return bk_report.voucher_text('PG_SUMS', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_run_sumsformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_run_sumsformula return Char is
+begin
+  return bk_report.voucher_text('RUN_SUMS', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_l_debitformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_l_debitformula return Char is
+begin
+  return bk_report.voucher_text('L_DEBIT', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_l_creditformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_l_creditformula return Char is
+begin
+  return bk_report.voucher_text('L_CREDIT', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>

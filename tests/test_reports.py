@@ -394,9 +394,10 @@ def test_the_greek_of_the_package_fits():
     assert {f.get('width') for f in root.iter('formula')} == {'1000'}
 
 
-# the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there
+# the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there; and M_6 of here, the
+# totals of the page and the running ones
 PAY_40 = ('M_2_GRPFR', [('R_2', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
-                                          ('M_1_GRPFR', [('R_1', [])])]),
+                                          ('M_1_GRPFR', [('R_1', [])]), ('M_6', [])]),
                                  ('M_2_GRPFR2', [('M_2_HDR1', []),
                                                  ('R_4', [('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])])])
 
@@ -454,7 +455,16 @@ def test_the_voucher_is_the_tree_of_pay_40():
     funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
     assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger', 'f_attformattrigger'}
     assert ':IS_CASH' in funcs['f_rowformattrigger'] and ':ENTRY_ID' in funcs['f_attformattrigger']
-    assert {x.get('reset') for x in root.iter('summary')} == {'G_ATT_E'}
+    assert {x.get('reset') for x in root.iter('summary')} == {'G_ATT_E', 'page'}
+    # the running total on each line (its 2nd row); the totals of the page and the running ones on every page
+    r1 = {f.get('source') for f in root.find('.//repeatingFrame[@name="R_1"]').iter('field')}
+    assert {'CUM_DEBIT', 'CUM_CREDIT'} <= r1
+    m6 = root.find('.//frame[@name="M_6"]')
+    assert m6.find('advancedLayout').get('printObjectOnPage') == 'allPage'
+    assert {f.get('source') for f in m6.iter('field')} >= {'CS_PG_DEBIT', 'CS_PG_CREDIT', 'CS_RUN_DEBIT',
+                                                           'CS_RUN_CREDIT'}
+    pages = {x.get('name') for x in root.iter('summary') if x.get('reset') == 'page'}
+    assert not any(':' + n in funcs[f].upper() for f in funcs for n in pages)
     # the words: of the voucher of each record
     assert all(":ENTRY_ID" in funcs[f] for f in funcs if f.startswith('cf_v_'))
 

@@ -19,6 +19,7 @@ declare
   dsum number;
   csum number;
   url varchar2(400);
+  acc number;            -- (an element of a collection: first in a variable -- in SQL, PLS-00425 in 23ai)
 begin
   select id bulk collect into dr from (
     select id from bk_account where status = 'O' and currency = 'EUR' order by balance desc, id)
@@ -35,9 +36,10 @@ begin
   -- 50 debits: amounts of every size (10,00 .. 9.999,99); fewer accounts: the same ones again
   for i in 1 .. 50 loop
     amt := round(10 + mod(i * 7919, 9990) + mod(i * 37, 100) / 100, 2);
+    acc := dr(mod(i - 1, dr.count) + 1);
     insert into bk_line (entry_id, account_id, gl_code, debit, credit, op, value_date, currency, base_debit, base_credit)
-    values (e, dr(mod(i - 1, dr.count) + 1), null, amt, 0, 'TRO', d, 'EUR', amt, 0);
-    update bk_account set balance = balance - amt where id = dr(mod(i - 1, dr.count) + 1);
+    values (e, acc, null, amt, 0, 'TRO', d, 'EUR', amt, 0);
+    update bk_account set balance = balance - amt where id = acc;
     tot := tot + amt;
   end loop;
   -- 50 credits: the total in 50, the last one the rest (to the cent)
@@ -45,9 +47,10 @@ begin
   for i in 1 .. 50 loop
     amt := case when i < 50 then round(tot / 50 + mod(i * 131, 200) - 100, 2) else rest end;
     rest := rest - amt;
+    acc := cr(mod(i - 1, cr.count) + 1);
     insert into bk_line (entry_id, account_id, gl_code, debit, credit, op, value_date, currency, base_debit, base_credit)
-    values (e, cr(mod(i - 1, cr.count) + 1), null, 0, amt, 'TRI', d, 'EUR', 0, amt);
-    update bk_account set balance = balance + amt where id = cr(mod(i - 1, cr.count) + 1);
+    values (e, acc, null, 0, amt, 'TRI', d, 'EUR', 0, amt);
+    update bk_account set balance = balance + amt where id = acc;
   end loop;
   select sum(debit), sum(credit) into dsum, csum from bk_line where entry_id = e;
   if dsum <> csum then
