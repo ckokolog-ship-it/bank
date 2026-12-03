@@ -132,3 +132,15 @@ select * from table(bk_report.report_rows('I', 2, date '2026-07-01', date '2026-
 - οι λέξεις.
 
 Το κουμπί της φόρμας ελέγχεται στο `tests/test_forms.py`.
+
+### Το παραστατικό με το COMMIT
+
+Στη φόρμα κινήσεων (`BK_MOVE`), με το «Αποθήκευση» γίνεται COMMIT και ανοίγει αμέσως το παραστατικό της εγγραφής (`BK_VOUCHER`, `&P_ENTRY=`). Το ίδιο γίνεται με τον αντιλογισμό στη φόρμα των λογαριασμών. Δεν χρειάζεται κουμπί.
+
+Για να πηγαίνει κατευθείαν στον εκτυπωτή του Reports Server, χωρίς παράθυρο:
+
+    merge into bk_setting s using (select 'REPORTS_PRINTER' name, 'TAMEIO1' value from dual) v on (s.name = v.name)
+    when matched then update set s.value = v.value when not matched then insert (name, value) values (v.name, v.value);
+    commit;
+
+Το `TAMEIO1` είναι το όνομα του εκτυπωτή όπως τον βλέπει ο Reports Server (`destype=printer&desname=`). Για να γυρίσει στην οθόνη: `delete from bk_setting where name = 'REPORTS_PRINTER'; commit;`. Αν δεν έχει οριστεί `REPORTS_URL`, η κίνηση γίνεται κανονικά, απλώς χωρίς παραστατικό.
