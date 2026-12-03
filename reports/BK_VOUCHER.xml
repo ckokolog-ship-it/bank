@@ -1298,7 +1298,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </advancedLayout>
             </field>
             <frame name="M_6">
-              <geometryInfo x="0.13513" y="9.30000" width="6.67737" height="0.75000"/>
+              <geometryInfo x="0.13513" y="9.30000" width="6.67737" height="0.55000"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <line name="B_40" arrow="none">
                 <geometryInfo x="0.13513" y="9.33000" width="6.67737" height="0.00000"/>
@@ -1348,15 +1348,17 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <font face="Courier New" size="7" bold="yes"/>
                 <geometryInfo x="5.33191" y="9.60000" width="1.30920" height="0.15625"/>
               </field>
-              <field name="F_CONTINUES" source="CF_V_CONTINUES" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="1.61279" y="9.82000" width="3.83337" height="0.15625"/>
-                <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="enclosingObject"/>
-              </field>
             </frame>
             <field name="F_BOOKED" source="CF_V_BOOKED" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
               <geometryInfo x="0.26062" y="10.17712" width="3.00000" height="0.15625"/>
+            </field>
+            <field name="F_CONTINUES" source="CF_V_CONTINUES" minWidowLines="1" spacing="0" alignment="start">
+              <font face="Courier New" size="7"/>
+              <geometryInfo x="1.61279" y="9.88000" width="3.83337" height="0.15625"/>
+              <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
+              </advancedLayout>
             </field>
           </frame>
           <frame name="M_2_GRPFR2">

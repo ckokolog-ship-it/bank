@@ -411,14 +411,14 @@ def adv(on=None, base='enclosingObject', anchor=None, trigger=None, pad=''):
 
 
 def vfield(name, src, x, y, w, h, pad, align='start', mask=None, bold=False, size=VSIZE, on=None, anchor=None,
-           gray=False):
+           gray=False, base='enclosingObject'):
     a = dict(name=name, source=src, minWidowLines=1, spacing=0, alignment=align)
     if mask:
         a['formatMask'] = mask
     out = [pad + '<field %s>' % attrs(a),
            pad + '  <font face="%s" size="%d"%s/>' % (VFONT, size, ' bold="yes"' if bold else ''),
            pad + '  ' + geo(x, y, w, h)]
-    out += adv(on, anchor=anchor, pad=pad + '  ')
+    out += adv(on, base=base, anchor=anchor, pad=pad + '  ')
     if gray:
         out.append(pad + '  <visualSettings fillBackgroundColor="gray"/>')
     return out + [pad + '</field>']
@@ -631,9 +631,7 @@ def build_voucher():
                   anchor=A(54, 17))
     out += t('F_CHECKED', 'CHECKED', 5.42000, 9.03600, 0.80000, on=LAST, anchor=A(52, 9, 'left'))
     # the totals of the page and the running ones, on every page, under the signatures
-    # (and under them, on all but the last page, «ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ...»: in M_6, no anchor -- anchored to
-    # M_1_GRPFR at 10.33 as B_30 of PAY_40 it was REP-1814, «cannot fit within location F_CONTINUES»)
-    out += frame('M_6', M1_X, 9.30000, M1_W, 0.75000, p2, on=ALL)
+    out += frame('M_6', M1_X, 9.30000, M1_W, 0.55000, p2, on=ALL)
     out += vline('B_40', M1_X, 9.33000, M1_W, p3)
     for row, (key, srcs, y) in enumerate((('PG_SUMS', ('CS_PG_DEBIT', 'CS_PG_CREDIT'), 9.40000),
                                           ('RUN_SUMS', ('CS_RUN_DEBIT', 'CS_RUN_CREDIT'), 9.60000))):
@@ -642,9 +640,12 @@ def build_voucher():
         out += vfield('F_%s_D' % key, srcs[0], 3.20000, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
         out += t('F_%s_LC' % key, 'L_CREDIT', 4.62000, y, 0.80000, pad=p3)
         out += vfield('F_%s_C' % key, srcs[1], 5.33191, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
-    out += t('F_CONTINUES', 'CONTINUES', 1.61279, 9.82000, 3.83337, pad=p3, on=NOTLAST)
     out.append(p2 + '</frame>')
     out += t('F_BOOKED', 'BOOKED', 0.26062, 10.17712, 3.00000)
+    # under them, on all but the last page, «ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ...»: as B_30 of PAY_40, anchored to the frame of the
+    # lines and printed by it (all but last page of the enclosing object: REP-1216); right under the totals, not at
+    # 10.33 of PAY_40 (there REP-1814, «cannot fit within location F_CONTINUES»)
+    out += t('F_CONTINUES', 'CONTINUES', 1.61279, 9.88000, 3.83337, on=NOTLAST, anchor=A(7, 7, 'left'))
     out.append(p1 + '</frame>')
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
     out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
