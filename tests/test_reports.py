@@ -476,6 +476,8 @@ def test_the_demo_of_a_long_compensation():
     assert 'set define off' in s and "values ('TRF'," in s
     assert s.count('for i in 1 .. 50 loop') == 2 and 'if dsum <> csum then' in s
     assert s.count('update bk_account set balance') == 2
+    # (it stops without NLS_LANG AL32UTF8: its Greek went in broken once, 9421, ORA-12713 in Report Builder)
+    assert "not like '%.AL32UTF8'" in s and s.index("not like '%.AL32UTF8'") < s.index('insert into bk_entry')
 
 
 def test_the_words_of_the_voucher_fit_the_client():
