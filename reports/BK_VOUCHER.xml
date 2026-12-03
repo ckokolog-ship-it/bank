@@ -178,6 +178,9 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
           <geometryInfo x="0.04175" y="0.03125" width="6.90613" height="21.56287"/>
           <generalLayout verticalElasticity="variable"/>
           <advancedLayout printObjectOnPage="firstPage" basePrintingOn="enclosingObject"/>
+          <frame name="M_0">
+            <geometryInfo x="0.13513" y="0.22876" width="6.67737" height="10.43787"/>
+            <generalLayout verticalElasticity="variable"/>
           <frame name="M_1">
             <geometryInfo x="0.13513" y="0.22876" width="6.67737" height="10.43787"/>
             <generalLayout pageProtect="yes" verticalElasticity="variable"/>
@@ -1393,11 +1396,12 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </advancedLayout>
             </field>
           </frame>
+          </frame>
           <frame name="M_2_GRPFR2">
             <geometryInfo x="0.07751" y="11.16602" width="6.83337" height="2.31250"/>
             <generalLayout verticalElasticity="variable"/>
             <advancedLayout formatTrigger="f_attformattrigger">
-              <anchor parentObjectName="M_1" parentEdgePercent="0" childEdgePercent="0"/>
+              <anchor parentObjectName="M_0" parentEdgePercent="0" childEdgePercent="0"/>
             </advancedLayout>
             <frame name="M_2_HDR1">
               <geometryInfo x="0.16089" y="11.31018" width="6.75000" height="0.81494"/>
