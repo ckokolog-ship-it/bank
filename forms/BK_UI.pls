@@ -98,6 +98,29 @@ PACKAGE BODY ui IS
     web.show_document(u || '&report=' || p_report || '.rdf&destype=cache&desformat=' || f || p_params, '_blank');
   END;
 
+  -- the voucher of an entry, at its COMMIT (BK_MOVE): at once, no button. To the printer of the Reports Server when
+  -- REPORTS_PRINTER is set (destype=printer: no window to print from), else on the screen as open_report. No Reports
+  -- Server: no voucher, the movement stays (it is committed: no failure after it)
+  PROCEDURE print_voucher(p_entry NUMBER) IS
+    u VARCHAR2(400);
+    f VARCHAR2(20);
+    pr VARCHAR2(200);
+  BEGIN
+    SELECT max(CASE name WHEN 'REPORTS_URL' THEN value END), max(CASE name WHEN 'REPORTS_FORMAT' THEN value END),
+           max(CASE name WHEN 'REPORTS_PRINTER' THEN value END)
+    INTO u, f, pr FROM bk_setting WHERE name IN ('REPORTS_URL', 'REPORTS_FORMAT', 'REPORTS_PRINTER');
+    IF u IS NULL OR p_entry IS NULL THEN
+      RETURN;
+    END IF;
+    IF pr IS NOT NULL THEN
+      web.show_document(u || '&report=BK_VOUCHER.rdf&destype=printer&desname=' || pr || '&P_ENTRY=' || p_entry,
+                        '_blank');
+    ELSE
+      web.show_document(u || '&report=BK_VOUCHER.rdf&destype=cache&desformat=' || nvl(f, 'PDF') || '&P_ENTRY='
+                        || p_entry, '_blank');
+    END IF;
+  END;
+
   -- the login of this form: the token of BK_LOGIN still good (the user active, not locked), and its role at
   -- least the role of the form; else to the login, or back to the first menu. The database knows who it is
   -- (CLIENT_IDENTIFIER: BK_ENTRY.CREATED_BY)
@@ -408,6 +431,10 @@ PACKAGE BODY ui IS
       END IF;
       forms_ddl('COMMIT');
       show_only(acc);
+      -- (the voucher of the reversal at once, with the COMMIT)
+      IF p_item = 'CTL.REVERSE' THEN
+        print_voucher(e);
+      END IF;
       message(t);
 
     -- BK_ACCOUNTS: the statement or the interest of the account on the screen (its interest counted first)
@@ -484,6 +511,8 @@ PACKAGE BODY ui IS
       copy('', 'CTL.M_AMOUNT');
       copy('', 'CTL.M_DESCR');
       move_refresh;
+      -- (its voucher at once, with the COMMIT)
+      print_voucher(e);
 
     -- BK_RULES: the one selected to the fields; a rule set from them (again with the same keys: replaced); removed
     ELSIF p_item = 'CTL.LOADRULE' THEN

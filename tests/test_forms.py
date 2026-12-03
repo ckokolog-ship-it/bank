@@ -932,3 +932,52 @@ def test_the_assistant(cur):
         if old:
             cur.execute("insert into bk_setting (name, value) values ('AI_LLM_URL', :v)", v=old)
         cur.connection.commit()
+
+
+@needs_db
+def test_the_voucher_at_the_commit(cur):
+    """BK_MOVE: with the COMMIT of a movement its voucher at once (no button): on the screen, or to the printer of
+    the Reports Server (REPORTS_PRINTER); no Reports Server, the movement all the same (no failure)"""
+    compile_ui(cur, 'BK_MOVE')
+    a = new_account(cur, 1000)
+    day = cur.execute("select to_char(bk_core.open_day, 'DD/MM/YYYY') from dual").fetchone()[0]
+    old = cur.execute("select name, value from bk_setting where name like 'REPORTS%'").fetchall()
+    save = dict(CTL__M_ACC_ID=str(a), CTL__M_KIND='DEP', CTL__M_KIND_TEXT='Κατάθεση', CTL__M_AMOUNT='10',
+                CTL__M_VDATE=day)
+    last = "select max(id) from bk_entry where id in (select entry_id from bk_line where account_id = :a)"
+    try:
+        cur.execute("delete from bk_setting where name like 'REPORTS%'")
+        cur.connection.commit()
+        run(cur, "ui.press('CTL.SAVE');", **save)
+        assert item(cur, 'CTL.M_RESULT').startswith('Εγγραφή #') and prop(cur, 'SHOW_DOCUMENT') is None
+        cur.execute("insert into bk_setting (name, value) values ('REPORTS_URL', 'http://x:9012/reports/rwservlet?bank')")
+        cur.connection.commit()
+        run(cur, "ui.press('CTL.SAVE');", **save)
+        e = cur.execute(last, a=a).fetchone()[0]
+        assert prop(cur, 'SHOW_DOCUMENT') == ('http://x:9012/reports/rwservlet?bank&report=BK_VOUCHER.rdf&destype=cache'
+                                              '&desformat=PDF&P_ENTRY=%d _blank' % e)
+        cur.execute("insert into bk_setting (name, value) values ('REPORTS_PRINTER', 'TAMEIO1')")
+        cur.connection.commit()
+        run(cur, "ui.press('CTL.SAVE');", **save)
+        e = cur.execute(last, a=a).fetchone()[0]
+        assert prop(cur, 'SHOW_DOCUMENT') == ('http://x:9012/reports/rwservlet?bank&report=BK_VOUCHER.rdf'
+                                              '&destype=printer&desname=TAMEIO1&P_ENTRY=%d _blank' % e)
+    finally:
+        cur.execute("delete from bk_setting where name like 'REPORTS%'")
+        for n, v in old:
+            cur.execute('insert into bk_setting (name, value) values (:n, :v)', n=n, v=v)
+        cur.connection.commit()
+
+
+def test_the_voucher_is_printed_with_the_commit():
+    """(without a database) BK_MOVE and the reversal of BK_ACCOUNTS: print_voucher right after their COMMIT"""
+    s = open(os.path.join(os.path.dirname(__file__), '..', 'forms', 'BK_UI.pls'), encoding='utf-8').read()
+    save = s[s.index("ELSIF p_item = 'CTL.SAVE' THEN", s.index('-- BK_MOVE: the account; a movement')):]
+    save = save[:save.index('ELSIF p_item', 1)]
+    assert save.index("forms_ddl('COMMIT');") < save.index('print_voucher(e);')
+    rev = s[s.index("ELSIF p_item IN ('CTL.SETOD', 'CTL.BLOCKACC', 'CTL.ACCRUE', 'CTL.CLOSEACC', 'CTL.REVERSE')"):]
+    rev = rev[:rev.index('message(t);')]
+    assert rev.index("forms_ddl('COMMIT');") < rev.index('print_voucher(e);')
+    pv = s[s.index('  PROCEDURE print_voucher('):]
+    pv = pv[:pv.index('\n  END;')]
+    assert 'destype=printer&desname=' in pv and 'REPORTS_PRINTER' in pv and 'fail(' not in pv
