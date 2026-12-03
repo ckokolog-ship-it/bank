@@ -170,7 +170,7 @@ order by v.entry_id, a.seq]]>
   <layout>
   <section name="trailer" width="8.50000" height="11.00000">
     <body width="8.46875" height="11.00000">
-      <location x="0.00000" y="-11.00000"/>
+      <location x="0.00000" y="0.00000"/>
           <frame name="M_2_GRPFR2">
             <geometryInfo x="0.07751" y="0.16602" width="6.83337" height="2.31250"/>
             <generalLayout verticalElasticity="variable"/>
