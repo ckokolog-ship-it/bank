@@ -6,6 +6,7 @@ lines of the period, the running balance from the balance before it, the carry-o
     BANK_DSN=bank/<password>@localhost:1521/FREEPDB1 python3 -m pytest -q tests
 """
 import datetime
+import glob
 import importlib.util
 import os
 import xml.etree.ElementTree as ET
@@ -395,9 +396,10 @@ def test_the_greek_of_the_package_fits():
 
 
 # the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there; and M_6 of here, the
-# totals of the page and the running ones
+# totals of the page and the running ones; M_DASH8 and M_DASH10, the dashes of the total (a text there)
 PAY_40 = ('M_2_GRPFR', [('R_2', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
-                                          ('M_1_GRPFR', [('R_1', [])]), ('M_6', [])]),
+                                          ('M_1_GRPFR', [('R_1', [])]), ('M_DASH8', []), ('M_DASH10', []),
+                                          ('M_6', [])]),
                                  ('M_2_GRPFR2', [('M_2_HDR1', []),
                                                  ('R_4', [('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])])])
 
@@ -526,15 +528,25 @@ def test_the_voucher_is_not_slow():
 
 
 def test_the_dashes_of_the_total_fill_their_width():
-    """B_8 and B_10 (the dashes over and under the total): dashed rules of the width of PAY_40, of no font (its text
-    of Fixedsys was short in Courier New: of another width in Report Builder and in the PDF)"""
-    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
-    for name, x, w in (('B_8', 4.58081, 2.16663), ('B_10', 3.22937, 3.52063)):
-        ln = root.find('.//line[@name="%s"]' % name)
-        assert ln is not None and root.find('.//text[@name="%s"]' % name) is None, name
-        assert ln.find('visualSettings').get('dashStyle') == 'dash', name
-        g = ln.find('geometryInfo')
+    """the dashes over and under the total (B_8, B_10 of PAY_40, a text of Fixedsys there): frames of short rules of
+    the width of PAY_40, of no font; printed and anchored as there. No «dashStyle»: not in the XML of Reports
+    (REP-6106)"""
+    xml = open(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml'), encoding='ascii').read()
+    assert 'dashStyle' not in xml
+    root = ET.fromstring(xml)
+    for name, x, w in (('M_DASH8', 4.58081, 2.16663), ('M_DASH10', 3.22937, 3.52063)):
+        f = root.find('.//frame[@name="%s"]' % name)
+        g = f.find('geometryInfo')
         assert abs(float(g.get('x')) - x) < 1e-5 and abs(float(g.get('width')) - w) < 1e-5, name
+        a = f.find('advancedLayout')
+        assert a.get('printObjectOnPage') == 'lastPage' and a.find('anchor').get('parentObjectName') == 'M_1_GRPFR'
+        segs = [ln.find('geometryInfo') for ln in f.findall('line')]
+        assert len(segs) > 20, name
+        assert abs(float(segs[0].get('x')) - x) < 1e-5
+        last = float(segs[-1].get('x')) + float(segs[-1].get('width'))
+        assert x + w - 0.08 < last <= x + w + 1e-5, name
+    assert root.find('.//text[@name="B_8"]') is None and root.find('.//text[@name="B_10"]') is None
+
 
 def test_the_time_of_a_voucher():
     """time_voucher.sh: each part of a slow voucher timed (the database, the Reports Server, its engine); the number
@@ -561,3 +573,53 @@ def test_the_running_totals_of_a_line_are_not_under_its_amount():
     assert 'F_H_RUN_D' not in g and 'F_H_RUN_C' not in g
     s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
     assert "when 'H_RUN_D' then return 'ΠΡΟΟΔ. Χ:';" in s and "when 'H_RUN_C' then return 'Π:';" in s
+
+
+# the attributes of each element of the XML of Reports that its rwconverter and Report Builder took (PAY_40 and
+# the reports of here): another one, unknown to its DTD, is REP-6106 only there (dashStyle) -- here at once
+REPORTS_XML_ATTRS = {
+    'advancedLayout': ['basePrintingOn', 'formatTrigger', 'printObjectOnPage'],
+    'anchor': ['childEdgePercent', 'childEdgeType', 'parentEdgePercent', 'parentObjectName'],
+    'body': ['height', 'width'],
+    'data': [],
+    'dataDescriptor': ['descriptiveExpression', 'expression', 'order', 'width'],
+    'dataItem': ['columnOrder', 'datatype', 'defaultLabel', 'name', 'width'],
+    'dataSource': ['name'],
+    'field': ['alignment', 'formatMask', 'minWidowLines', 'name', 'source', 'spacing'],
+    'font': ['bold', 'face', 'size'],
+    'formula': ['datatype', 'name', 'source', 'width'],
+    'frame': ['name'],
+    'function': ['name', 'returnType'],
+    'generalLayout': ['horizontalElasticity', 'pageProtect', 'verticalElasticity'],
+    'geometryInfo': ['height', 'width', 'x', 'y'],
+    'group': ['name'],
+    'layout': [],
+    'line': ['arrow', 'name'],
+    'link': ['childColumn', 'childQuery', 'condition', 'parentColumn', 'parentGroup', 'sqlClause'],
+    'location': ['x', 'y'],
+    'margin': [],
+    'point': ['x', 'y'],
+    'points': [],
+    'programUnits': [],
+    'repeatingFrame': ['columnMode', 'maxRecordsPerPage', 'minWidowRecords', 'name', 'printDirection', 'source'],
+    'report': ['DTDVersion', 'name', 'unitOfMeasurement'],
+    'reportPrivate': ['defaultReportType', 'templateName', 'versionFlags2'],
+    'section': ['height', 'name', 'width'],
+    'select': [],
+    'string': [],
+    'summary': ['compute', 'function', 'name', 'precision', 'reset', 'scale', 'source', 'width'],
+    'text': ['minWidowLines', 'name'],
+    'textSegment': [],
+    'textSettings': ['spacing'],
+    'textSource': [],
+    'userParameter': ['datatype', 'initialValue', 'name', 'width'],
+    'visualSettings': ['fillBackgroundColor', 'linePattern', 'lineWidth'],
+}
+
+
+def test_the_xml_of_the_reports_has_only_attributes_reports_knows():
+    for path in sorted(glob.glob(os.path.join(HERE, '..', 'reports', '*.xml'))):
+        for e in ET.parse(path).getroot().iter():
+            assert e.tag in REPORTS_XML_ATTRS, (os.path.basename(path), e.tag)
+            extra = set(e.attrib) - set(REPORTS_XML_ATTRS[e.tag])
+            assert not extra, (os.path.basename(path), e.tag, e.get('name'), extra)

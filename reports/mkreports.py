@@ -424,6 +424,22 @@ def vfield(name, src, x, y, w, h, pad, align='start', mask=None, bold=False, siz
     return out + [pad + '</field>']
 
 
+DASH, GAP = 0.05000, 0.03000
+
+
+def vdashes(name, x, y, w, pad, on=None, anchor=None):
+    """dashes of a width w: a frame (printed and anchored as the text of dashes of PAY_40, there of Fixedsys) of short
+    rules -- of no font, the same width in Report Builder and in the PDF (a dashed line: no «dashStyle» in the XML of
+    Reports, REP-6106)"""
+    out = frame(name, x, y - 0.02, w, 0.04, pad, on=on, anchor=anchor)
+    i, a = 0, x
+    while a < x + w - 1e-6:
+        i += 1
+        out += vline('%s_%d' % (name, i), a, y, min(DASH, x + w - a), pad + '  ')
+        a += DASH + GAP
+    return out + [pad + '</frame>']
+
+
 def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
     """boilerplate text (ASCII only: «!», the dashes)"""
     out = [pad + '<text name="%s" minWidowLines="1">' % name,
@@ -439,12 +455,10 @@ def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
                   pad + '</text>']
 
 
-def vline(name, x, y, w, pad, on=None, anchor=None, dash=False):
-    """a rule; dash: dashed (as the dashes of PAY_40 over and under the total, there a text of Fixedsys: here of
-    no font, of the same width in Report Builder and in the PDF)"""
+def vline(name, x, y, w, pad, on=None, anchor=None):
     out = [pad + '<line name="%s" arrow="none">' % name, pad + '  ' + geo(x, y, w, 0)]
     out += adv(on, anchor=anchor, pad=pad + '  ')
-    return out + [pad + '  <visualSettings linePattern="solid"%s/>' % (' dashStyle="dash"' if dash else ''),
+    return out + [pad + '  <visualSettings linePattern="solid"/>',
                   pad + '  <points>',
                   pad + '    <point x="%.5f" y="%.5f"/>' % (x, y),
                   pad + '    <point x="%.5f" y="%.5f"/>' % (x + w, y),
@@ -453,7 +467,7 @@ def vline(name, x, y, w, pad, on=None, anchor=None, dash=False):
 
 
 def frame(name, x, y, w, h, pad, elastic=None, on=None, trigger=None, box=False, protect=False, horizontal=False,
-          base='enclosingObject'):
+          base='enclosingObject', anchor=None):
     out = [pad + '<frame name="%s">' % name, pad + '  ' + geo(x, y, w, h)]
     g = {}
     if protect:
@@ -464,7 +478,7 @@ def frame(name, x, y, w, h, pad, elastic=None, on=None, trigger=None, box=False,
         g['horizontalElasticity'] = 'variable'
     if g:
         out.append(pad + '  <generalLayout %s/>' % attrs(g))
-    out += adv(on, base=base, trigger=trigger, pad=pad + '  ')
+    out += adv(on, base=base, anchor=anchor, trigger=trigger, pad=pad + '  ')
     if box:
         out.append(pad + '  <visualSettings lineWidth="1" linePattern="solid"/>')
     return out
@@ -601,16 +615,14 @@ def build_voucher():
         ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
         + ([('childEdgePercent', ce)] if ce is not None else []))
     out += vline('B_26', 0.14600, 6.87012, 4.42688, p2, on=LAST, anchor=A(23, 39))
-    out += vline('B_8', 4.58081, 6.85413 + 0.09375 / 2, 2.16663, p2, on=LAST,
-                 anchor=A(73, 22, 'bottom'), dash=True)
+    out += vdashes('M_DASH8', 4.58081, 6.85413 + 0.09375 / 2, 2.16663, p2, on=LAST, anchor=A(73, 22, 'bottom'))
     out += vtextobj('B_9', '!', 3.18909, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
     out += t('F_TOTAL', 'TOTAL', 3.35449, 6.97913, 0.50000, on=LAST, anchor=A(64, None, 'left'))
     out += vfield('F_TOTAL_EUR', 'TOTAL', 3.91000, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(84, 46), bold=True)
     out += vfield('F_TOTAL_GRD', 'TOTAL_GRD', 5.31592, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VDRX,
                   on=LAST, anchor=A(96, 91), bold=True)
-    out += vline('B_10', 3.22937, 7.12524 + 0.15625 / 2, 3.52063, p2, on=LAST,
-                 anchor=A(57, 53, 'left'), dash=True)
+    out += vdashes('M_DASH10', 3.22937, 7.12524 + 0.15625 / 2, 3.52063, p2, on=LAST, anchor=A(57, 53, 'left'))
     out += t('F_WORDS_GRD', 'WORDS_GRD', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(43, 50))
     out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.98600, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
     out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))

@@ -411,17 +411,236 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <point x="4.57288" y="6.87012"/>
               </points>
             </line>
-            <line name="B_8" arrow="none">
-              <geometryInfo x="4.58081" y="6.90100" width="2.16663" height="0.00000"/>
+            <frame name="M_DASH8">
+              <geometryInfo x="4.58081" y="6.88101" width="2.16663" height="0.04000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
-              <visualSettings linePattern="solid" dashStyle="dash"/>
-              <points>
-                <point x="4.58081" y="6.90100"/>
-                <point x="6.74744" y="6.90100"/>
-              </points>
-            </line>
+              <line name="M_DASH8_1" arrow="none">
+                <geometryInfo x="4.58081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.58081" y="6.90100"/>
+                  <point x="4.63081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_2" arrow="none">
+                <geometryInfo x="4.66081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.66081" y="6.90100"/>
+                  <point x="4.71081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_3" arrow="none">
+                <geometryInfo x="4.74081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.74081" y="6.90100"/>
+                  <point x="4.79081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_4" arrow="none">
+                <geometryInfo x="4.82081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.82081" y="6.90100"/>
+                  <point x="4.87081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_5" arrow="none">
+                <geometryInfo x="4.90081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.90081" y="6.90100"/>
+                  <point x="4.95081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_6" arrow="none">
+                <geometryInfo x="4.98081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.98081" y="6.90100"/>
+                  <point x="5.03081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_7" arrow="none">
+                <geometryInfo x="5.06081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.06081" y="6.90100"/>
+                  <point x="5.11081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_8" arrow="none">
+                <geometryInfo x="5.14081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.14081" y="6.90100"/>
+                  <point x="5.19081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_9" arrow="none">
+                <geometryInfo x="5.22081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.22081" y="6.90100"/>
+                  <point x="5.27081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_10" arrow="none">
+                <geometryInfo x="5.30081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.30081" y="6.90100"/>
+                  <point x="5.35081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_11" arrow="none">
+                <geometryInfo x="5.38081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.38081" y="6.90100"/>
+                  <point x="5.43081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_12" arrow="none">
+                <geometryInfo x="5.46081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.46081" y="6.90100"/>
+                  <point x="5.51081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_13" arrow="none">
+                <geometryInfo x="5.54081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.54081" y="6.90100"/>
+                  <point x="5.59081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_14" arrow="none">
+                <geometryInfo x="5.62081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.62081" y="6.90100"/>
+                  <point x="5.67081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_15" arrow="none">
+                <geometryInfo x="5.70081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.70081" y="6.90100"/>
+                  <point x="5.75081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_16" arrow="none">
+                <geometryInfo x="5.78081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.78081" y="6.90100"/>
+                  <point x="5.83081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_17" arrow="none">
+                <geometryInfo x="5.86081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.86081" y="6.90100"/>
+                  <point x="5.91081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_18" arrow="none">
+                <geometryInfo x="5.94081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.94081" y="6.90100"/>
+                  <point x="5.99081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_19" arrow="none">
+                <geometryInfo x="6.02081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.02081" y="6.90100"/>
+                  <point x="6.07081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_20" arrow="none">
+                <geometryInfo x="6.10081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.10081" y="6.90100"/>
+                  <point x="6.15081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_21" arrow="none">
+                <geometryInfo x="6.18081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.18081" y="6.90100"/>
+                  <point x="6.23081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_22" arrow="none">
+                <geometryInfo x="6.26081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.26081" y="6.90100"/>
+                  <point x="6.31081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_23" arrow="none">
+                <geometryInfo x="6.34081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.34081" y="6.90100"/>
+                  <point x="6.39081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_24" arrow="none">
+                <geometryInfo x="6.42081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.42081" y="6.90100"/>
+                  <point x="6.47081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_25" arrow="none">
+                <geometryInfo x="6.50081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.50081" y="6.90100"/>
+                  <point x="6.55081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_26" arrow="none">
+                <geometryInfo x="6.58081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.58081" y="6.90100"/>
+                  <point x="6.63081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_27" arrow="none">
+                <geometryInfo x="6.66081" y="6.90100" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.66081" y="6.90100"/>
+                  <point x="6.71081" y="6.90100"/>
+                </points>
+              </line>
+              <line name="M_DASH8_28" arrow="none">
+                <geometryInfo x="6.74081" y="6.90100" width="0.00663" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.74081" y="6.90100"/>
+                  <point x="6.74744" y="6.90100"/>
+                </points>
+              </line>
+            </frame>
             <text name="B_9" minWidowLines="1">
               <textSettings spacing="0"/>
               <geometryInfo x="3.18909" y="7.00000" width="0.08337" height="0.15625"/>
@@ -456,17 +675,372 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="96" childEdgePercent="91"/>
               </advancedLayout>
             </field>
-            <line name="B_10" arrow="none">
-              <geometryInfo x="3.22937" y="7.20336" width="3.52063" height="0.00000"/>
+            <frame name="M_DASH10">
+              <geometryInfo x="3.22937" y="7.18337" width="3.52063" height="0.04000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
-              <visualSettings linePattern="solid" dashStyle="dash"/>
-              <points>
-                <point x="3.22937" y="7.20336"/>
-                <point x="6.75000" y="7.20336"/>
-              </points>
-            </line>
+              <line name="M_DASH10_1" arrow="none">
+                <geometryInfo x="3.22937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.22937" y="7.20336"/>
+                  <point x="3.27937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_2" arrow="none">
+                <geometryInfo x="3.30937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.30937" y="7.20336"/>
+                  <point x="3.35937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_3" arrow="none">
+                <geometryInfo x="3.38937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.38937" y="7.20336"/>
+                  <point x="3.43937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_4" arrow="none">
+                <geometryInfo x="3.46937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.46937" y="7.20336"/>
+                  <point x="3.51937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_5" arrow="none">
+                <geometryInfo x="3.54937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.54937" y="7.20336"/>
+                  <point x="3.59937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_6" arrow="none">
+                <geometryInfo x="3.62937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.62937" y="7.20336"/>
+                  <point x="3.67937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_7" arrow="none">
+                <geometryInfo x="3.70937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.70937" y="7.20336"/>
+                  <point x="3.75937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_8" arrow="none">
+                <geometryInfo x="3.78937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.78937" y="7.20336"/>
+                  <point x="3.83937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_9" arrow="none">
+                <geometryInfo x="3.86937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.86937" y="7.20336"/>
+                  <point x="3.91937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_10" arrow="none">
+                <geometryInfo x="3.94937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="3.94937" y="7.20336"/>
+                  <point x="3.99937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_11" arrow="none">
+                <geometryInfo x="4.02937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.02937" y="7.20336"/>
+                  <point x="4.07937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_12" arrow="none">
+                <geometryInfo x="4.10937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.10937" y="7.20336"/>
+                  <point x="4.15937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_13" arrow="none">
+                <geometryInfo x="4.18937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.18937" y="7.20336"/>
+                  <point x="4.23937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_14" arrow="none">
+                <geometryInfo x="4.26937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.26937" y="7.20336"/>
+                  <point x="4.31937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_15" arrow="none">
+                <geometryInfo x="4.34937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.34937" y="7.20336"/>
+                  <point x="4.39937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_16" arrow="none">
+                <geometryInfo x="4.42937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.42937" y="7.20336"/>
+                  <point x="4.47937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_17" arrow="none">
+                <geometryInfo x="4.50937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.50937" y="7.20336"/>
+                  <point x="4.55937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_18" arrow="none">
+                <geometryInfo x="4.58937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.58937" y="7.20336"/>
+                  <point x="4.63937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_19" arrow="none">
+                <geometryInfo x="4.66937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.66937" y="7.20336"/>
+                  <point x="4.71937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_20" arrow="none">
+                <geometryInfo x="4.74937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.74937" y="7.20336"/>
+                  <point x="4.79937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_21" arrow="none">
+                <geometryInfo x="4.82937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.82937" y="7.20336"/>
+                  <point x="4.87937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_22" arrow="none">
+                <geometryInfo x="4.90937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.90937" y="7.20336"/>
+                  <point x="4.95937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_23" arrow="none">
+                <geometryInfo x="4.98937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="4.98937" y="7.20336"/>
+                  <point x="5.03937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_24" arrow="none">
+                <geometryInfo x="5.06937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.06937" y="7.20336"/>
+                  <point x="5.11937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_25" arrow="none">
+                <geometryInfo x="5.14937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.14937" y="7.20336"/>
+                  <point x="5.19937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_26" arrow="none">
+                <geometryInfo x="5.22937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.22937" y="7.20336"/>
+                  <point x="5.27937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_27" arrow="none">
+                <geometryInfo x="5.30937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.30937" y="7.20336"/>
+                  <point x="5.35937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_28" arrow="none">
+                <geometryInfo x="5.38937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.38937" y="7.20336"/>
+                  <point x="5.43937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_29" arrow="none">
+                <geometryInfo x="5.46937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.46937" y="7.20336"/>
+                  <point x="5.51937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_30" arrow="none">
+                <geometryInfo x="5.54937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.54937" y="7.20336"/>
+                  <point x="5.59937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_31" arrow="none">
+                <geometryInfo x="5.62937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.62937" y="7.20336"/>
+                  <point x="5.67937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_32" arrow="none">
+                <geometryInfo x="5.70937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.70937" y="7.20336"/>
+                  <point x="5.75937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_33" arrow="none">
+                <geometryInfo x="5.78937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.78937" y="7.20336"/>
+                  <point x="5.83937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_34" arrow="none">
+                <geometryInfo x="5.86937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.86937" y="7.20336"/>
+                  <point x="5.91937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_35" arrow="none">
+                <geometryInfo x="5.94937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="5.94937" y="7.20336"/>
+                  <point x="5.99937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_36" arrow="none">
+                <geometryInfo x="6.02937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.02937" y="7.20336"/>
+                  <point x="6.07937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_37" arrow="none">
+                <geometryInfo x="6.10937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.10937" y="7.20336"/>
+                  <point x="6.15937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_38" arrow="none">
+                <geometryInfo x="6.18937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.18937" y="7.20336"/>
+                  <point x="6.23937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_39" arrow="none">
+                <geometryInfo x="6.26937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.26937" y="7.20336"/>
+                  <point x="6.31937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_40" arrow="none">
+                <geometryInfo x="6.34937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.34937" y="7.20336"/>
+                  <point x="6.39937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_41" arrow="none">
+                <geometryInfo x="6.42937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.42937" y="7.20336"/>
+                  <point x="6.47937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_42" arrow="none">
+                <geometryInfo x="6.50937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.50937" y="7.20336"/>
+                  <point x="6.55937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_43" arrow="none">
+                <geometryInfo x="6.58937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.58937" y="7.20336"/>
+                  <point x="6.63937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_44" arrow="none">
+                <geometryInfo x="6.66937" y="7.20336" width="0.05000" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.66937" y="7.20336"/>
+                  <point x="6.71937" y="7.20336"/>
+                </points>
+              </line>
+              <line name="M_DASH10_45" arrow="none">
+                <geometryInfo x="6.74937" y="7.20336" width="0.00063" height="0.00000"/>
+                <visualSettings linePattern="solid"/>
+                <points>
+                  <point x="6.74937" y="7.20336"/>
+                  <point x="6.75000" y="7.20336"/>
+                </points>
+              </line>
+            </frame>
             <field name="F_WORDS_GRD" source="CF_V_WORDS_GRD" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
               <geometryInfo x="0.32288" y="7.35278" width="6.43750" height="0.51184"/>
