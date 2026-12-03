@@ -397,9 +397,10 @@ def test_the_greek_of_the_package_fits():
 
 # the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there; and M_6 of here, the
 # totals of the page and the running ones (and «συνεχίζεται»)
-PAY_40 = ('M_2_GRPFR', [('R_2', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
-                                          ('M_1_GRPFR', [('R_1', [])]),
-                                          ('M_6', [])]),
+# (M_0 not of PAY_40: M_1 alone in it, «on all pages» of M_1 on the pages of the voucher, not of its attached)
+PAY_40 = ('M_2_GRPFR', [('R_2', [('M_0', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
+                                                   ('M_1_GRPFR', [('R_1', [])]),
+                                                   ('M_6', [])])]),
                                  ('M_2_GRPFR2', [('M_2_HDR1', []),
                                                  ('R_4', [('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])])])
 
@@ -644,7 +645,11 @@ def test_the_voucher_on_all_its_pages_and_its_attached_after():
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
     assert root.find('.//frame[@name="M_1"]/advancedLayout').get('printObjectOnPage') == 'allPage'
     a = root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout/anchor')
-    assert a is not None and a.get('parentObjectName') == 'M_1'
+    assert a is not None and a.get('parentObjectName') == 'M_0'
+    # M_1 «on all pages» of M_0 (the voucher alone), not of R_2: on the pages of the attached too it left no room for
+    # R_4 (REP-1814 «horizontally and vertically cannot fit within location R_4»)
+    m0 = root.find('.//repeatingFrame[@name="R_2"]/frame[@name="M_0"]')
+    assert [c.get('name') for c in m0 if c.tag == 'frame'] == ['M_1'] and m0.find('advancedLayout') is None
     b = open(os.path.join(HERE, '..', 'reports', 'build_reports.sh'), encoding='utf-8').read()
     assert """sed 's/face="Courier New"/face="Courier"/g' "$xml" > "$srv\"""" in b
     assert b.index('xml=$srv') < b.index('conv yes')

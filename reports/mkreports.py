@@ -634,6 +634,10 @@ def build_voucher():
     # M_1: the form, its frame drawn (as the box of PAY_40)
     # (on all the pages of the voucher, its box and its head with it: on the first page only, as in PAY_40, a voucher
     # of 20 pages had them on the first one, the rest its lines alone)
+    # M_0: M_1 alone in it, so that «on all pages» of M_1 is on the pages of the voucher (of M_0), not on those of R_2
+    # -- the attached after it on pages of R_2 too: with M_1 (10.44") on them, there was no room for R_4 (REP-1814
+    # «horizontally and vertically cannot fit within location R_4»)
+    out += frame('M_0', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable')
     out += frame('M_1', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable', on=ALL, box=True,
                  protect=True)
     # its head: the bank, the branch, the department; the title in M_4; the number, the series, the voucher
@@ -744,11 +748,12 @@ def build_voucher():
     out += vfield('F_TO_CARRY_C', 'CS_RUN_CREDIT', 5.33191, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
                   on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
     out.append(p1 + '</frame>')
+    out.append(p1 + '</frame>')
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
-    # (after the last page of the voucher: anchored under M_1 -- without, at 11.17 it was on its 2nd page, between
+    # (after the last page of the voucher: anchored under M_0 -- without, at 11.17 it was on its 2nd page, between
     # its lines)
     out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
-                 trigger='f_attformattrigger', anchor=dict(parentObjectName='M_1', parentEdgePercent=0,
+                 trigger='f_attformattrigger', anchor=dict(parentObjectName='M_0', parentEdgePercent=0,
                                                            childEdgePercent=0))
     # (their «print on» based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216)
     out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL, base='anchoringObject')
