@@ -457,3 +457,12 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert {x.get('reset') for x in root.iter('summary')} == {'G_ATT_E'}
     # the words: of the voucher of each record
     assert all(":ENTRY_ID" in funcs[f] for f in funcs if f.startswith('cf_v_'))
+
+
+def test_the_demo_of_a_long_compensation():
+    """db/DEMO_SYMPSIFISTIKI.sql: one entry (TRF: a ΣΥΜΨΗΦΙΣΤΙΚΗ ΕΓΓΡΑΦΗ) of 50 debits and 50 credits, equal; the
+    balances of the accounts with it; its URL with &report (no substitution of SQL*Plus)"""
+    s = open(os.path.join(HERE, '..', 'db', 'DEMO_SYMPSIFISTIKI.sql'), encoding='utf-8').read()
+    assert 'set define off' in s and "values ('TRF'," in s
+    assert s.count('for i in 1 .. 50 loop') == 2 and 'if dsum <> csum then' in s
+    assert s.count('update bk_account set balance') == 2
