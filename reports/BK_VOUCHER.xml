@@ -8,7 +8,7 @@
     <userParameter name="P_TO" datatype="number" width="12"/>
     <dataSource name="Q_1">
       <select>
-      <![CDATA[select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit
+      <![CDATA[select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit
 from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.voucher_rows(v.entry_id)) r
 order by v.entry_id, r.seq]]>
       </select>
@@ -72,6 +72,7 @@ order by v.entry_id, r.seq]]>
         <formula name="CF_V_RUN_SUMS" source="cf_v_run_sumsformula" datatype="character" width="1000"/>
         <formula name="CF_V_L_DEBIT" source="cf_v_l_debitformula" datatype="character" width="1000"/>
         <formula name="CF_V_L_CREDIT" source="cf_v_l_creditformula" datatype="character" width="1000"/>
+        <formula name="CF_V_FROM_CARRY" source="cf_v_from_carryformula" datatype="character" width="1000"/>
       </group>
       <group name="G_LINES">
         <dataItem name="SEQ" datatype="number" columnOrder="15" width="22" defaultLabel="Seq">
@@ -106,6 +107,12 @@ order by v.entry_id, r.seq]]>
         </dataItem>
         <dataItem name="CUM_CREDIT" datatype="number" columnOrder="25" width="22" defaultLabel="Cum_Credit">
           <dataDescriptor expression="r.cum_credit" descriptiveExpression="CUM_CREDIT" order="15" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_DEBIT" datatype="number" columnOrder="26" width="22" defaultLabel="Prior_Debit">
+          <dataDescriptor expression="r.prior_debit" descriptiveExpression="PRIOR_DEBIT" order="16" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_CREDIT" datatype="number" columnOrder="27" width="22" defaultLabel="Prior_Credit">
+          <dataDescriptor expression="r.prior_credit" descriptiveExpression="PRIOR_CREDIT" order="17" width="22"/>
         </dataItem>
       </group>
     </dataSource>
@@ -154,6 +161,8 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
     <summary name="CS_PG_CREDIT" source="CREDIT" function="sum" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_RUN_DEBIT" source="CUM_DEBIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_RUN_CREDIT" source="CUM_CREDIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_CARRY_DEBIT" source="PRIOR_DEBIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_CARRY_CREDIT" source="PRIOR_CREDIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
   </data>
   <layout>
   <section name="main" width="8.50000" height="11.00000">
@@ -347,55 +356,70 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
             </frame>
             <frame name="M_1_GRPFR">
               <geometryInfo x="0.13513" y="4.01550" width="6.67737" height="2.67004"/>
+              <field name="F_FROM_CARRY" source="CF_V_FROM_CARRY" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier New" size="7" bold="yes"/>
+                <geometryInfo x="0.32288" y="4.04500" width="2.00000" height="0.15625"/>
+                <advancedLayout printObjectOnPage="allButFirstPage" basePrintingOn="enclosingObject"/>
+              </field>
+              <field name="F_CARRY_DEBIT" source="CS_CARRY_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <font face="Courier New" size="7" bold="yes"/>
+                <geometryInfo x="3.91016" y="4.04500" width="1.30920" height="0.15625"/>
+                <advancedLayout printObjectOnPage="allButFirstPage" basePrintingOn="enclosingObject"/>
+              </field>
+              <field name="F_CARRY_CREDIT" source="CS_CARRY_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <font face="Courier New" size="7" bold="yes"/>
+                <geometryInfo x="5.33191" y="4.04500" width="1.30920" height="0.15625"/>
+                <advancedLayout printObjectOnPage="allButFirstPage" basePrintingOn="enclosingObject"/>
+              </field>
               <repeatingFrame name="R_1" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
-                <geometryInfo x="0.13513" y="4.04016" width="6.67737" height="0.45789"/>
+                <geometryInfo x="0.13513" y="4.22016" width="6.67737" height="0.45789"/>
                 <advancedLayout formatTrigger="f_rowformattrigger"/>
                 <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="0.32288" y="4.16077" width="1.59558" height="0.14575"/>
+                  <geometryInfo x="0.32288" y="4.34077" width="1.59558" height="0.14575"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="2.03638" y="4.16125" width="1.76904" height="0.14575"/>
+                  <geometryInfo x="2.03638" y="4.34125" width="1.76904" height="0.14575"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_AXIA" source="AXIA" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="2.90051" y="4.32190" width="0.87646" height="0.12500"/>
+                  <geometryInfo x="2.90051" y="4.50190" width="0.87646" height="0.12500"/>
                 </field>
                 <field name="F_CUM_DEBIT" source="CUM_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="3.91016" y="4.32190" width="1.30920" height="0.12500"/>
+                  <geometryInfo x="3.91016" y="4.50190" width="1.30920" height="0.12500"/>
                 </field>
                 <field name="F_CUM_CREDIT" source="CUM_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="5.33191" y="4.32190" width="1.30920" height="0.12500"/>
+                  <geometryInfo x="5.33191" y="4.50190" width="1.30920" height="0.12500"/>
                 </field>
                 <field name="F_AMOUNT" source="AMOUNT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="3.91016" y="4.15320" width="1.30920" height="0.13843"/>
+                  <geometryInfo x="3.91016" y="4.33320" width="1.30920" height="0.13843"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_AMOUNT_GRD" source="AMOUNT_GRD" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNNNGNN0">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="5.33191" y="4.15271" width="1.30920" height="0.13843"/>
+                  <geometryInfo x="5.33191" y="4.33271" width="1.30920" height="0.13843"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <line name="B_24" arrow="none">
-                  <geometryInfo x="0.13513" y="4.06140" width="6.67737" height="0.00000"/>
+                  <geometryInfo x="0.13513" y="4.24140" width="6.67737" height="0.00000"/>
                   <visualSettings linePattern="solid"/>
                   <points>
-                    <point x="0.13513" y="4.06140"/>
-                    <point x="6.81250" y="4.06140"/>
+                    <point x="0.13513" y="4.24140"/>
+                    <point x="6.81250" y="4.24140"/>
                   </points>
                 </line>
                 <line name="B_25" arrow="none">
-                  <geometryInfo x="0.13513" y="4.45618" width="6.67737" height="0.00000"/>
+                  <geometryInfo x="0.13513" y="4.63618" width="6.67737" height="0.00000"/>
                   <visualSettings linePattern="solid"/>
                   <points>
-                    <point x="0.13513" y="4.45618"/>
-                    <point x="6.81250" y="4.45618"/>
+                    <point x="0.13513" y="4.63618"/>
+                    <point x="6.81250" y="4.63618"/>
                   </points>
                 </line>
               </repeatingFrame>
@@ -1854,6 +1878,14 @@ end;]]>
       <![CDATA[function cf_v_l_creditformula return Char is
 begin
   return bk_report.voucher_text('L_CREDIT', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_from_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_from_carryformula return Char is
+begin
+  return bk_report.voucher_text('FROM_CARRY', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
