@@ -150,3 +150,17 @@ select * from table(bk_report.report_rows('I', 2, date '2026-07-01', date '2026-
 Το `BK_VOUCHER.xml` έχει **Courier New**. Το χρειάζεται ο Report Builder στα Windows, όπου το «Courier» είναι bitmap: από 10 στιγμές και πάνω, άρα στο μέγεθος 7 έβγαζε REP-1814. Ο Reports Server στο Linux όμως έχει μετρικές (AFM) μόνο για το Courier. Με «Courier New» έβαζε τη `DeviceFont10cpi`: WinAnsi, χωρίς ελληνικά, 10 χαρακτήρες ανά ίντσα. Το αποτέλεσμα ήταν σκουπίδια στη θέση των ελληνικών, `********` στα ποσά και κομμένες γραμμές. Το `pdffonts` το δείχνει.
 
 Γι' αυτό το `build_reports.sh` χτίζει το rdf του server από ένα αντίγραφο του XML (`<name>.server.xml`, δίπλα στο rdf), όπου το Courier New έχει γίνει Courier. Το `pdf_fonts.sh` αντιστοιχίζει το Courier σε DejaVu Sans Mono, που έχει ελληνικά. Σωστό PDF: στο `pdffonts`, DejaVuSansMono με `emb yes`.
+
+### Το PDF του Report Builder στα Windows
+
+Αν το «File > Generate to File > PDF» του Builder σταματά με REP-1814 «cannot fit» σε ένα πεδίο μετά το άλλο (F_RUN_SUMS, F_AITIOL, …), ο Builder δεν έχει γραμματοσειρά PDF για το «Courier New». Τότε το σχεδιάζει πλατύ, με 10 χαρακτήρες ανά ίντσα, και χωρίς ελληνικά. Τρέξε μία φορά στον υπολογιστή του Builder:
+
+    powershell -ExecutionPolicy Bypass -File windows\builder_pdf_fonts.ps1 -Check     # μόνο δείχνει
+    powershell -ExecutionPolicy Bypass -File windows\builder_pdf_fonts.ps1            # το ρυθμίζει
+
+Το script ρυθμίζει κάθε `uifont.ali` του Builder:
+- στο `[ PDF:Subset ]` αντιστοιχίζει το Courier New και το Courier στα `cour.ttf` και `courbd.ttf` των Windows, που έχουν ελληνικά·
+- βάζει σε σχόλιο κάθε alias αυτών των γραμματοσειρών στο `[ Global ]`·
+- κρατά αντίγραφο κάθε αρχείου πριν το αλλάξει (`.bak`).
+
+Επίσης προσθέτει το `C:\Windows\Fonts` στο `REPORTS_PATH` του χρήστη. Μετά κλείσε και ξανάνοιξε τον Builder.
