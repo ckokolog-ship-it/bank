@@ -632,3 +632,16 @@ def test_the_xml_of_the_reports_has_only_attributes_reports_knows():
             assert e.tag in REPORTS_XML_ATTRS, (os.path.basename(path), e.tag)
             extra = set(e.attrib) - set(REPORTS_XML_ATTRS[e.tag])
             assert not extra, (os.path.basename(path), e.tag, e.get('name'), extra)
+
+
+def test_the_voucher_on_all_its_pages_and_its_attached_after():
+    """M_1 (the box, the head) on all the pages of a voucher, not its first only; the attached (M_2_GRPFR2) anchored
+    under M_1: after its last page, not on its 2nd between its lines. On the server Courier for Courier New (the
+    metrics of the engine: "Courier New" was DeviceFont10cpi, no Greek, all cut)"""
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    assert root.find('.//frame[@name="M_1"]/advancedLayout').get('printObjectOnPage') == 'allPage'
+    a = root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout/anchor')
+    assert a is not None and a.get('parentObjectName') == 'M_1'
+    b = open(os.path.join(HERE, '..', 'reports', 'build_reports.sh'), encoding='utf-8').read()
+    assert """sed 's/face="Courier New"/face="Courier"/g' "$xml" > "$srv\"""" in b
+    assert b.index('xml=$srv') < b.index('conv yes')

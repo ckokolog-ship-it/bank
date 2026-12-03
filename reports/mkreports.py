@@ -394,19 +394,20 @@ def vtext(key):
 
 
 def adv(on=None, base='enclosingObject', anchor=None, trigger=None, pad=''):
-    """<advancedLayout>: print on (all, first, last, all but last page), anchored to M_1_GRPFR, a format trigger"""
+    """<advancedLayout>: print on (all, first, last, all but last page), anchored (to M_1_GRPFR unless the anchor
+    names its parent), a format trigger"""
     a = {}
     if on:
         a['printObjectOnPage'] = on
         a['basePrintingOn'] = 'anchoringObject' if anchor else base
     if trigger:
         a['formatTrigger'] = trigger
-    if not a:
+    if not a and not anchor:
         return []
     if not anchor:
         return [pad + '<advancedLayout %s/>' % attrs(a)]
     return [pad + '<advancedLayout %s>' % attrs(a),
-            pad + '  <anchor %s/>' % attrs(dict(parentObjectName='M_1_GRPFR', **anchor)),
+            pad + '  <anchor %s/>' % attrs(dict({'parentObjectName': 'M_1_GRPFR'}, **anchor)),
             pad + '</advancedLayout>']
 
 
@@ -555,7 +556,9 @@ def build_voucher():
     out += rframe('R_2', 'G_ENT', 0.04175, 0.03125, 6.90613, 21.56287, '        ', maxrec=1, elastic='variable',
                   on=FIRST)
     # M_1: the form, its frame drawn (as the box of PAY_40)
-    out += frame('M_1', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable', on=FIRST, box=True,
+    # (on all the pages of the voucher, its box and its head with it: on the first page only, as in PAY_40, a voucher
+    # of 20 pages had them on the first one, the rest its lines alone)
+    out += frame('M_1', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable', on=ALL, box=True,
                  protect=True)
     # its head: the bank, the branch, the department; the title in M_4; the number, the series, the voucher
     out += t('F_BANK', 'BANK', 0.32251, 0.36255, 2.06250, on=ALL)
@@ -648,8 +651,11 @@ def build_voucher():
     out += t('F_CONTINUES', 'CONTINUES', 1.61279, 9.88000, 3.83337, on=NOTLAST, anchor=A(7, 7, 'left'))
     out.append(p1 + '</frame>')
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
+    # (after the last page of the voucher: anchored under M_1 -- without, at 11.17 it was on its 2nd page, between
+    # its lines)
     out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
-                 trigger='f_attformattrigger')
+                 trigger='f_attformattrigger', anchor=dict(parentObjectName='M_1', parentEdgePercent=0,
+                                                           childEdgePercent=0))
     # (their «print on» based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216)
     out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL, base='anchoringObject')
     out += t('F_ATT_TITLE', 'ATT_TITLE', 0.89000, 11.33000, 4.90000, pad=p3)

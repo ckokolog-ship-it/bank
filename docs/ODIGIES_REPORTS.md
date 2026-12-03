@@ -144,3 +144,9 @@ select * from table(bk_report.report_rows('I', 2, date '2026-07-01', date '2026-
     commit;
 
 Το `TAMEIO1` είναι το όνομα του εκτυπωτή όπως τον βλέπει ο Reports Server (`destype=printer&desname=`). Για να γυρίσει στην οθόνη: `delete from bk_setting where name = 'REPORTS_PRINTER'; commit;`. Αν δεν έχει οριστεί `REPORTS_URL`, η κίνηση γίνεται κανονικά, απλώς χωρίς παραστατικό.
+
+### Η γραμματοσειρά του παραστατικού: Builder και server
+
+Το `BK_VOUCHER.xml` έχει **Courier New**. Το χρειάζεται ο Report Builder στα Windows, όπου το «Courier» είναι bitmap: από 10 στιγμές και πάνω, άρα στο μέγεθος 7 έβγαζε REP-1814. Ο Reports Server στο Linux όμως έχει μετρικές (AFM) μόνο για το Courier. Με «Courier New» έβαζε τη `DeviceFont10cpi`: WinAnsi, χωρίς ελληνικά, 10 χαρακτήρες ανά ίντσα. Το αποτέλεσμα ήταν σκουπίδια στη θέση των ελληνικών, `********` στα ποσά και κομμένες γραμμές. Το `pdffonts` το δείχνει.
+
+Γι' αυτό το `build_reports.sh` χτίζει το rdf του server από ένα αντίγραφο του XML (`<name>.server.xml`, δίπλα στο rdf), όπου το Courier New έχει γίνει Courier. Το `pdf_fonts.sh` αντιστοιχίζει το Courier σε DejaVu Sans Mono, που έχει ελληνικά. Σωστό PDF: στο `pdffonts`, DejaVuSansMono με `emb yes`.
