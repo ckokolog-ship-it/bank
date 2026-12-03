@@ -67,12 +67,16 @@ create or replace package bk_report as
     prior_debit    number,
     prior_credit   number,
     cum_debit      number,
-    cum_credit     number);
+    cum_credit     number,
+    amount         number,                -- its amount in euro (its debit or its credit), as tr_debit of PAY_40
+    amount_grd     number,                -- ... in whole drachmas
+    axia           varchar2(30 char));    -- its second row: Χ (debit) or Π (credit), and the currency and amount in it
   type t_vrows is table of t_vrow;
   function voucher_rows(p_entry_id number) return t_vrows pipelined;
-  -- its words: TITLE, STORE, DEPT, DATE, NO, SERIES, PARNO, LINE0..LINE8 (the head, fixed width: a font of a fixed
-  -- width), AITIOL, TOTAL, WORDS_EUR, WORDS_GRD, SIGN1, SIGN2, PLACE, CHECKED, ID, RECEIVED, FROM_CARRY, TO_CARRY,
-  -- CONTINUES, PAGE, OF, and of the attached ATT_TITLE, ATT_DATE, ATT_NO, ATT_DOC, ATT_NET, ATT_TAX, ATT_TOTAL, ATT_SUMS
+  -- its words: BANK, BANK_FULL, BANK_ID, L_STORE, STORE, L_DEPT, DEPT, TITLE, DATE, NO, SERIES, PARNO, BOOKED,
+  -- LINE0..LINE8 (the head, fixed width: a font of a fixed width), AITIOL, H_ACC, H_DESCR, H_AXIA, H_EUR, H_DRX,
+  -- TOTAL, WORDS_EUR, WORDS_GRD, SIGN1, SIGN2, PLACE, CHECKED, ID, RECEIVED, FROM_CARRY, TO_CARRY, CONTINUES, PAGE,
+  -- OF, and of the attached ATT_TITLE, ATT_DATE, ATT_NO, ATT_DOC, ATT_NET, ATT_TAX, ATT_TOTAL, ATT_SUMS
   function voucher_text(p_key varchar2, p_entry_id number) return varchar2;
   -- the attached (Κατάσταση Συνημμένων Παραστατικών): the other entries of its account on its day, each its net,
   -- its fees and taxes, its total; attach_count: how many (0: the report leaves the part out)
@@ -81,12 +85,23 @@ create or replace package bk_report as
     adate          date,
     entry_id       number,
     doc            varchar2(100 char),
+    kind           varchar2(3 char),
     net            number,
     tax            number,
     total          number);
   type t_arows is table of t_arow;
   function attach_rows(p_entry_id number) return t_arows pipelined;
   function attach_count(p_entry_id number) return number;
+  -- the vouchers to print, as R_2 of PAY_40 (one a page): one entry (p_entry), or those of a day (dd/mm/yyyy), of a
+  -- branch or all, from a number to a number; each with its date and its total in euro and in drachmas
+  type t_lrow is record (
+    entry_id       number,
+    book_date      date,
+    total          number,
+    total_grd      number);
+  type t_lrows is table of t_lrow;
+  function voucher_list(p_entry number, p_day varchar2 default null, p_branch varchar2 default null,
+                        p_from number default null, p_to number default null) return t_lrows pipelined;
   -- an amount in Greek words (ολογράφως): EUR «Χίλια διακόσια τριάντα τέσσερα ευρώ και πενήντα λεπτά»; GRD (whole
   -- drachmas, feminine) «Χίλιες τριακόσιες είκοσι μία δραχμές»
   function amount_words(p_amount number, p_currency varchar2 default 'EUR') return varchar2;
@@ -478,6 +493,11 @@ create or replace package body bk_report as
       r.prior_credit := r.cum_credit;
       r.cum_debit := r.cum_debit + nvl(r.debit, 0);
       r.cum_credit := r.cum_credit + nvl(r.credit, 0);
+      r.amount := nvl(r.debit, 0) + nvl(r.credit, 0);
+      r.amount_grd := round(r.amount * c_drx);
+      r.axia := substr(case when r.debit is not null then 'Χ' else 'Π' end
+                       || case when r.cur is not null
+                               then ' ' || r.cur || ' ' || to_char(nvl(r.debit_cur, r.credit_cur), 'FM999G999G990D00') end, 1, 30);
       pipe row (r);
     end loop;
     return;
@@ -577,6 +597,17 @@ create or replace package body bk_report as
       when 'ATT_TAX' then return 'Προμ. / Φόρος';
       when 'ATT_TOTAL' then return 'Σύνολο';
       when 'ATT_SUMS' then return 'Σύνολα:';
+      -- the head of the form (a bank of the lab: no name of a real one)
+      when 'BANK' then return 'ΤΡΑΠΕΖΑ LAB';
+      when 'BANK_FULL' then return 'ΤΡΑΠΕΖΑ LAB Α.Ε. (ΕΡΓΑΣΤΗΡΙΟ)';
+      when 'BANK_ID' then return 'ΑΦΜ 000000000  ΑΡ.Μ.Α.Ε. 00000/00/Β/00/00';
+      when 'L_STORE' then return 'ΚΑΤΑΣΤΗΜΑ:';
+      when 'L_DEPT' then return 'ΤΜΗΜΑ:';
+      when 'H_ACC' then return 'ΚΩΔΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΥ';
+      when 'H_DESCR' then return 'ΠΕΡΙΓΡΑΦΗ';
+      when 'H_AXIA' then return 'ΑΞΙΑ';
+      when 'H_EUR' then return 'ΕΥΡΩ';
+      when 'H_DRX' then return 'ΔΡΑΧΜΕΣ';
       else null;
     end case;
     select * into e from bk_entry where id = p_entry_id;
@@ -591,15 +622,17 @@ create or replace package body bk_report as
         return case g when 'R' then 'ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ' when 'P' then 'ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ' else 'ΣΥΜΨΗΦΙΣΤΙΚΗ ΕΓΓΡΑΦΗ' end
                || ': ' || n;
       when 'STORE' then
-        select max('ΚΑΤΑΣΤΗΜΑ: ' || b.code || ' ' || b.name) into t from bk_branch b where b.code = e.branch_code;
+        select max(b.code || ' ' || upper(b.name)) into t from bk_branch b where b.code = e.branch_code;
         return t;
       when 'DEPT' then
-        return 'ΤΜΗΜΑ: ' || case g when 'R' then 'ΤΑΜΕΙΟ - ΕΙΣΠΡΑΞΕΙΣ' when 'P' then 'ΤΑΜΕΙΟ - ΠΛΗΡΩΜΕΣ'
-                                    else 'ΛΟΓΙΣΤΗΡΙΟ - ΣΥΜΨΗΦΙΣΜΟΙ' end;
+        return case g when 'R' then 'ΤΑΜΕΙΟ - ΕΙΣΠΡΑΞΕΙΣ' when 'P' then 'ΤΑΜΕΙΟ - ΠΛΗΡΩΜΕΣ'
+                      else 'ΛΟΓΙΣΤΗΡΙΟ - ΣΥΜΨΗΦΙΣΜΟΙ' end;
       when 'DATE' then
         return 'ΗΜ/ΝΙΑ: ' || to_char(e.book_date, 'dd/mm/yyyy');
       when 'NO' then
         return 'ΑΡ. ΚΑΤΑΧΩΡΗΣΗΣ: ' || e.id;
+      when 'BOOKED' then
+        return 'Ημ/νία Καταχώρησης: ' || to_char(e.book_date, 'dd/mm/yyyy');
       when 'SERIES' then
         -- the code of the reason by the kind, as CF_AitiolFormula of PAY_40 (there by the account: 14, 3, 15)
         return 'ΣΕΙΡΑ: ' || e.kind || nvl2(e.branch_code, '-' || e.branch_code, null) || '   ΑΙΤΙΟΛΟΓΙΑ: '
@@ -618,9 +651,9 @@ create or replace package body bk_report as
         return case g when 'P' then 'ΕΛΑΒΑ ΤΟ ΠΑΡΑΠΑΝΩ ΠΟΣΟ' end;
       when 'PLACE' then
         select max(upper(nvl(b.city, b.name))) into t from bk_branch b where b.code = e.branch_code;
-        return nvl(t, 'ΤΟΠΟΣ') || ': ' || to_char(e.book_date, 'dd/mm/yyyy');
+        return nvl(t, 'ΤΟΠΟΣ') || ':';                  -- (its day: a field of the date, as ΑΘΗΝΑ: of PAY_40)
       when 'ATT_TITLE' then
-        return 'Κατάσταση Συνημμένων Παραστατικών: ' || attach_count(e.id);
+        return 'Κατάσταση Συνημμένων Παραστατικών του ' || e.id || ' :';
       else
         if k like 'LINE_' then
           return voucher_line(to_number(substr(k, 5)), e, g);
@@ -656,6 +689,7 @@ create or replace package body bk_report as
       r.adate := x.book_date;
       r.entry_id := x.id;
       r.doc := substr(kind_text(x.kind, x.kind), 1, 100);
+      r.kind := x.kind;
       r.tax := nullif(x.tax, 0);
       r.net := x.amount - nvl(r.tax, 0);
       r.total := x.amount;
@@ -665,6 +699,30 @@ create or replace package body bk_report as
   exception
     when no_data_found then
       return;
+  end;
+
+  function voucher_list(p_entry number, p_day varchar2 default null, p_branch varchar2 default null,
+                        p_from number default null, p_to number default null) return t_lrows pipelined is
+    r t_lrow;
+    d date := case when p_day is not null then to_date(p_day, 'dd/mm/yyyy') end;
+  begin
+    if p_entry is null and d is null then
+      raise_application_error(-20179, 'BK-179: Παραστατικό (P_ENTRY) ή ημέρα (P_DAY, ηη/μμ/εεεε)');
+    end if;
+    for x in (select e.id, e.book_date, sum(nvl(l.base_debit, l.debit)) total
+              from bk_entry e join bk_line l on l.entry_id = e.id
+              where (p_entry is not null and e.id = p_entry
+                     or p_entry is null and e.book_date = d and (p_branch is null or e.branch_code = p_branch)
+                        and e.id between nvl(p_from, e.id) and nvl(p_to, e.id))
+              group by e.id, e.book_date
+              order by e.id) loop
+      r.entry_id := x.id;
+      r.book_date := x.book_date;
+      r.total := nvl(x.total, 0);
+      r.total_grd := round(r.total * c_drx);
+      pipe row (r);
+    end loop;
+    return;
   end;
 
   function attach_count(p_entry_id number) return number is

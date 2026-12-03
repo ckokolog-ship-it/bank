@@ -28,16 +28,12 @@ def test_the_xml_of_a_report(name):
     assert all(ord(c) < 128 for c in xml)
     root = ET.fromstring(xml)
     if name == 'BK_VOUCHER':
-        assert [p.get('name') for p in root.iter('userParameter')] == ['P_ENTRY']
+        assert [p.get('name') for p in root.iter('userParameter')] == ['P_ENTRY', 'P_DAY', 'P_BRANCH', 'P_FROM', 'P_TO']
         sel = [x.text for x in root.iter('select')]
-        assert 'bk_report.voucher_rows(:P_ENTRY)' in sel[0] and 'bk_report.attach_rows(:P_ENTRY)' in sel[1]
-        # the totals, the words and the signatures: a frame inside the one of the lines, after the repeating
-        # frame (pushed down with the rows)
-        lines = root.find('.//frame[@name="M_LINES"]')
-        assert [c.tag for c in lines if c.tag in ('repeatingFrame', 'frame')] == ['repeatingFrame', 'frame']
-        foot = {f.get('name') for f in lines.find('frame[@name="M_FOOT"]').iter('field')}
-        assert {'F_WORDS_EUR', 'F_WORDS_GRD', 'F_SIGN1', 'F_SIGN2', 'F_PLACE', 'F_CHECKED', 'F_RECEIVED',
-                'F_T_DEBIT', 'F_T_CREDIT'} <= foot
+        assert 'bk_report.voucher_rows(v.entry_id)' in sel[0] and 'bk_report.attach_rows(v.entry_id)' in sel[1]
+        assert 'where' not in sel[1].lower()      # (the link adds it)
+        link = root.find('.//link')
+        assert (link.get('parentColumn'), link.get('childColumn')) == ('ENTRY_ID', 'ATT_OF')
     else:
         assert [p.get('name') for p in root.iter('userParameter')] == ['P_KIND', 'P_ACCOUNT', 'P_FROM', 'P_TO']
         assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.REPORTS[name]['kind']
@@ -348,6 +344,16 @@ def test_the_voucher_of_an_entry(db):
     db.cur.execute('select entry_id from table(bk_report.attach_rows(:e))', e=e)
     assert w in [r[0] for r in db.cur]
     assert db.cur.callfunc('bk_report.attach_count', int, [e]) >= 1
+    # its rows as PAY_40: the amount in euro and in drachmas, Χ / Π
+    assert (rs[1]['amount'], rs[1]['amount_grd'], rs[1]['axia']) == (1234.5, 420656, 'Π')
+    # the vouchers of the day of the entry: it and the withdrawal, one a page
+    db.cur.execute("select entry_id, total, total_grd from table(bk_report.voucher_list(null, "
+                   "(select to_char(book_date, 'dd/mm/yyyy') from bk_entry where id = :e), null, :e, :w))", e=e, w=w)
+    assert [r[0] for r in db.cur] == [e, w]
+    db.cur.execute('select total, total_grd from table(bk_report.voucher_list(:e))', e=e)
+    assert db.cur.fetchall() == [(1234.5, 420656)]
+    with pytest.raises(Exception, match='BK-179'):
+        db.cur.execute('select * from table(bk_report.voucher_list(null))').fetchall()
     with pytest.raises(Exception, match='BK-177'):
         vrows(db, -1)
 
@@ -382,21 +388,44 @@ def test_the_greek_of_the_package_fits():
     assert {f.get('width') for f in root.iter('formula')} == {'1000'}
 
 
-def test_the_voucher_carries_over_only_where_there_is_something():
-    """BK_VOUCHER: «Από μεταφορά» only from the 2nd page, «Σε μεταφορά» and «Το παραστατικό συνεχίζεται στην
-    επόμενη σελίδα» only when a page follows (format triggers, as in the vouchers of Report Builder); page X of Y"""
+# the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there
+PAY_40 = ('M_2_GRPFR', [('R_2', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
+                                          ('M_1_GRPFR', [('R_1', [])])]),
+                                 ('M_2_GRPFR2', [('M_2_HDR1', []),
+                                                 ('R_4', [('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])])])
+
+
+def tree(n):
+    return (n.get('name'), [tree(c) for c in n if c.tag in ('frame', 'repeatingFrame')])
+
+
+def test_the_voucher_is_the_tree_of_pay_40():
+    """BK_VOUCHER: the frames of PAY_40 one by one, in the same places; one voucher a page (R_2); the head on every
+    page, the total, the words and the signatures on the last, anchored to the lines; «continues» on all but the
+    last; the cash not printed; the attached only when there are"""
     root = ET.fromstring(BUILT['BK_VOUCHER'])
-    # (the format trigger in advancedLayout, as in PAY_40 of Report Builder)
-    trig = {f.get('name'): (f.find('advancedLayout') if f.find('advancedLayout') is not None else f).get('formatTrigger')
-            for f in root.iter('field')}
-    assert trig['F_FROM'] == trig['F_FROM_DEBIT'] == 'f_fromformattrigger'
-    assert trig['F_TO'] == trig['F_TO_CREDIT'] == trig['F_CONTINUES'] == 'f_toformattrigger'
-    funcs = {f.get('name'): f for f in root.iter('function')}
-    assert 'return boolean' in funcs['f_fromformattrigger'].find('textSource').text
-    # the cash not printed (the row); the attached only when there are
-    assert root.find('.//repeatingFrame[@name="R_LINES"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
-    assert ":IS_CASH" in funcs['f_rowformattrigger'].find('textSource').text
-    assert root.find('.//frame[@name="M_ATT"]/advancedLayout').get('formatTrigger') == 'f_attformattrigger'
-    assert 'srw.get_page_num(p)' in funcs['f_fromformattrigger'].find('textSource').text
-    assert ':CS_PL_SEQ' in funcs['f_toformattrigger'].find('textSource').text
-    assert {f.get('source') for f in root.iter('field')} >= {'PageNumber', 'TotalPages', 'CF_V_SERIES'}
+    body = root.find('layout/section/body')
+    assert tree(body.find('frame')) == PAY_40
+    r2 = root.find('.//repeatingFrame[@name="R_2"]')
+    assert (r2.get('source'), r2.get('maxRecordsPerPage')) == ('G_ENT', '1')
+    geo = {e.get('name'): e.find('geometryInfo') for e in root.iter() if e.find('geometryInfo') is not None}
+    for name, y in (('M_1', 0.22876), ('M_1_GRPFR', 4.01538), ('R_1', 4.04016), ('M_2_GRPFR2', 11.16602)):
+        assert abs(float(geo[name].get('y')) - y) < 0.001, name
+
+    def on(name):
+        a = root.find('.//*[@name="%s"]/advancedLayout' % name)
+        return a.get('printObjectOnPage'), a.find('anchor').get('parentObjectName') if a.find('anchor') is not None else None
+    assert on('F_LINE1') == ('allPage', None) and on('M_4') == ('allPage', None)
+    for f in ('F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_9'):
+        assert on(f) == ('lastPage', 'M_1_GRPFR'), f
+    assert on('F_CONTINUES') == ('allButLastPage', 'M_1_GRPFR')
+    assert on('M_2_FTR1')[0] == 'lastPage' and on('M_2_HDR1')[0] == 'allPage'
+    assert root.find('.//repeatingFrame[@name="R_1"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
+    assert root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout').get('formatTrigger') == 'f_attformattrigger'
+    # no format trigger reads a column of the page (REP-1275)
+    funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
+    assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger', 'f_attformattrigger'}
+    assert ':IS_CASH' in funcs['f_rowformattrigger'] and ':ENTRY_ID' in funcs['f_attformattrigger']
+    assert {x.get('reset') for x in root.iter('summary')} == {'G_ATT_E'}
+    # the words: of the voucher of each record
+    assert all(":ENTRY_ID" in funcs[f] for f in funcs if f.startswith('cf_v_'))

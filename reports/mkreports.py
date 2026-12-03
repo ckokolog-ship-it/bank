@@ -227,238 +227,309 @@ def build(name, r):
     return xml
 
 
-# -- the voucher (BK_VOUCHER), as PAY_40 of Report Builder -------------------------------------------------------
-# Its head (in the margin, on every page): the store, the department, the date; the title in a box (ΓΡΑΜΜΑΤΙΟ
-# ΕΙΣΠΡΑΞΗΣ: 49); the number, the series and the reason, the number of the voucher; the lines LINE0..LINE5 in boxes
-# and the reason LINE6, written by a function as text of a fixed width (Courier); the headings of the columns as text
-# too (LINE7, LINE8), over the fields of the rows: these at the same places in characters of Courier. The rows: two
-# rows a line; the cash not printed (the format trigger of the row, as R_1FormatTrigger of PAY_40). Under the last row,
-# pushed down with them: the total, in words in euro and in drachmas, the signatures. Then the attached (the other
-# entries of the account that day), only when there are (M_2_GRPFR2FormatTrigger of PAY_40). On every page from the
-# carry-over and to it only where there is one, «continues», page X of Y.
-CW = 8 * 0.6 / 72          # the width of a character of Courier 8, in inches
-VROW_H, VLINE_H = 0.32, 0.15
-VBODY_Y = 4.02
-
-
-def at(col, chars):
-    """the x and width of a field from col, chars characters of Courier"""
-    return col * CW, chars * CW
-
-
-# the fields of a row: (item, row 0/1, col, chars, alignment) -- the columns of LINE7/LINE8 of bk_report (rpad)
-VFIELDS = [('CODE', 0, 0, 34, 'start'), ('CUR', 0, 35, 4, 'start'), ('DEBIT_CUR', 0, 39, 14, 'end'),
-           ('CREDIT_CUR', 0, 53, 14, 'end'), ('DEBIT', 0, 67, 16, 'end'), ('CREDIT', 0, 83, 14, 'end'),
-           ('DESCR', 1, 4, 30, 'start'), ('DESCR2', 1, 35, 62, 'start')]
-VCOL = {f: (c, n, a) for f, _, c, n, a in VFIELDS}
-VITEMS = [('SEQ', 'number', 22), ('CODE', 'vchar2', 34), ('DESCR', 'vchar2', 300), ('DESCR2', 'vchar2', 300),
-          ('CUR', 'vchar2', 3), ('DEBIT_CUR', 'number', 22), ('CREDIT_CUR', 'number', 22), ('DEBIT', 'number', 22),
-          ('CREDIT', 'number', 22), ('IS_CASH', 'vchar2', 1), ('PRIOR_DEBIT', 'number', 22),
-          ('PRIOR_CREDIT', 'number', 22), ('CUM_DEBIT', 'number', 22), ('CUM_CREDIT', 'number', 22)]
-VQUERY = ("select seq, code, descr, descr2, cur, debit_cur, credit_cur, debit, credit, is_cash, prior_debit, "
-          "prior_credit, cum_debit, cum_credit\nfrom table(bk_report.voucher_rows(:P_ENTRY))\norder by seq")
-AITEMS = [('ASEQ', 'number', 22, 'seq'), ('ADATE', 'date', 9, 'adate'), ('AENTRY', 'number', 22, 'entry_id'),
-          ('ADOC', 'vchar2', 100, 'doc'), ('ANET', 'number', 22, 'net'), ('ATAX', 'number', 22, 'tax'),
-          ('ATOTAL', 'number', 22, 'total')]
-AQUERY = ("select seq aseq, adate, entry_id aentry, doc adoc, net anet, tax atax, total atotal\n"
-          "from table(bk_report.attach_rows(:P_ENTRY))\norder by seq")
-# the attached: (item, x, width, alignment, mask)
-ACOLS = [('ADATE', 0.05, 0.85, 'start', 'DD/MM/YYYY'), ('AENTRY', 0.95, 0.85, 'end', None),
-         ('ADOC', 1.95, 2.15, 'start', None), ('ANET', 4.15, 1.0, 'end', 'NNNGNNNGNN0D00'),
-         ('ATAX', 5.2, 0.95, 'end', 'NNNGNNNGNN0D00'), ('ATOTAL', 6.2, 1.05, 'end', 'NNNGNNNGNN0D00')]
-AHEAD = {'ADATE': 'ATT_DATE', 'AENTRY': 'ATT_NO', 'ADOC': 'ATT_DOC', 'ANET': 'ATT_NET', 'ATAX': 'ATT_TAX',
-         'ATOTAL': 'ATT_TOTAL'}
-VSUMMARIES = [('CS_PF_DEBIT', 'PRIOR_DEBIT', 'first', 'page'), ('CS_PF_CREDIT', 'PRIOR_CREDIT', 'first', 'page'),
-              ('CS_PL_DEBIT', 'CUM_DEBIT', 'last', 'page'), ('CS_PL_CREDIT', 'CUM_CREDIT', 'last', 'page'),
-              ('CS_T_DEBIT', 'DEBIT', 'sum', 'report'), ('CS_T_CREDIT', 'CREDIT', 'sum', 'report'),
-              # (a next page: the last row of this one before the last of all -- the format triggers)
-              ('CS_PL_SEQ', 'SEQ', 'last', 'page'), ('CS_N', 'SEQ', 'count', 'report'),
-              ('CS_ATT_NET', 'ANET', 'sum', 'report'), ('CS_ATT_TAX', 'ATAX', 'sum', 'report'),
-              ('CS_ATT_TOTAL', 'ATOTAL', 'sum', 'report')]
-# its words (bk_report.voucher_text)
-VTEXTS = (['TITLE', 'STORE', 'DEPT', 'DATE', 'NO', 'SERIES', 'PARNO', 'AITIOL'] + ['LINE%d' % i for i in range(9)]
-          + ['TOTAL', 'WORDS_EUR', 'WORDS_GRD', 'SIGN1', 'SIGN2', 'PLACE', 'CHECKED', 'ID', 'RECEIVED', 'FROM_CARRY',
-             'TO_CARRY', 'CONTINUES', 'PAGE', 'OF', 'ATT_TITLE', 'ATT_DATE', 'ATT_NO', 'ATT_DOC', 'ATT_NET', 'ATT_TAX',
-             'ATT_TOTAL', 'ATT_SUMS'])
-MONO = 'Courier'
-# the boxes and the rules of the form (lines); False: none (if the Reports Server refuses them)
-BOXES = True
+# -- the voucher (BK_VOUCHER), object by object as PAY_40 of Report Builder ----------------------------------------
+# The same tree, the same places (inches), the same «print on» and anchors; only the data are those of the bank and
+# its words come from bk_report.voucher_text (the XML is ASCII). R_2: one voucher a record of G_ENT, one a page
+# (maxRecordsPerPage 1): one entry (P_ENTRY) or those of a day (P_DAY dd/mm/yyyy), of a branch (P_BRANCH), from a
+# number to a number (P_FROM, P_TO), as the &PWhere of PAY_40. M_1, the form: its head on every page (allPage); the
+# lines in M_1_GRPFR, a frame of a fixed size: what does not fit goes on to the next page under the same head; the
+# cash not printed (the format trigger of R_1). Under the lines, anchored to M_1_GRPFR and on the last page only
+# (lastPage): the total in euro and drachmas, in words, the signatures; «continues» on all but the last
+# (allButLastPage) -- no format trigger with a column of the page (REP-1275). The attached (M_2_GRPFR2): only when
+# there are (the format trigger, as SynPar), their head on every page, their sums on the last.
+VFONT, VSIZE = 'Courier', 7
+VMONEY, VDRX = 'NNNGNNNGNN0D00', 'NNNGNNNGNNNGNN0'
+VPARAMS = [('P_ENTRY', 'number', 12), ('P_DAY', 'character', 10), ('P_BRANCH', 'character', 4),
+           ('P_FROM', 'number', 12), ('P_TO', 'number', 12)]
+VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
+# Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
+VQUERY = ('select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, '
+          'r.amount_grd, r.is_cash\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
+          'order by v.entry_id, r.seq' % VLIST)
+VG_ENT = [('ENTRY_ID', 'number', 22, 'v.entry_id'), ('BOOK_DATE', 'date', 9, 'v.book_date'),
+          ('TOTAL', 'number', 22, 'v.total'), ('TOTAL_GRD', 'number', 22, 'v.total_grd')]
+VG_LINES = [('SEQ', 'number', 22, 'r.seq'), ('CODE', 'vchar2', 34, 'r.code'), ('DESCR', 'vchar2', 300, 'r.descr'),
+            ('AXIA', 'vchar2', 30, 'r.axia'), ('AMOUNT', 'number', 22, 'r.amount'),
+            ('AMOUNT_GRD', 'number', 22, 'r.amount_grd'), ('IS_CASH', 'vchar2', 1, 'r.is_cash')]
+# Q_2: the attached, linked to the voucher (as Q_2 of PAY_40: G_3 / G_4); no WHERE of its own: the link adds it
+AQUERY = ('select v.entry_id att_of, a.seq aseq, a.adate, a.kind akind, a.entry_id aentry, a.doc adoc, a.net anet, '
+          'a.tax atax, a.total atotal\nfrom %s, table(bk_report.attach_rows(v.entry_id)) a' % VLIST)
+AG_E = [('ATT_OF', 'number', 22, 'v.entry_id')]
+AG = [('ASEQ', 'number', 22, 'a.seq'), ('ADATE', 'date', 9, 'a.adate'), ('AKIND', 'vchar2', 3, 'a.kind'),
+      ('AENTRY', 'number', 22, 'a.entry_id'), ('ADOC', 'vchar2', 100, 'a.doc'), ('ANET', 'number', 22, 'a.net'),
+      ('ATAX', 'number', 22, 'a.tax'), ('ATOTAL', 'number', 22, 'a.total')]
+# its words (bk_report.voucher_text), formulas of G_ENT: of the voucher of each record
+VTEXTS = (['BANK', 'BANK_FULL', 'BANK_ID', 'L_STORE', 'STORE', 'L_DEPT', 'DEPT', 'TITLE', 'NO', 'SERIES', 'PARNO']
+          + ['LINE%d' % i for i in range(7)]
+          + ['AITIOL', 'H_ACC', 'H_DESCR', 'H_AXIA', 'H_EUR', 'H_DRX', 'TOTAL', 'WORDS_GRD', 'WORDS_EUR', 'SIGN1',
+             'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'ATT_TITLE', 'ATT_DATE', 'ATT_DOC', 'ATT_NET',
+             'ATT_TAX', 'ATT_TOTAL', 'ATT_NO', 'ATT_SUMS'])
+ALL, FIRST, LAST, NOTLAST = 'allPage', 'firstPage', 'lastPage', 'allButLastPage'
 
 
 def vtext(key):
     return 'CF_V_' + key
 
 
-def rect(name, x, y, w, h, pad='      '):
-    """a box: its four sides as lines (as the form of PAY_40, which has lines only)"""
-    out = []
-    for i, (x1, y1, x2, y2) in enumerate(((x, y, x + w, y), (x, y + h, x + w, y + h), (x, y, x, y + h),
-                                          (x + w, y, x + w, y + h))):
-        out += seg('%s_%d' % (name, i + 1), x1, y1, x2, y2, pad)
+def adv(on=None, base='enclosingObject', anchor=None, trigger=None, pad=''):
+    """<advancedLayout>: print on (all, first, last, all but last page), anchored to M_1_GRPFR, a format trigger"""
+    a = {}
+    if on:
+        a['printObjectOnPage'] = on
+        a['basePrintingOn'] = 'anchoringObject' if anchor else base
+    if trigger:
+        a['formatTrigger'] = trigger
+    if not a:
+        return []
+    if not anchor:
+        return [pad + '<advancedLayout %s/>' % attrs(a)]
+    return [pad + '<advancedLayout %s>' % attrs(a),
+            pad + '  <anchor %s/>' % attrs(dict(parentObjectName='M_1_GRPFR', **anchor)),
+            pad + '</advancedLayout>']
+
+
+def vfield(name, src, x, y, w, h, pad, align='start', mask=None, bold=False, size=VSIZE, on=None, anchor=None,
+           gray=False):
+    a = dict(name=name, source=src, minWidowLines=1, spacing=0, alignment=align)
+    if mask:
+        a['formatMask'] = mask
+    out = [pad + '<field %s>' % attrs(a),
+           pad + '  <font face="%s" size="%d"%s/>' % (VFONT, size, ' bold="yes"' if bold else ''),
+           pad + '  ' + geo(x, y, w, h)]
+    out += adv(on, anchor=anchor, pad=pad + '  ')
+    if gray:
+        out.append(pad + '  <visualSettings fillBackgroundColor="gray"/>')
+    return out + [pad + '</field>']
+
+
+def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
+    """boilerplate text (ASCII only: «!», the dashes)"""
+    out = [pad + '<text name="%s" minWidowLines="1">' % name,
+           pad + '  <textSettings spacing="0"/>',
+           pad + '  ' + geo(x, y, w, h)]
+    out += adv(on, anchor=anchor, pad=pad + '  ')
+    return out + [pad + '  <textSegment>',
+                  pad + '    <font face="%s" size="%d"/>' % (VFONT, VSIZE),
+                  pad + '    <string>',
+                  pad + '    <![CDATA[%s]]>' % s,
+                  pad + '    </string>',
+                  pad + '  </textSegment>',
+                  pad + '</text>']
+
+
+def vline(name, x, y, w, pad, on=None, anchor=None):
+    out = [pad + '<line name="%s" arrow="none">' % name, pad + '  ' + geo(x, y, w, 0)]
+    out += adv(on, anchor=anchor, pad=pad + '  ')
+    return out + [pad + '  <visualSettings linePattern="solid"/>',
+                  pad + '  <points>',
+                  pad + '    <point x="%.5f" y="%.5f"/>' % (x, y),
+                  pad + '    <point x="%.5f" y="%.5f"/>' % (x + w, y),
+                  pad + '  </points>',
+                  pad + '</line>']
+
+
+def frame(name, x, y, w, h, pad, elastic=None, on=None, trigger=None, box=False, protect=False, horizontal=False):
+    out = [pad + '<frame name="%s">' % name, pad + '  ' + geo(x, y, w, h)]
+    g = {}
+    if protect:
+        g['pageProtect'] = 'yes'
+    if elastic:
+        g['verticalElasticity'] = elastic
+    if horizontal:
+        g['horizontalElasticity'] = 'variable'
+    if g:
+        out.append(pad + '  <generalLayout %s/>' % attrs(g))
+    out += adv(on, trigger=trigger, pad=pad + '  ')
+    if box:
+        out.append(pad + '  <visualSettings lineWidth="1" linePattern="solid"/>')
     return out
 
 
-def seg(name, x1, y1, x2, y2, pad):
-    if not BOXES:
-        return []
-    return [pad + '<line name="%s" arrow="none">' % name,
-            pad + '  ' + geo(x1, y1, x2 - x1, y2 - y1),
-            pad + '  <visualSettings linePattern="solid"/>',
-            pad + '  <points>',
-            pad + '    <point x="%.5f" y="%.5f"/>' % (x1, y1),
-            pad + '    <point x="%.5f" y="%.5f"/>' % (x2, y2),
-            pad + '  </points>',
-            pad + '</line>']
+def rframe(name, source, x, y, w, h, pad, maxrec=None, elastic=None, on=None, trigger=None):
+    a = dict(name=name, source=source, printDirection='down')
+    if maxrec:
+        a['maxRecordsPerPage'] = maxrec
+    a.update(minWidowRecords=1, columnMode='no')
+    out = [pad + '<repeatingFrame %s>' % attrs(a), pad + '  ' + geo(x, y, w, h)]
+    if elastic:
+        out.append(pad + '  <generalLayout verticalElasticity="%s"/>' % elastic)
+    return out + adv(on, trigger=trigger, pad=pad + '  ')
 
 
-def hline(name, x, y, w, pad='      '):
-    return seg(name, x, y, x + w, y, pad)
+def items(group_items, pad, start):
+    out = []
+    for i, (n, dt, w, expr) in enumerate(group_items, start):
+        out += [pad + '<dataItem %s>' % attrs(dict(name=n, datatype=dt, columnOrder=10 + i, width=w,
+                                                     defaultLabel=n.title())),
+                pad + '  <dataDescriptor %s/>' % attrs(dict(expression=expr, descriptiveExpression=n, order=i,
+                                                             width=w)),
+                pad + '</dataItem>']
+    return out
 
 
 def build_voucher():
     out = ['<?xml version="1.0" encoding="UTF-8" ?>',
            '<report name="bk_voucher" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">',
-           '  <data>',
-           '    <userParameter %s/>' % attrs(dict(name='P_ENTRY', datatype='number', width=12))]
-    for q, g, items, query in (('Q_LINES', 'G_LINES', [(n, d, w, n.lower()) for n, d, w in VITEMS], VQUERY),
-                               ('Q_ATT', 'G_ATT', AITEMS, AQUERY)):
-        out += ['    <dataSource name="%s">' % q, '      <select>', '      <![CDATA[%s]]>' % query, '      </select>',
-                '      <group name="%s">' % g]
-        for i, (n, dt, w, expr) in enumerate(items, 1):
-            out += ['        <dataItem %s>' % attrs(dict(name=n, datatype=dt, columnOrder=10 + i, width=w,
-                                                           defaultLabel=n.title())),
-                    '          <dataDescriptor %s/>' % attrs(dict(expression=expr, descriptiveExpression=n,
-                                                                    order=i, width=w)),
-                    '        </dataItem>']
-        out += ['      </group>', '    </dataSource>']
-    for n, src, fn, reset in VSUMMARIES:
-        out.append('    <summary %s/>' % attrs(dict(name=n, source=src, function=fn, width=22, precision=15,
-                                                    scale=2, reset=reset, compute='report')))
+           '  <data>']
+    for n, dt, w in VPARAMS:
+        out.append('    <userParameter %s/>' % attrs(dict(name=n, datatype=dt, width=w)))
+    # Q_1: G_ENT (the voucher, its words) and G_LINES (its lines)
+    out += ['    <dataSource name="Q_1">', '      <select>', '      <![CDATA[%s]]>' % VQUERY, '      </select>',
+            '      <group name="G_ENT">']
+    out += items(VG_ENT, '        ', 1)
     for k in VTEXTS:
         # (width: bytes -- Greek is 2 a letter)
-        out.append('    <formula %s/>' % attrs(dict(name=vtext(k), source=vtext(k).lower() + 'formula',
-                                                    datatype='character', width=1000)))
-    out.append('  </data>')
+        out.append('        <formula %s/>' % attrs(dict(name=vtext(k), source=vtext(k).lower() + 'formula',
+                                                        datatype='character', width=1000)))
+    out += ['      </group>', '      <group name="G_LINES">']
+    out += items(VG_LINES, '        ', len(VG_ENT) + 1)
+    out += ['      </group>', '    </dataSource>']
+    # Q_2: G_ATT_E (the voucher, its sums) and G_ATT (its attached)
+    out += ['    <dataSource name="Q_2">', '      <select>', '      <![CDATA[%s]]>' % AQUERY, '      </select>',
+            '      <group name="G_ATT_E">']
+    out += items(AG_E, '        ', 1)
+    for n, src in (('CS_ATT_NET', 'ANET'), ('CS_ATT_TAX', 'ATAX'), ('CS_ATT_TOTAL', 'ATOTAL')):
+        out.append('        <summary %s/>' % attrs(dict(name=n, source=src, function='sum', width=22, precision=15,
+                                                        scale=2, reset='G_ATT_E', compute='report')))
+    out += ['      </group>', '      <group name="G_ATT">']
+    out += items(AG, '        ', len(AG_E) + 1)
+    out += ['      </group>', '    </dataSource>',
+            '    <link parentGroup="G_ENT" parentColumn="ENTRY_ID" childQuery="Q_2" childColumn="ATT_OF" '
+            'condition="eq" sqlClause="where"/>',
+            '  </data>']
 
-    def mono(name, src, x, y, w, h=VLINE_H, align='start', mask=None, bold=False, pad='          ', trigger=None):
-        return field(name, src, x, y, w, h=h, align=align, mask=mask, bold=bold, size=8, pad=pad, trigger=trigger,
-                     face=MONO)
+    p1, p2, p3, p4, p5 = ' ' * 10, ' ' * 12, ' ' * 14, ' ' * 16, ' ' * 18
 
-    body_h = PAGE_H - VBODY_Y - 0.75
-    x_db, w_db = at(67, 16)
-    x_cr, w_cr = at(83, 14)
-    x_lb, w_lb = at(35, 32)            # (the words of a total: before the euro columns)
+    def t(name, key, x, y, w, h=0.15625, pad=p2, **kw):
+        return vfield(name, vtext(key), x, y, w, h, pad, **kw)
+
     out += ['  <layout>',
-            '  <section name="main" width="%.5f" height="%.5f">' % (PAGE_W, PAGE_H),
-            '    <body width="%.5f" height="%.5f">' % (PAGE_W - 2 * LEFT, body_h),
-            '      <location x="%.5f" y="%.5f"/>' % (LEFT, VBODY_Y),
-            '      <frame name="M_LINES">',
-            '        ' + geo(0, 0, 7.30, 2.25),
-            '        <generalLayout verticalElasticity="variable"/>',
-            '        <repeatingFrame name="R_LINES" source="G_LINES" printDirection="down" minWidowRecords="1" '
-            'columnMode="no">',
-            '          ' + geo(0, 0, 7.30, VROW_H),
-            '          <generalLayout verticalElasticity="expand"/>',
-            '          <advancedLayout formatTrigger="f_rowformattrigger"/>']
-    for f, row, col, chars, a in VFIELDS:
-        x, w = at(col, chars)
-        out.append(mono('F_' + f, f, x, 0.01 + row * VLINE_H, w, align=a,
-                        mask='NNNGNNNGNN0D00' if a == 'end' else None))
-    out.append('        </repeatingFrame>')
-    # under the last row, pushed down with the rows: the total, in words, the signatures
-    out += ['        <frame name="M_FOOT">', '          ' + geo(0, 0.40, 7.30, 1.80)]
-    out += rect('B_TOTAL', 0, 0.42, 7.30, 0.22, pad='          ')
-    out.append(mono('F_TOTAL', vtext('TOTAL'), x_lb, 0.45, w_lb, align='end', bold=True))
-    out.append(mono('F_T_DEBIT', 'CS_T_DEBIT', x_db, 0.45, w_db, align='end', mask='NNNGNNNGNN0D00', bold=True))
-    out.append(mono('F_T_CREDIT', 'CS_T_CREDIT', x_cr, 0.45, w_cr, align='end', mask='NNNGNNNGNN0D00', bold=True))
-    for k, (key, y) in enumerate((('WORDS_EUR', 0.70), ('WORDS_GRD', 0.96))):
-        out += rect('B_' + key, 0, y, 7.30, 0.22, pad='          ')
-        out.append(mono('F_' + key, vtext(key), 0.05, y + 0.03, 7.20, bold=True))
-    out.append(field('F_RECEIVED', vtext('RECEIVED'), 0.10, 1.28, 3.0, bold=True, pad='          '))
-    for key, x, w in (('SIGN1', 0.10, 2.2), ('SIGN2', 2.60, 1.8), ('PLACE', 4.60, 2.6)):
-        out.append(field('F_' + key, vtext(key), x, 1.48, w, bold=True, pad='          '))
-    out.append(field('F_ID', vtext('ID'), 0.10, 1.90, 4.0, pad='          '))
-    out.append(field('F_CHECKED', vtext('CHECKED'), 4.60, 1.90, 2.6, bold=True, pad='          '))
-    out += ['        </frame>', '      </frame>']
-    # the attached: only when there are
-    out += ['      <frame name="M_ATT">', '        ' + geo(0, 2.35, 7.30, 1.15),
-            '        <generalLayout verticalElasticity="variable"/>',
-            '        <advancedLayout formatTrigger="f_attformattrigger"/>']
-    out.append(field('F_ATT_TITLE', vtext('ATT_TITLE'), 0.0, 2.38, 7.30, h=0.18, bold=True, size=9))
-    out += rect('B_ATT_HEAD', 0, 2.60, 7.30, 0.20, pad='        ')
-    for c, x, w, a, _ in ACOLS:
-        out.append(field('F_H_' + c, vtext(AHEAD[c]), x, 2.62, w, align=a, bold=True))
-    out += ['        <repeatingFrame name="R_ATT" source="G_ATT" printDirection="down" minWidowRecords="1" '
-            'columnMode="no">',
-            '          ' + geo(0, 2.84, 7.30, 0.18),
-            '          <generalLayout verticalElasticity="expand"/>']
-    for c, x, w, a, m in ACOLS:
-        out.append(field('F_' + c, c, x, 2.85, w, align=a, mask=m, pad='          '))
-    out.append('        </repeatingFrame>')
-    out += ['        <frame name="M_ATT_SUMS">', '          ' + geo(0, 3.06, 7.30, 0.30)]
-    out += hline('L_ATT_SUMS', 4.15, 3.08, 3.10, pad='          ')
-    out.append(field('F_ATT_SUMS', vtext('ATT_SUMS'), 1.95, 3.11, 2.15, align='end', bold=True, pad='          '))
-    for c, src in (('ANET', 'CS_ATT_NET'), ('ATAX', 'CS_ATT_TAX'), ('ATOTAL', 'CS_ATT_TOTAL')):
-        _, x, w, a, m = [r for r in ACOLS if r[0] == c][0]
-        out.append(field('F_S_' + c, src, x, 3.11, w, align=a, mask=m, bold=True, pad='          '))
-    out += ['        </frame>', '      </frame>', '    </body>', '    <margin>']
-
-    # the head of each page
-    L = LEFT
-    out.append(field('F_STORE', vtext('STORE'), L, 0.30, 3.7, h=0.17, bold=True, size=9))
-    out.append(field('F_DEPT', vtext('DEPT'), L, 0.47, 3.7, h=0.17, bold=True, size=9))
-    out.append(field('F_DATE', vtext('DATE'), L, 0.64, 3.7, h=0.17, bold=True, size=9))
-    out += rect('B_TITLE', L + 3.9, 0.28, 3.40, 0.32)
-    out.append(field('F_TITLE', vtext('TITLE'), L + 3.95, 0.33, 3.30, h=0.22, align='center', bold=True, size=11))
-    out.append(field('F_L_PAGE', vtext('PAGE'), L + 5.2, 0.66, 0.75, h=0.17, align='end', size=8))
-    out.append(field('F_PAGE', 'PageNumber', L + 6.0, 0.66, 0.35, h=0.17, align='end', size=8))
-    out.append(field('F_L_OF', vtext('OF'), L + 6.38, 0.66, 0.40, h=0.17, align='center', size=8))
-    out.append(field('F_PAGES', 'TotalPages', L + 6.80, 0.66, 0.45, h=0.17, size=8))
-    out += hline('L_HEAD', L, 0.90, 7.30)
-    out.append(field('F_NO', vtext('NO'), L, 0.96, 2.4, h=0.17, bold=True, size=9))
-    out.append(field('F_SERIES', vtext('SERIES'), L + 2.4, 0.96, 2.9, h=0.17, align='center', bold=True, size=9))
-    out.append(field('F_PARNO', vtext('PARNO'), L + 5.3, 0.96, 2.0, h=0.17, align='end', bold=True, size=9))
-    # the lines of the head, each in its box (LINE3 higher), written by the function: Courier
-    y = 1.20
-    for i in range(6):
-        h = 0.34 if i == 3 else 0.20
-        out += rect('B_LINE%d' % i, L, y, 7.30, h)
-        out.append(mono('F_LINE%d' % i, vtext('LINE%d' % i), L + 0.05, y + 0.03, 7.20, h=h - 0.06, pad='      '))
-        y += h + 0.02
-    out += hline('L_AITIOL1', L, 2.74, 7.30)
-    out.append(field('F_AITIOL', vtext('AITIOL'), L, 2.77, 7.30, h=0.17, align='center', size=8))
-    out += hline('L_AITIOL2', L, 2.96, 7.30)
-    out += rect('B_LINE6', L, 3.02, 7.30, 0.34)
-    out.append(mono('F_LINE6', vtext('LINE6'), L + 0.05, 3.05, 7.20, h=0.28, pad='      '))
-    # the headings of the columns: text of LINE7, LINE8 in a bar
-    out += rect('B_HEAD', L, 3.42, 7.30, 0.36)
-    out.append(mono('F_LINE7', vtext('LINE7'), L, 3.45, 7.30, bold=True, pad='      '))
-    out.append(mono('F_LINE8', vtext('LINE8'), L, 3.61, 7.30, bold=True, pad='      '))
-    # from the carry-over: from the 2nd page; to it and «continues»: when a page follows
-    for name, key, srcs, yy, trig in (
-            ('F_FROM', 'FROM_CARRY', ('CS_PF_DEBIT', 'CS_PF_CREDIT'), 3.82, 'f_fromformattrigger'),
-            ('F_TO', 'TO_CARRY', ('CS_PL_DEBIT', 'CS_PL_CREDIT'), VBODY_Y + body_h + 0.05, 'f_toformattrigger')):
-        out.append(mono(name, vtext(key), L + x_lb, yy, w_lb, align='end', bold=True, pad='      ', trigger=trig))
-        out.append(mono(name + '_DEBIT', srcs[0], L + x_db, yy, w_db, align='end', mask='NNNGNNNGNN0D00', bold=True,
-                        pad='      ', trigger=trig))
-        out.append(mono(name + '_CREDIT', srcs[1], L + x_cr, yy, w_cr, align='end', mask='NNNGNNNGNN0D00', bold=True,
-                        pad='      ', trigger=trig))
-    out.append(field('F_CONTINUES', vtext('CONTINUES'), L, VBODY_Y + body_h + 0.26, 7.30, h=0.2, align='center',
-                     bold=True, trigger='f_toformattrigger'))
-    out += ['    </margin>', '  </section>', '  </layout>', '  <programUnits>']
+            '  <section name="main" width="8.50000" height="11.00000">',
+            '    <body width="8.46875" height="11.00000">',
+            '      <location x="0.00000" y="0.00000"/>']
+    out += frame('M_2_GRPFR', 0.02075, 0.01038, 6.98962, 21.72949, '      ', elastic='variable')
+    out += rframe('R_2', 'G_ENT', 0.04175, 0.03125, 6.90613, 21.56287, '        ', maxrec=1, elastic='variable',
+                  on=FIRST)
+    # M_1: the form, its frame drawn (as the box of PAY_40)
+    out += frame('M_1', 0.13513, 0.22876, 6.67737, 10.43787, p1, elastic='variable', on=FIRST, box=True,
+                 protect=True)
+    # its head: the bank, the branch, the department; the title in M_4; the number, the series, the voucher
+    out += t('F_BANK', 'BANK', 0.32251, 0.36255, 2.06250, on=ALL)
+    out += t('F_BANK_FULL', 'BANK_FULL', 3.62000, 0.34167, 2.58000, on=ALL)
+    out += t('F_BANK_ID', 'BANK_ID', 3.62000, 0.51000, 3.00000, on=ALL)
+    out += t('F_L_STORE', 'L_STORE', 0.32251, 0.67505, 0.85000, on=ALL)
+    out += t('F_STORE', 'STORE', 1.21000, 0.67505, 3.29000, on=ALL)
+    out += t('F_L_DEPT', 'L_DEPT', 0.32251, 0.85205, 0.85000, on=ALL)
+    out += t('F_DEPT', 'DEPT', 1.21000, 0.85205, 2.50000, on=ALL)
+    out += frame('M_4', 1.09058, 1.12317, 4.10413, 0.21875, p2, on=ALL, horizontal=True)
+    out += t('F_TITLE', 'TITLE', 1.13232, 1.17517, 4.02075, 0.14587, pad=p3, bold=True, size=9)
+    out.append(p2 + '</frame>')
+    out += t('F_NO', 'NO', 0.32251, 1.51062, 2.50000, 0.16675, on=ALL)
+    out += t('F_SERIES', 'SERIES', 2.91000, 1.51062, 2.05000, on=ALL)
+    out += t('F_PARNO', 'PARNO', 5.02000, 1.51100, 1.65000, 0.14000)
+    # the lines of the head, written by the function (as P_Line0..6)
+    for i, y in enumerate((1.68909, 1.84534, 2.02200, 2.18800, 2.35400, 2.52100)):
+        out += t('F_LINE%d' % i, 'LINE%d' % i, 0.32251, y, 6.32336, 0.12463, on=ALL, gray=i > 0)
+    out += vline('B_27', 0.19812, 2.70837, 6.54150, p2, on=ALL)
+    out += t('F_AITIOL', 'AITIOL', 2.43274, 2.85413, 1.66663, on=ALL, gray=True)
+    out += vline('B_29', 0.20825, 3.08240, 6.54175, p2, on=ALL)
+    out += t('F_LINE6', 'LINE6', 0.32251, 3.15100, 6.32336, 0.28000, on=ALL, gray=True)
+    # the headings of the columns, between two rules
+    out += vline('B_22', 0.14209, 3.55017, 6.60791, p2)
+    out += frame('M_3', 0.14209, 3.58800, 6.58000, 0.27000, p2, on=ALL)
+    for n, k, x, y, w in (('F_H_ACC', 'H_ACC', 0.32251, 3.64800, 1.58000),
+                          ('F_H_DESCR', 'H_DESCR', 2.03000, 3.64800, 0.80000),
+                          ('F_H_AXIA', 'H_AXIA', 2.88000, 3.63800, 0.45000),
+                          ('F_H_EUR', 'H_EUR', 4.63000, 3.65900, 0.58000),
+                          ('F_H_DRX', 'H_DRX', 6.05000, 3.63800, 0.58000)):
+        out += t(n, k, x, y, w, 0.13000, pad=p3)
+    out.append(p2 + '</frame>')
+    out += vline('B_23', 0.14209, 3.92419, 6.58704, p2)
+    out += frame('M_5', 0.14600, 6.81250, 6.61438, 0.47473, p2) + [p2 + '</frame>']
+    # the lines: a fixed frame (what does not fit: the next page); two rows each, a rule above and under
+    out += frame('M_1_GRPFR', 0.14209, 4.01538, 6.61000, 2.67000, p2)
+    out += rframe('R_1', 'G_LINES', 0.14905, 4.04016, 6.59399, 0.45789, p3, trigger='f_rowformattrigger')
+    out += vfield('F_CODE', 'CODE', 0.32000, 4.16000, 1.59000, 0.14000, p4, on=ALL)
+    out += vfield('F_DESCR', 'DESCR', 2.03000, 4.16100, 1.76000, 0.14000, p4, on=ALL)
+    out += vfield('F_AXIA', 'AXIA', 2.90000, 4.32100, 0.87000, 0.12000, p4)
+    out += vfield('F_AMOUNT', 'AMOUNT', 3.91000, 4.15300, 1.30000, 0.13000, p4, align='end', mask=VMONEY, on=ALL)
+    out += vfield('F_AMOUNT_GRD', 'AMOUNT_GRD', 5.33000, 4.15200, 1.30000, 0.13000, p4, align='end', mask=VDRX,
+                  on=ALL)
+    out += vline('B_24', 0.14209, 4.06100, 6.57000, p4)
+    out += vline('B_25', 0.14209, 4.45600, 6.58000, p4)
+    out += [p3 + '</repeatingFrame>', p2 + '</frame>']
+    # under the lines, anchored to them, on the last page: the total, in words, the signatures, the place and day
+    A = lambda pe, ce=None, edge=None: dict(  # noqa: E731
+        ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
+        + ([('childEdgePercent', ce)] if ce is not None else []))
+    out += vline('B_26', 0.14600, 6.87012, 4.42688, p2, on=LAST, anchor=A(23, 39))
+    out += vtextobj('B_8', '-' * 26, 4.58081, 6.85413, 2.16663, 0.09375, p2, on=LAST, anchor=A(73, 22, 'bottom'))
+    out += vtextobj('B_9', '!', 3.18909, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
+    out += t('F_TOTAL', 'TOTAL', 3.35449, 6.97913, 0.50000, on=LAST, anchor=A(64, None, 'left'))
+    out += vfield('F_TOTAL_EUR', 'TOTAL', 3.91000, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VMONEY,
+                  on=LAST, anchor=A(84, 46), bold=True)
+    out += vfield('F_TOTAL_GRD', 'TOTAL_GRD', 5.31592, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VDRX,
+                  on=LAST, anchor=A(96, 91), bold=True)
+    out += vtextobj('B_10', '-' * 42, 3.22937, 7.12524, 3.52063, 0.15625, p2, on=LAST, anchor=A(57, 53, 'left'))
+    out += t('F_WORDS_GRD', 'WORDS_GRD', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(43, 50))
+    out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.98600, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
+    out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))
+    out += t('F_SIGN2', 'SIGN2', 3.42000, 8.84300, 0.80000, on=LAST, anchor=A(31, 25))
+    out += t('F_PLACE', 'PLACE', 4.30000, 8.84800, 1.00000, align='end', on=LAST, anchor=A(50, 43))
+    out += vfield('F_DAY', 'BOOK_DATE', 5.35693, 8.84009, 1.24963, 0.17456, p2, mask='DD/MM/YYYY', on=LAST,
+                  anchor=A(54, 17))
+    out += t('F_CHECKED', 'CHECKED', 5.42000, 9.03600, 0.80000, on=LAST, anchor=A(52, 9, 'left'))
+    out += t('F_BOOKED', 'BOOKED', 0.26062, 10.17712, 3.00000)
+    out += t('F_CONTINUES', 'CONTINUES', 1.61279, 10.33069, 3.83337, on=NOTLAST, anchor=A(7, 7, 'left'))
+    out.append(p1 + '</frame>')
+    # the attached: only when there are (as SynPar), their head on every page, their sums on the last
+    out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
+                 trigger='f_attformattrigger')
+    out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL)
+    out += t('F_ATT_TITLE', 'ATT_TITLE', 0.89000, 11.33000, 4.90000, pad=p3)
+    out += vline('B_31', 0.25000, 11.53000, 6.59000, p3)
+    for n, k, x, y, w in (('F_H_ADATE', 'ATT_DATE', 0.24000, 11.61000, 0.83000),
+                          ('F_H_ADOC', 'ATT_DOC', 1.24000, 11.61000, 1.34000),
+                          ('F_H_ANET', 'ATT_NET', 2.74000, 11.61000, 1.25000),
+                          ('F_H_ATAX', 'ATT_TAX', 4.16000, 11.61000, 1.25000),
+                          ('F_H_ATOTAL', 'ATT_TOTAL', 5.57000, 11.61000, 1.25000),
+                          ('F_H_ANO', 'ATT_NO', 0.24000, 11.79000, 1.66000)):
+        out += t(n, k, x, y, w, pad=p3, align='end' if k in ('ATT_NET', 'ATT_TAX', 'ATT_TOTAL') else 'start')
+    out += vline('B_32', 0.26000, 12.04000, 6.57000, p3)
+    out.append(p2 + '</frame>')
+    out += rframe('R_4', 'G_ATT_E', 0.07751, 12.15625, 6.83337, 1.18750, p2, elastic='variable')
+    out += frame('M_2_GRPFR1', 0.16000, 12.22000, 6.75000, 1.00000, p3, elastic='variable')
+    out += rframe('R_3', 'G_ATT', 0.16000, 12.22000, 6.75000, 0.33000, p4)
+    for n, src, x, y, w, a, m in (('F_ADATE', 'ADATE', 0.24000, 12.22000, 0.83000, 'start', 'DD/MM/YYYY'),
+                                  ('F_AKIND', 'AKIND', 1.24000, 12.22000, 0.45000, 'start', None),
+                                  ('F_AENTRY', 'AENTRY', 1.74000, 12.22000, 0.83000, 'start', None),
+                                  ('F_ANET', 'ANET', 2.74000, 12.22000, 1.25000, 'end', VMONEY),
+                                  ('F_ATAX', 'ATAX', 4.16000, 12.22000, 1.25000, 'end', VMONEY),
+                                  ('F_ATOTAL', 'ATOTAL', 5.57000, 12.22000, 1.25000, 'end', VMONEY),
+                                  ('F_ADOC', 'ADOC', 0.24000, 12.39000, 2.40000, 'start', None)):
+        out += vfield(n, src, x, y, w, 0.16000, p5, align=a, mask=m)
+    out.append(p4 + '</repeatingFrame>')
+    out += frame('M_2_FTR1', 0.16000, 12.55000, 6.75000, 0.62000, p4, on=LAST)
+    out += vline('B_34', 0.25000, 12.72000, 6.57000, p5)
+    out += vfield('F_ATT_SUMS', vtext('ATT_SUMS'), 1.26000, 12.81000, 1.20000, 0.15000, p5)
+    for n, src, x in (('F_S_ANET', 'CS_ATT_NET', 2.74000), ('F_S_ATAX', 'CS_ATT_TAX', 4.16000),
+                      ('F_S_ATOTAL', 'CS_ATT_TOTAL', 5.57000)):
+        out += vfield(n, src, x, 12.80000, 1.25000, 0.16000, p5, align='end', mask=VMONEY, bold=True)
+    out += vline('B_35', 0.27000, 13.08000, 6.56000, p5)
+    out += [p4 + '</frame>', p3 + '</frame>', p2 + '</repeatingFrame>', p1 + '</frame>',
+            '        </repeatingFrame>', '      </frame>', '    </body>', '  </section>', '  </layout>',
+            '  <programUnits>']
     for k in VTEXTS:
         out.extend(['    <function name="%s" returnType="character">' % (vtext(k).lower() + 'formula'),
                     '      <textSource>',
                     "      <![CDATA[function %sformula return Char is\nbegin\n  return bk_report.voucher_text('%s', "
-                    ":P_ENTRY);\nend;]]>" % (vtext(k).lower(), k),
+                    ":ENTRY_ID);\nend;]]>" % (vtext(k).lower(), k),
                     '      </textSource>',
                     '    </function>'])
-    # the format triggers: the cash not printed (as the accounts 38 of PAY_40); from the carry-over after the 1st page;
-    # to it (and «continues») when the last row of this page is not the last of all; the attached when there are
+    # the format triggers: the cash not printed (as the accounts 38 of R_1FormatTrigger); the attached only when
+    # there are (as M_2_GRPFR2FormatTrigger with SynPar)
     for n, body in (('f_rowformattrigger', "begin\n  return nvl(:IS_CASH, 'N') <> 'Y';"),
-                    ('f_fromformattrigger', 'p number;\nbegin\n  srw.get_page_num(p);\n  return p > 1;'),
-                    ('f_toformattrigger', 'begin\n  return nvl(:CS_PL_SEQ, 0) < nvl(:CS_N, 0);'),
-                    ('f_attformattrigger', 'begin\n  return bk_report.attach_count(:P_ENTRY) > 0;')):
+                    ('f_attformattrigger', 'begin\n  return bk_report.attach_count(:ENTRY_ID) > 0;')):
         out.extend(['    <function name="%s">' % n,
                     '      <textSource>',
                     '      <![CDATA[function %s return boolean is\n%s\nend;]]>' % (n, body),
