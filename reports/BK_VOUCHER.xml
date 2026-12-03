@@ -420,7 +420,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <textSegment>
                 <font face="Courier New" size="7"/>
                 <string>
-                <![CDATA[--------------------------]]>
+                <![CDATA[-------------------------------------]]>
                 </string>
               </textSegment>
             </text>
@@ -467,7 +467,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <textSegment>
                 <font face="Courier New" size="7"/>
                 <string>
-                <![CDATA[------------------------------------------]]>
+                <![CDATA[------------------------------------------------------------]]>
                 </string>
               </textSegment>
             </text>

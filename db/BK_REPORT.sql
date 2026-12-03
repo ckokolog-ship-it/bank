@@ -112,6 +112,15 @@ create or replace package body bk_report as
   -- the drachmas of euros: the fixed rate of 1/1/2002, whole drachmas (a constant: before every function of the
   -- body -- after one, only functions and procedures may come, PLS-00103)
   c_drx constant number := 340.75;
+  -- (kept for one entry, the voucher being printed: its words, the number of its attached)
+  type t_txt is table of varchar2(4000 char) index by varchar2(30 char);
+  g_txt t_txt;
+  g_txt_entry number;
+  g_att_entry number;
+  g_att_count number;
+  -- (for 30 seconds: a run of the report; the next one, after a change of the entry, reads it anew)
+  g_kept_at date;
+  c_keep constant number := 30 / 86400;
 
 
   function money(p number, p_scale pls_integer default 2) return varchar2 is
@@ -682,7 +691,7 @@ create or replace package body bk_report as
   -- the words in what the client can show: a letter its character set has not (Report Builder on Windows,
   -- EL8MSWIN1253: an emoji, an arrow of a description) was ORA-12713 in a formula of the voucher; now a «?». The
   -- set of the client from USERENV LANGUAGE (AMERICAN_GREECE.AL32UTF8: the same as the database, as it was)
-  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is
+  function voucher_text1(p_key varchar2, p_entry_id number) return varchar2 is
     t varchar2(4000 char) := voucher_text0(p_key, p_entry_id);
     cs varchar2(64 char) := substr(sys_context('userenv', 'language'), instr(sys_context('userenv', 'language'), '.') + 1);
     db varchar2(64 char);
@@ -711,6 +720,22 @@ create or replace package body bk_report as
   exception
     when others then
       return t;
+  end;
+
+  -- the words of a voucher, kept for its entry (a voucher asks some 50 of them, each with its own selects: once each)
+  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is
+    k varchar2(30 char) := upper(p_key);
+  begin
+    if g_txt_entry is null or g_txt_entry <> p_entry_id or sysdate - g_kept_at >= c_keep then
+      g_txt.delete;
+      g_txt_entry := p_entry_id;
+      g_att_entry := null;
+      g_kept_at := sysdate;
+    end if;
+    if not g_txt.exists(k) then
+      g_txt(k) := voucher_text1(p_key, p_entry_id);
+    end if;
+    return g_txt(k);
   end;
 
   -- the other entries of the account of an entry on its day (none for an entry of the bank alone)
@@ -757,12 +782,25 @@ create or replace package body bk_report as
     if p_entry is null and d is null then
       raise_application_error(-20179, 'BK-179: Παραστατικό (P_ENTRY) ή ημέρα (P_DAY, ηη/μμ/εεεε)');
     end if;
+    -- (two selects, not one with an OR: «id = :p OR book_date = :d» took no index -- all of BK_ENTRY and BK_LINE
+    -- read, twice a voucher (Q_1, Q_2): the slow one. A day wins over the entry: the report has an entry at first)
+    if d is null then
+      for x in (select e.id, e.book_date, sum(nvl(l.base_debit, l.debit)) total
+                from bk_entry e join bk_line l on l.entry_id = e.id
+                where e.id = p_entry
+                group by e.id, e.book_date) loop
+        r.entry_id := x.id;
+        r.book_date := x.book_date;
+        r.total := nvl(x.total, 0);
+        r.total_grd := round(r.total * c_drx);
+        pipe row (r);
+      end loop;
+      return;
+    end if;
     for x in (select e.id, e.book_date, sum(nvl(l.base_debit, l.debit)) total
               from bk_entry e join bk_line l on l.entry_id = e.id
-              -- (a day wins over the entry: the report has an entry at first, P_ENTRY 9399)
-              where (d is null and e.id = p_entry
-                     or d is not null and e.book_date = d and (p_branch is null or e.branch_code = p_branch)
-                        and e.id between nvl(p_from, e.id) and nvl(p_to, e.id))
+              where e.book_date = d and (p_branch is null or e.branch_code = p_branch)
+                and e.id between nvl(p_from, e.id) and nvl(p_to, e.id)
               group by e.id, e.book_date
               order by e.id) loop
       r.entry_id := x.id;
@@ -774,12 +812,19 @@ create or replace package body bk_report as
     return;
   end;
 
+  -- (the format trigger of M_2_GRPFR2 asks it at each formatting of a page: once an entry, kept)
   function attach_count(p_entry_id number) return number is
     n number := 0;
   begin
+    if g_att_entry = p_entry_id and sysdate - g_kept_at < c_keep then
+      return g_att_count;
+    end if;
     for x in (select 1 from table(attach_rows(p_entry_id))) loop
       n := n + 1;
     end loop;
+    g_att_entry := p_entry_id;
+    g_att_count := n;
+    g_kept_at := sysdate;
     return n;
   end;
 

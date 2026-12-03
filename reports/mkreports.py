@@ -416,6 +416,12 @@ def vfield(name, src, x, y, w, h, pad, align='start', mask=None, bold=False, siz
     return out + [pad + '</field>']
 
 
+def dashes(w):
+    """the dashes that fill a width w (inches): Courier New is 0,6 of its size a letter (26 and 42 of PAY_40 were
+    of its Courier, drawn 10: of 7 they were short, half the totals bare)"""
+    return '-' * int(w / (0.6 * VSIZE / 72.0))
+
+
 def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
     """boilerplate text (ASCII only: «!», the dashes)"""
     out = [pad + '<text name="%s" minWidowLines="1">' % name,
@@ -590,14 +596,14 @@ def build_voucher():
         ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
         + ([('childEdgePercent', ce)] if ce is not None else []))
     out += vline('B_26', 0.14600, 6.87012, 4.42688, p2, on=LAST, anchor=A(23, 39))
-    out += vtextobj('B_8', '-' * 26, 4.58081, 6.85413, 2.16663, 0.09375, p2, on=LAST, anchor=A(73, 22, 'bottom'))
+    out += vtextobj('B_8', dashes(2.16663), 4.58081, 6.85413, 2.16663, 0.09375, p2, on=LAST, anchor=A(73, 22, 'bottom'))
     out += vtextobj('B_9', '!', 3.18909, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
     out += t('F_TOTAL', 'TOTAL', 3.35449, 6.97913, 0.50000, on=LAST, anchor=A(64, None, 'left'))
     out += vfield('F_TOTAL_EUR', 'TOTAL', 3.91000, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(84, 46), bold=True)
     out += vfield('F_TOTAL_GRD', 'TOTAL_GRD', 5.31592, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VDRX,
                   on=LAST, anchor=A(96, 91), bold=True)
-    out += vtextobj('B_10', '-' * 42, 3.22937, 7.12524, 3.52063, 0.15625, p2, on=LAST, anchor=A(57, 53, 'left'))
+    out += vtextobj('B_10', dashes(3.52063), 3.22937, 7.12524, 3.52063, 0.15625, p2, on=LAST, anchor=A(57, 53, 'left'))
     out += t('F_WORDS_GRD', 'WORDS_GRD', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(43, 50))
     out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.98600, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
     out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))
