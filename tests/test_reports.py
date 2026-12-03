@@ -28,15 +28,16 @@ def test_the_xml_of_a_report(name):
     assert all(ord(c) < 128 for c in xml)
     root = ET.fromstring(xml)
     if name == 'BK_VOUCHER':
-        assert [p.get('name') for p in root.iter('userParameter')] == ['P_ENTRY', 'P_DRX']
-        assert root.find('.//userParameter[@name="P_DRX"]').get('initialValue') == 'N'
-        assert 'bk_report.voucher_rows(:P_ENTRY, :P_DRX)' in root.find('.//select').text
+        assert [p.get('name') for p in root.iter('userParameter')] == ['P_ENTRY']
+        sel = [x.text for x in root.iter('select')]
+        assert 'bk_report.voucher_rows(:P_ENTRY)' in sel[0] and 'bk_report.attach_rows(:P_ENTRY)' in sel[1]
         # the totals, the words and the signatures: a frame inside the one of the lines, after the repeating
         # frame (pushed down with the rows)
         lines = root.find('.//frame[@name="M_LINES"]')
         assert [c.tag for c in lines if c.tag in ('repeatingFrame', 'frame')] == ['repeatingFrame', 'frame']
         foot = {f.get('name') for f in lines.find('frame[@name="M_FOOT"]').iter('field')}
-        assert {'F_WORDS', 'F_S_CASHIER', 'F_S_CHECKED', 'F_S_RECEIVED', 'F_T_DEBIT', 'F_T_CREDIT'} <= foot
+        assert {'F_WORDS_EUR', 'F_WORDS_GRD', 'F_SIGN1', 'F_SIGN2', 'F_PLACE', 'F_CHECKED', 'F_RECEIVED',
+                'F_T_DEBIT', 'F_T_CREDIT'} <= foot
     else:
         assert [p.get('name') for p in root.iter('userParameter')] == ['P_KIND', 'P_ACCOUNT', 'P_FROM', 'P_TO']
         assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.REPORTS[name]['kind']
@@ -237,8 +238,9 @@ def words3(n, fem=False):
     return ' '.join(w)
 
 
-def amount_words(a):
-    cents = round(abs(a) * 100)
+def amount_words(a, cur='EUR'):
+    grd = cur == 'GRD'                    # drachmas: whole, feminine («μία», «τρεις», «διακόσιες», «χίλιες»)
+    cents = round(abs(a)) * 100 if grd else round(abs(a) * 100)
     e, c = divmod(cents, 100)
     tr, rest = divmod(e, 10 ** 12)
     b, rest = divmod(rest, 10 ** 9)
@@ -252,12 +254,16 @@ def amount_words(a):
     if m:
         w.append(words3(m) + (' εκατομμύριο' if m == 1 else ' εκατομμύρια'))
     if th == 1:
-        w.append('χίλια')
+        w.append('χίλιες' if grd else 'χίλια')
     elif th:
         w.append(words3(th, True) + ' χιλιάδες')
     if rest:
-        w.append(words3(rest))
-    t = (' '.join(w) or 'μηδέν') + ' ευρώ'
+        w.append(words3(rest, grd))
+    t = (' '.join(w) or 'μηδέν')
+    if grd:
+        t += ' δραχμή' if e == 1 else ' δραχμές'
+        return t[0].upper() + t[1:]
+    t += ' ευρώ'
     if c:
         t += ' και ' + words3(c) + (' λεπτό' if c == 1 else ' λεπτά')
     return t[0].upper() + t[1:]
@@ -278,22 +284,35 @@ def test_the_amount_in_words(amount):
     assert amount_words(amount) == WORDS[amount]
 
 
+# in drachmas (the 2nd line in words of the voucher, as PAY_40): whole, and feminine
+GRD = {1: 'Μία δραχμή', 3: 'Τρεις δραχμές', 200: 'Διακόσιες δραχμές', 1000: 'Χίλιες δραχμές',
+       2014: 'Δύο χιλιάδες δεκατέσσερις δραχμές', 420656.4: 'Τετρακόσιες είκοσι χιλιάδες εξακόσιες πενήντα έξι δραχμές',
+       1000001: 'Ένα εκατομμύριο μία δραχμές'}
+
+
+@pytest.mark.parametrize('amount', list(GRD))
+def test_the_amount_in_words_in_drachmas(amount):
+    assert amount_words(amount, 'GRD') == GRD[amount]
+
+
 @pytest.mark.skipif(not DSN, reason='BANK_DSN not set')
 def test_the_amount_in_words_of_the_database(db):
     for amount, words in WORDS.items():
         assert db.cur.callfunc('bk_report.amount_words', str, [amount]) == words, amount
     for amount in (7, 19, 40, 99, 110, 999, 1001, 11111, 45678.9, 999999.99, 1001001, 123456789.12):
         assert db.cur.callfunc('bk_report.amount_words', str, [amount]) == amount_words(amount), amount
+    for amount, words in GRD.items():
+        assert db.cur.callfunc('bk_report.amount_words', str, [amount, 'GRD']) == words, amount
 
 
-def vrows(db, e, drx='N'):
-    db.cur.execute('select * from table(bk_report.voucher_rows(:e, :d)) order by seq', e=e, d=drx)
+def vrows(db, e):
+    db.cur.execute('select * from table(bk_report.voucher_rows(:e)) order by seq', e=e)
     cols = [d[0].lower() for d in db.cur.description]
     return [dict(zip(cols, r)) for r in db.cur]
 
 
-def vtext(db, key, e, drx='N'):
-    return db.cur.callfunc('bk_report.voucher_text', str, [key, e, drx])
+def vtext(db, key, e):
+    return db.cur.callfunc('bk_report.voucher_text', str, [key, e])
 
 
 @pytest.mark.skipif(not DSN, reason='BANK_DSN not set')
@@ -307,25 +326,28 @@ def test_the_voucher_of_an_entry(db):
     assert rs[0]['debit'] == 1234.5 and rs[1]['credit'] == 1234.5
     iban = db.cur.execute('select iban from bk_account where id = :a', a=a).fetchone()[0]
     assert rs[1]['code'] == iban
-    assert all(r['debit_drx'] is None and r['credit_drx'] is None for r in rs)
+    # in euro: no currency of its own
+    assert all(r['cur'] is None and r['debit_cur'] is None for r in rs)
     # the carry-over: before each row and with it
     assert (rs[0]['prior_debit'], rs[1]['prior_debit'], rs[1]['cum_debit'], rs[1]['cum_credit']) == (0, 1234.5, 1234.5, 1234.5)
-    # in drachmas too: 1234,50 x 340,750 = 420.656 (whole drachmas)
-    rs = vrows(db, e, 'Y')
-    assert rs[0]['debit_drx'] == 420656 and rs[1]['credit_drx'] == 420656
-    # its words
-    assert vtext(db, 'NO', e) == 'Αρ. καταχώρησης: %d' % e
-    assert vtext(db, 'REASON', e) == 'Αιτιολογία: Test παραστατικό'
-    assert vtext(db, 'KIND', e).startswith('Κατάθεση')
-    assert vtext(db, 'WORDS', e) == 'Ολογράφως: Χίλια διακόσια τριάντα τέσσερα ευρώ και πενήντα λεπτά'
-    assert vtext(db, 'DEBIT_DRX', e) is None and vtext(db, 'DEBIT_DRX', e, 'Y') == 'Χρέωση δρχ.'
-    assert vtext(db, 'RATE', e) is None and '340,750' in vtext(db, 'RATE', e, 'Y')
-    assert vtext(db, 'CASHIER', e) == 'Ο ΤΑΜΙΑΣ'
-    # a reversal: both say so
-    r = db.fn('reverse', int, e, 'Test λάθος')
+    # its words: a deposit is a ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ with its number of the year
+    assert vtext(db, 'TITLE', e).startswith('ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ: ')
+    assert vtext(db, 'NO', e) == 'ΑΡ. ΚΑΤΑΧΩΡΗΣΗΣ: %d' % e
+    assert vtext(db, 'SIGN1', e) == 'Ο ΚΑΤΑΘΕΤΗΣ' and vtext(db, 'RECEIVED', e) is None
+    assert vtext(db, 'WORDS_GRD', e) == 'ΠΟΣΟ ΟΛΟΓΡΑΦΩΣ ΔΡΑΧΜΕΣ: ' + amount_words(1234.5 * 340.75, 'GRD')
+    assert vtext(db, 'WORDS_EUR', e).startswith('ΠΟΣΟ ΟΛΟΓΡΑΦΩΣ ΕΥΡΩ   : ')
+    # the lines of the head: text of a fixed width (Courier), the headings at the places of the fields
+    assert vtext(db, 'LINE6', e).startswith('Test παραστατικό')
+    l8 = vtext(db, 'LINE8', e)
+    assert len(l8) == 97 and l8.endswith('ΠΙΣΤΩΣΗ')
+    # a withdrawal: an ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ, and «ΕΛΑΒΑ ΤΟ ΠΑΡΑΠΑΝΩ ΠΟΣΟ»
+    w = db.fn('withdraw', int, a, 10, 'Test ανάληψη')
     db.conn.commit()
-    assert '(αντιλογίστηκε με #%d)' % r in vtext(db, 'REASON', e)
-    assert '(αντιλογισμός της #%d)' % e in vtext(db, 'REASON', r)
+    assert vtext(db, 'TITLE', w).startswith('ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ: ') and vtext(db, 'RECEIVED', w)
+    # the attached: the other entries of the account that day
+    db.cur.execute('select entry_id from table(bk_report.attach_rows(:e))', e=e)
+    assert w in [r[0] for r in db.cur]
+    assert db.cur.callfunc('bk_report.attach_count', int, [e]) >= 1
     with pytest.raises(Exception, match='BK-177'):
         vrows(db, -1)
 
@@ -352,7 +374,8 @@ def test_the_greek_of_the_package_fits():
     import re
     s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
     new = s[s.index('  -- 0..999 in words'):s.index('  function branch(p_kind varchar2, p_account_id number) return varchar2 is')]
-    rec = s[s.index('  type t_vrow is record ('):s.index('  type t_vrows')]
+    assert 'function voucher_line' in new and 'function attach_rows' in new
+    rec = s[s.index('  type t_vrow is record ('):s.index('  function amount_words(p_amount number')]
     for part in (new, rec):
         assert not re.findall(r'varchar2\(\d+\)', part), re.findall(r'varchar2\(\d+\)', part)
     root = ET.fromstring(BUILT['BK_VOUCHER'])
@@ -363,11 +386,17 @@ def test_the_voucher_carries_over_only_where_there_is_something():
     """BK_VOUCHER: «Από μεταφορά» only from the 2nd page, «Σε μεταφορά» and «Το παραστατικό συνεχίζεται στην
     επόμενη σελίδα» only when a page follows (format triggers, as in the vouchers of Report Builder); page X of Y"""
     root = ET.fromstring(BUILT['BK_VOUCHER'])
-    trig = {f.get('name'): f.get('formatTrigger') for f in root.iter('field')}
+    # (the format trigger in advancedLayout, as in PAY_40 of Report Builder)
+    trig = {f.get('name'): (f.find('advancedLayout') if f.find('advancedLayout') is not None else f).get('formatTrigger')
+            for f in root.iter('field')}
     assert trig['F_FROM'] == trig['F_FROM_DEBIT'] == 'f_fromformattrigger'
     assert trig['F_TO'] == trig['F_TO_CREDIT'] == trig['F_CONTINUES'] == 'f_toformattrigger'
     funcs = {f.get('name'): f for f in root.iter('function')}
-    assert funcs['f_fromformattrigger'].get('returnType') == 'boolean'
+    assert 'return boolean' in funcs['f_fromformattrigger'].find('textSource').text
+    # the cash not printed (the row); the attached only when there are
+    assert root.find('.//repeatingFrame[@name="R_LINES"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
+    assert ":IS_CASH" in funcs['f_rowformattrigger'].find('textSource').text
+    assert root.find('.//frame[@name="M_ATT"]/advancedLayout').get('formatTrigger') == 'f_attformattrigger'
     assert 'srw.get_page_num(p)' in funcs['f_fromformattrigger'].find('textSource').text
     assert ':CS_PL_SEQ' in funcs['f_toformattrigger'].find('textSource').text
     assert {f.get('source') for f in root.iter('field')} >= {'PageNumber', 'TotalPages', 'CF_V_SERIES'}
