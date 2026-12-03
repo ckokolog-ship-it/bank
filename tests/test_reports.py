@@ -29,6 +29,8 @@ def test_the_xml_of_a_report(name):
     root = ET.fromstring(xml)
     if name == 'BK_VOUCHER':
         assert [p.get('name') for p in root.iter('userParameter')] == ['P_ENTRY', 'P_DAY', 'P_BRANCH', 'P_FROM', 'P_TO']
+        # (it runs at once in Report Builder: the voucher of the lab)
+        assert root.find('.//userParameter[@name="P_ENTRY"]').get('initialValue') == '9399'
         sel = [x.text for x in root.iter('select')]
         assert 'bk_report.voucher_rows(v.entry_id)' in sel[0] and 'bk_report.attach_rows(v.entry_id)' in sel[1]
         assert 'where' not in sel[1].lower()      # (the link adds it)
@@ -350,6 +352,10 @@ def test_the_voucher_of_an_entry(db):
     db.cur.execute("select entry_id, total, total_grd from table(bk_report.voucher_list(null, "
                    "(select to_char(book_date, 'dd/mm/yyyy') from bk_entry where id = :e), null, :e, :w))", e=e, w=w)
     assert [r[0] for r in db.cur] == [e, w]
+    # (the day wins over the entry)
+    db.cur.execute("select count(*) from table(bk_report.voucher_list(:e, (select to_char(book_date, 'dd/mm/yyyy') "
+                   "from bk_entry where id = :e), null, :e, :w))", e=e, w=w)
+    assert db.cur.fetchone()[0] == 2
     db.cur.execute('select total, total_grd from table(bk_report.voucher_list(:e))', e=e)
     assert db.cur.fetchall() == [(1234.5, 420656)]
     with pytest.raises(Exception, match='BK-179'):

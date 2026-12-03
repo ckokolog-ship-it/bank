@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <report name="bk_voucher" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">
   <data>
-    <userParameter name="P_ENTRY" datatype="number" width="12"/>
+    <userParameter name="P_ENTRY" datatype="number" width="12" initialValue="9399"/>
     <userParameter name="P_DAY" datatype="character" width="10"/>
     <userParameter name="P_BRANCH" datatype="character" width="4"/>
     <userParameter name="P_FROM" datatype="number" width="12"/>

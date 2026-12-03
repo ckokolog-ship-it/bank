@@ -240,8 +240,10 @@ def build(name, r):
 # there are (the format trigger, as SynPar), their head on every page, their sums on the last.
 VFONT, VSIZE = 'Courier', 7
 VMONEY, VDRX = 'NNNGNNNGNN0D00', 'NNNGNNNGNNNGNN0'
-VPARAMS = [('P_ENTRY', 'number', 12), ('P_DAY', 'character', 10), ('P_BRANCH', 'character', 4),
-           ('P_FROM', 'number', 12), ('P_TO', 'number', 12)]
+# (name, type, width, its value at first: the voucher 9399, the one the lab ran, so that it runs in Report Builder
+# at once; P_DAY given wins over it -- bk_report.voucher_list)
+VPARAMS = [('P_ENTRY', 'number', 12, '9399'), ('P_DAY', 'character', 10, None), ('P_BRANCH', 'character', 4, None),
+           ('P_FROM', 'number', 12, None), ('P_TO', 'number', 12, None)]
 VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
 # Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
 VQUERY = ('select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, '
@@ -471,8 +473,11 @@ def build_voucher():
     out = ['<?xml version="1.0" encoding="UTF-8" ?>',
            '<report name="bk_voucher" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">',
            '  <data>']
-    for n, dt, w in VPARAMS:
-        out.append('    <userParameter %s/>' % attrs(dict(name=n, datatype=dt, width=w)))
+    for n, dt, w, init in VPARAMS:
+        a = dict(name=n, datatype=dt, width=w)
+        if init:
+            a['initialValue'] = init
+        out.append('    <userParameter %s/>' % attrs(a))
     # Q_1: G_ENT (the voucher, its words) and G_LINES (its lines)
     out += ['    <dataSource name="Q_1">', '      <select>', '      <![CDATA[%s]]>' % VQUERY, '      </select>',
             '      <group name="G_ENT">']
