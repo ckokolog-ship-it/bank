@@ -333,7 +333,7 @@ PAY40_GEO = {
     'B_32': (0.26038, 12.04175, 6.57300, 0.00000), 'B_36': (0.89539, 11.33337, 3.66663, 0.15625)}
 SAME = ['M_2_GRPFR', 'R_2', 'M_1', 'M_3', 'M_4', 'M_5', 'M_1_GRPFR', 'R_1', 'M_2_GRPFR2', 'R_4', 'M_2_GRPFR1', 'R_3',
         'M_2_FTR1', 'M_2_HDR1', 'B_22', 'B_23', 'B_27', 'B_29', 'B_24', 'B_25', 'B_26', 'B_31', 'B_32', 'B_34',
-        'B_35', 'B_8', 'B_9', 'B_10', 'F_LINE0']
+        'B_35', 'B_9', 'F_LINE0']
 VGEO = dict({n: (n, False) for n in SAME}, **{
     'F_BANK': ('B_2', False), 'F_BANK_FULL': ('B_14', False), 'F_BANK_ID': ('B_15', False),
     'F_L_STORE': ('B_1', False), 'F_STORE': ('B_3', False), 'F_L_DEPT': ('B_4', False), 'F_DEPT': ('B_5', False),
@@ -357,6 +357,12 @@ VGEO = dict({n: (n, False) for n in SAME}, **{
     'F_S_ATAX': ('F_CSPosoFPA1', False), 'F_S_ATOTAL': ('F_CSSyn1', False)})
 
 
+# the box of the form (M_1): its rules from side to side, and the frames of the lines with them (a line outside its
+# repeating frame: REP-1213); B_26 from the left side to where it ends in PAY_40
+M1_X, M1_W = 0.13513, 6.67737
+TO_THE_BOX = {'B_22', 'B_23', 'B_27', 'B_29', 'B_24', 'B_25', 'B_26', 'M_1_GRPFR', 'R_1'}
+
+
 def pay40_places(lines):
     """the geometry (and the points of a line) of each object as in PAY_40"""
     out, cur, pts = [], None, []
@@ -373,6 +379,10 @@ def pay40_places(lines):
                 h = 0.33000             # (a 2nd row of headings: the running totals)
             if cur == 'F_ADOC':
                 h = 0.16                # (its 2nd row: not on the bottom edge of R_3, as before: REP-1213)
+            if cur in TO_THE_BOX:
+                # (from its left edge to its right one: no gap between a rule and the sides of the box)
+                right = x + w if cur == 'B_26' else M1_X + M1_W
+                x, w = M1_X, right - M1_X
             ln = ln[:ln.index('<geometryInfo')] + geo(x, y, w, h)
             pts = [(x, y), (x + w, y)]
         elif cur in VGEO and '<point ' in ln and pts:
@@ -416,12 +426,6 @@ def vfield(name, src, x, y, w, h, pad, align='start', mask=None, bold=False, siz
     return out + [pad + '</field>']
 
 
-def dashes(w):
-    """the dashes that fill a width w (inches): Courier New is 0,6 of its size a letter (26 and 42 of PAY_40 were
-    of its Courier, drawn 10: of 7 they were short, half the totals bare)"""
-    return '-' * int(w / (0.6 * VSIZE / 72.0))
-
-
 def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
     """boilerplate text (ASCII only: «!», the dashes)"""
     out = [pad + '<text name="%s" minWidowLines="1">' % name,
@@ -437,10 +441,12 @@ def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
                   pad + '</text>']
 
 
-def vline(name, x, y, w, pad, on=None, anchor=None):
+def vline(name, x, y, w, pad, on=None, anchor=None, dash=False):
+    """a rule; dash: dashed (as the dashes of PAY_40 over and under the total, there a text of Fixedsys: here of
+    no font, of the same width in Report Builder and in the PDF)"""
     out = [pad + '<line name="%s" arrow="none">' % name, pad + '  ' + geo(x, y, w, 0)]
     out += adv(on, anchor=anchor, pad=pad + '  ')
-    return out + [pad + '  <visualSettings linePattern="solid"/>',
+    return out + [pad + '  <visualSettings linePattern="solid"%s/>' % (' dashStyle="dash"' if dash else ''),
                   pad + '  <points>',
                   pad + '    <point x="%.5f" y="%.5f"/>' % (x, y),
                   pad + '    <point x="%.5f" y="%.5f"/>' % (x + w, y),
@@ -596,14 +602,16 @@ def build_voucher():
         ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
         + ([('childEdgePercent', ce)] if ce is not None else []))
     out += vline('B_26', 0.14600, 6.87012, 4.42688, p2, on=LAST, anchor=A(23, 39))
-    out += vtextobj('B_8', dashes(2.16663), 4.58081, 6.85413, 2.16663, 0.09375, p2, on=LAST, anchor=A(73, 22, 'bottom'))
+    out += vline('B_8', 4.58081, 6.85413 + 0.09375 / 2, 2.16663, p2, on=LAST,
+                 anchor=A(73, 22, 'bottom'), dash=True)
     out += vtextobj('B_9', '!', 3.18909, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
     out += t('F_TOTAL', 'TOTAL', 3.35449, 6.97913, 0.50000, on=LAST, anchor=A(64, None, 'left'))
     out += vfield('F_TOTAL_EUR', 'TOTAL', 3.91000, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(84, 46), bold=True)
     out += vfield('F_TOTAL_GRD', 'TOTAL_GRD', 5.31592, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VDRX,
                   on=LAST, anchor=A(96, 91), bold=True)
-    out += vtextobj('B_10', dashes(3.52063), 3.22937, 7.12524, 3.52063, 0.15625, p2, on=LAST, anchor=A(57, 53, 'left'))
+    out += vline('B_10', 3.22937, 7.12524 + 0.15625 / 2, 3.52063, p2, on=LAST,
+                 anchor=A(57, 53, 'left'), dash=True)
     out += t('F_WORDS_GRD', 'WORDS_GRD', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(43, 50))
     out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.98600, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
     out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))
@@ -613,8 +621,8 @@ def build_voucher():
                   anchor=A(54, 17))
     out += t('F_CHECKED', 'CHECKED', 5.42000, 9.03600, 0.80000, on=LAST, anchor=A(52, 9, 'left'))
     # the totals of the page and the running ones, on every page, under the signatures
-    out += frame('M_6', 0.14905, 9.30000, 6.61475, 0.55000, p2, on=ALL)
-    out += vline('B_40', 0.14905, 9.33000, 6.58350, p3)
+    out += frame('M_6', M1_X, 9.30000, M1_W, 0.55000, p2, on=ALL)
+    out += vline('B_40', M1_X, 9.33000, M1_W, p3)
     for row, (key, srcs, y) in enumerate((('PG_SUMS', ('CS_PG_DEBIT', 'CS_PG_CREDIT'), 9.40000),
                                           ('RUN_SUMS', ('CS_RUN_DEBIT', 'CS_RUN_CREDIT'), 9.60000))):
         out += t('F_' + key, key, 0.32288, y, 2.00000, pad=p3, bold=True)
