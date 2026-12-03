@@ -584,7 +584,7 @@ def test_the_running_totals_in_the_columns_of_the_amounts():
     assert root.find('.//frame[@name="M_3"]/field[@name="F_H_RUN_D"]') is not None
     assert 'F_L_RUN_D' not in g and 'F_PG_SUMS_LD' not in g
     s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
-    assert "when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';" in s and "when 'H_RUN_C' then return 'ΠΡΟΟΔ. ΠΙΣΤΩΣΗ';" in s
+    assert "when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';" in s and "when 'H_RUN_C' then return 'ΠΡΟΟΔ.ΠΙΣΤΩΣΗ';" in s
 
 
 # the attributes of each element of the XML of Reports that its rwconverter and Report Builder took (PAY_40 and
@@ -716,6 +716,25 @@ def test_the_words_of_the_totals_fit_even_a_wide_font():
     for k in ('PG_SUMS', 'RUN_SUMS', 'TO_CARRY', 'FROM_CARRY', 'CONTINUES'):
         w = g.get('CF_V_' + k, g.get('CF_R_' + k))
         assert len(words[k]) * 0.1 <= w, (k, words[k], w)
+
+
+def test_all_the_words_of_the_voucher_fit_even_a_wide_font():
+    """every field of a word of BK_REPORT in BK_VOUCHER (not those named above alone: F_AITIOL was REP-1814 in the PDF
+    of Report Builder after them): its word at 10 letters a inch in it (in its frame: the test of the frames)"""
+    import re
+    s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    words = dict(re.findall(r"when '([A-Z_]+)' then return '([^']*)';", s))
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    n = 0
+    for f in root.iter('field'):
+        m = re.match(r'CF_[VR]_([A-Z_0-9]+)$', f.get('source') or '')
+        if not m or m.group(1) not in words:
+            continue
+        g = f.find('geometryInfo')
+        w = float(g.get('width'))
+        assert len(words[m.group(1)]) * 0.1 <= w + 1e-6, (f.get('name'), words[m.group(1)], w)
+        n += 1
+    assert n > 20, n
 
 
 def test_the_pdf_fonts_of_report_builder_on_windows():

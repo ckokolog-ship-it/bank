@@ -611,7 +611,7 @@ create or replace package body bk_report as
       -- the head of the form (a bank of the lab: no name of a real one)
       when 'BANK' then return 'ΤΡΑΠΕΖΑ LAB';
       when 'BANK_FULL' then return 'ΤΡΑΠΕΖΑ LAB Α.Ε. (ΕΡΓΑΣΤΗΡΙΟ)';
-      when 'BANK_ID' then return 'ΑΦΜ 000000000 ΑΡ.Μ.Α.Ε. 00000/00/Β/00';
+      when 'BANK_ID' then return 'ΑΦΜ 000000000 ΓΕΜΗ 000000000';
       when 'L_STORE' then return 'ΚΑΤΑΣΤΗΜΑ:';
       when 'L_DEPT' then return 'ΤΜΗΜΑ:';
       when 'H_ACC' then return 'ΚΩΔΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΥ';
@@ -621,7 +621,7 @@ create or replace package body bk_report as
       when 'H_DRX' then return 'ΔΡΑΧΜΕΣ';
       -- (the 2nd row of the headings: the running totals of each line, under ΕΥΡΩ and ΔΡΑΧΜΕΣ)
       when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';
-      when 'H_RUN_C' then return 'ΠΡΟΟΔ. ΠΙΣΤΩΣΗ';
+      when 'H_RUN_C' then return 'ΠΡΟΟΔ.ΠΙΣΤΩΣΗ';
       -- (their debit under ΠΡΟΟΔ. ΧΡΕΩΣΗ, their credit under ΠΡΟΟΔ. ΠΙΣΤΩΣΗ)
       -- (short: in a PDF of a font of 10 a inch, «(ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)» after them was REP-1814 in F_RUN_SUMS; debit
       -- and credit are said by the headings of their columns)
