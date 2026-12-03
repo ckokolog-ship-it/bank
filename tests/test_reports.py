@@ -476,3 +476,15 @@ def test_the_demo_of_a_long_compensation():
     assert 'set define off' in s and "values ('TRF'," in s
     assert s.count('for i in 1 .. 50 loop') == 2 and 'if dsum <> csum then' in s
     assert s.count('update bk_account set balance') == 2
+
+
+def test_the_words_of_the_voucher_fit_the_client():
+    """bk_report.voucher_text: its words in the character set of the client (Report Builder on Windows: a letter it
+    has not was ORA-12713 in cf_v_line6formula); the branch of the account when the entry has none (e-banking)"""
+    s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    body = s[s.index('  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is'):]
+    body = body[:body.index('\n  end;')]
+    assert "sys_context('userenv', 'language')" in body and 'convert(convert(t, cs, db), db, cs)' in body
+    assert 'voucher_text0(p_key, p_entry_id)' in body
+    t0 = s[s.index('  function voucher_text0('):]
+    assert 'acc := voucher_account(e.id);' in t0[:t0.index('g := case')]
