@@ -265,12 +265,12 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <visualSettings fillBackgroundColor="gray"/>
             </field>
             <line name="B_27" arrow="none">
-              <geometryInfo x="0.19812" y="2.70837" width="6.54150" height="0.00000"/>
+              <geometryInfo x="0.13513" y="2.70837" width="6.67737" height="0.00000"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="0.19812" y="2.70837"/>
-                <point x="6.73962" y="2.70837"/>
+                <point x="0.13513" y="2.70837"/>
+                <point x="6.81250" y="2.70837"/>
               </points>
             </line>
             <field name="F_AITIOL" source="CF_V_AITIOL" minWidowLines="1" spacing="0" alignment="start">
@@ -280,12 +280,12 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <visualSettings fillBackgroundColor="gray"/>
             </field>
             <line name="B_29" arrow="none">
-              <geometryInfo x="0.20825" y="3.08240" width="6.54175" height="0.00000"/>
+              <geometryInfo x="0.13513" y="3.08240" width="6.67737" height="0.00000"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="0.20825" y="3.08240"/>
-                <point x="6.75000" y="3.08240"/>
+                <point x="0.13513" y="3.08240"/>
+                <point x="6.81250" y="3.08240"/>
               </points>
             </line>
             <field name="F_LINE6" source="CF_V_LINE6" minWidowLines="1" spacing="0" alignment="start">
@@ -295,11 +295,11 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <visualSettings fillBackgroundColor="gray"/>
             </field>
             <line name="B_22" arrow="none">
-              <geometryInfo x="0.14209" y="3.55017" width="6.60791" height="0.00000"/>
+              <geometryInfo x="0.13513" y="3.55017" width="6.67737" height="0.00000"/>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="0.14209" y="3.55017"/>
-                <point x="6.75000" y="3.55017"/>
+                <point x="0.13513" y="3.55017"/>
+                <point x="6.81250" y="3.55017"/>
               </points>
             </line>
             <frame name="M_3">
@@ -335,20 +335,20 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </field>
             </frame>
             <line name="B_23" arrow="none">
-              <geometryInfo x="0.14209" y="3.92419" width="6.58704" height="0.00000"/>
+              <geometryInfo x="0.13513" y="3.92419" width="6.67737" height="0.00000"/>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="0.14209" y="3.92419"/>
-                <point x="6.72913" y="3.92419"/>
+                <point x="0.13513" y="3.92419"/>
+                <point x="6.81250" y="3.92419"/>
               </points>
             </line>
             <frame name="M_5">
               <geometryInfo x="0.14600" y="6.81250" width="6.61438" height="0.47473"/>
             </frame>
             <frame name="M_1_GRPFR">
-              <geometryInfo x="0.14905" y="4.01550" width="6.61475" height="2.67004"/>
+              <geometryInfo x="0.13513" y="4.01550" width="6.67737" height="2.67004"/>
               <repeatingFrame name="R_1" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
-                <geometryInfo x="0.14905" y="4.04016" width="6.59399" height="0.45789"/>
+                <geometryInfo x="0.13513" y="4.04016" width="6.67737" height="0.45789"/>
                 <advancedLayout formatTrigger="f_rowformattrigger"/>
                 <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
@@ -383,47 +383,45 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <line name="B_24" arrow="none">
-                  <geometryInfo x="0.14905" y="4.06140" width="6.57312" height="0.00000"/>
+                  <geometryInfo x="0.13513" y="4.06140" width="6.67737" height="0.00000"/>
                   <visualSettings linePattern="solid"/>
                   <points>
-                    <point x="0.14905" y="4.06140"/>
-                    <point x="6.72217" y="4.06140"/>
+                    <point x="0.13513" y="4.06140"/>
+                    <point x="6.81250" y="4.06140"/>
                   </points>
                 </line>
                 <line name="B_25" arrow="none">
-                  <geometryInfo x="0.14905" y="4.45618" width="6.58350" height="0.00000"/>
+                  <geometryInfo x="0.13513" y="4.45618" width="6.67737" height="0.00000"/>
                   <visualSettings linePattern="solid"/>
                   <points>
-                    <point x="0.14905" y="4.45618"/>
-                    <point x="6.73255" y="4.45618"/>
+                    <point x="0.13513" y="4.45618"/>
+                    <point x="6.81250" y="4.45618"/>
                   </points>
                 </line>
               </repeatingFrame>
             </frame>
             <line name="B_26" arrow="none">
-              <geometryInfo x="0.14600" y="6.87012" width="4.42688" height="0.00000"/>
+              <geometryInfo x="0.13513" y="6.87012" width="4.43775" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="23" childEdgePercent="39"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="0.14600" y="6.87012"/>
+                <point x="0.13513" y="6.87012"/>
                 <point x="4.57288" y="6.87012"/>
               </points>
             </line>
-            <text name="B_8" minWidowLines="1">
-              <textSettings spacing="0"/>
-              <geometryInfo x="4.58081" y="6.85413" width="2.16663" height="0.09375"/>
+            <line name="B_8" arrow="none">
+              <geometryInfo x="4.58081" y="6.90100" width="2.16663" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
-              <textSegment>
-                <font face="Courier New" size="7"/>
-                <string>
-                <![CDATA[-------------------------------------]]>
-                </string>
-              </textSegment>
-            </text>
+              <visualSettings linePattern="solid" dashStyle="dash"/>
+              <points>
+                <point x="4.58081" y="6.90100"/>
+                <point x="6.74744" y="6.90100"/>
+              </points>
+            </line>
             <text name="B_9" minWidowLines="1">
               <textSettings spacing="0"/>
               <geometryInfo x="3.18909" y="7.00000" width="0.08337" height="0.15625"/>
@@ -458,19 +456,17 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="96" childEdgePercent="91"/>
               </advancedLayout>
             </field>
-            <text name="B_10" minWidowLines="1">
-              <textSettings spacing="0"/>
-              <geometryInfo x="3.22937" y="7.12524" width="3.52063" height="0.15625"/>
+            <line name="B_10" arrow="none">
+              <geometryInfo x="3.22937" y="7.20336" width="3.52063" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
-              <textSegment>
-                <font face="Courier New" size="7"/>
-                <string>
-                <![CDATA[------------------------------------------------------------]]>
-                </string>
-              </textSegment>
-            </text>
+              <visualSettings linePattern="solid" dashStyle="dash"/>
+              <points>
+                <point x="3.22937" y="7.20336"/>
+                <point x="6.75000" y="7.20336"/>
+              </points>
+            </line>
             <field name="F_WORDS_GRD" source="CF_V_WORDS_GRD" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
               <geometryInfo x="0.32288" y="7.35278" width="6.43750" height="0.51184"/>
@@ -521,14 +517,14 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </advancedLayout>
             </field>
             <frame name="M_6">
-              <geometryInfo x="0.14905" y="9.30000" width="6.61475" height="0.55000"/>
+              <geometryInfo x="0.13513" y="9.30000" width="6.67737" height="0.55000"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <line name="B_40" arrow="none">
-                <geometryInfo x="0.14905" y="9.33000" width="6.58350" height="0.00000"/>
+                <geometryInfo x="0.13513" y="9.33000" width="6.67737" height="0.00000"/>
                 <visualSettings linePattern="solid"/>
                 <points>
-                  <point x="0.14905" y="9.33000"/>
-                  <point x="6.73255" y="9.33000"/>
+                  <point x="0.13513" y="9.33000"/>
+                  <point x="6.81250" y="9.33000"/>
                 </points>
               </line>
               <field name="F_PG_SUMS" source="CF_V_PG_SUMS" minWidowLines="1" spacing="0" alignment="start">

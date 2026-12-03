@@ -450,7 +450,12 @@ def test_the_voucher_is_the_tree_of_pay_40():
     inside(body)
     adoc, r3 = box(root.find('.//field[@name="F_ADOC"]')), box(root.find('.//repeatingFrame[@name="R_3"]'))
     assert adoc[1] + adoc[3] < r3[1] + r3[3] - 0.001
-    assert abs(box(root.find('.//line[@name="B_24"]'))[0] - 0.14905) < 1e-6
+    # the rules from side to side of the box (M_1): no gap between them and its sides
+    m1 = box(root.find('.//frame[@name="M_1"]'))
+    for n in ('B_22', 'B_23', 'B_27', 'B_29', 'B_24', 'B_25', 'B_40'):
+        x, _, w, _ = box(root.find('.//line[@name="%s"]' % n))
+        assert abs(x - m1[0]) < 1e-5 and abs(x + w - m1[0] - m1[2]) < 1e-5, n
+    assert abs(box(root.find('.//line[@name="B_26"]'))[0] - m1[0]) < 1e-5
     # no format trigger reads a column of the page (REP-1275)
     funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
     assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger', 'f_attformattrigger'}
@@ -521,15 +526,15 @@ def test_the_voucher_is_not_slow():
 
 
 def test_the_dashes_of_the_total_fill_their_width():
-    """B_8 and B_10 (the dashes over and under the total): of Courier New 7 their width full, not the 26 and 42 of
-    the Courier of PAY_40 (drawn at 10): short, the totals bare"""
+    """B_8 and B_10 (the dashes over and under the total): dashed rules of the width of PAY_40, of no font (its text
+    of Fixedsys was short in Courier New: of another width in Report Builder and in the PDF)"""
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
-    for name in ('B_8', 'B_10'):
-        t = root.find('.//text[@name="%s"]' % name)
-        w = float(t.find('geometryInfo').get('width'))
-        n = len(t.find('.//string').text.strip())
-        assert n * 0.6 * 7 / 72 <= w < (n + 1) * 0.6 * 7 / 72, name
-
+    for name, x, w in (('B_8', 4.58081, 2.16663), ('B_10', 3.22937, 3.52063)):
+        ln = root.find('.//line[@name="%s"]' % name)
+        assert ln is not None and root.find('.//text[@name="%s"]' % name) is None, name
+        assert ln.find('visualSettings').get('dashStyle') == 'dash', name
+        g = ln.find('geometryInfo')
+        assert abs(float(g.get('x')) - x) < 1e-5 and abs(float(g.get('width')) - w) < 1e-5, name
 
 def test_the_time_of_a_voucher():
     """time_voucher.sh: each part of a slow voucher timed (the database, the Reports Server, its engine); the number
