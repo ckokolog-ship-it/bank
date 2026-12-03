@@ -488,7 +488,7 @@ def test_the_words_of_the_voucher_fit_the_client():
     """bk_report.voucher_text: its words in the character set of the client (Report Builder on Windows: a letter it
     has not was ORA-12713 in cf_v_line6formula); the branch of the account when the entry has none (e-banking)"""
     s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
-    body = s[s.index('  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is'):]
+    body = s[s.index('  function voucher_text1(p_key varchar2, p_entry_id number) return varchar2 is'):]
     body = body[:body.index('\n  end;')]
     assert "sys_context('userenv', 'language')" in body and 'convert(convert(t, cs, db), db, cs)' in body
     assert 'voucher_text0(p_key, p_entry_id)' in body
@@ -497,3 +497,35 @@ def test_the_words_of_the_voucher_fit_the_client():
     assert body.index('lengthb(c) > 3') < body.index('if cs is null or cs = db then')
     t0 = s[s.index('  function voucher_text0('):]
     assert 'acc := voucher_account(e.id);' in t0[:t0.index('g := case')]
+
+
+def test_the_voucher_is_not_slow():
+    """voucher_list: two selects (with an OR of the entry and the day no index: all of BK_ENTRY and BK_LINE read,
+    twice a voucher); its words and the number of its attached kept for the entry (some 50 formulas, a format trigger
+    at each page), for 30 seconds (a change of the entry seen at the next run)"""
+    s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    body = s[s.index('create or replace package body bk_report'):]
+    vl = body[body.index('  function voucher_list('):]
+    vl = vl[:vl.index('\n  end;')]
+    code = '\n'.join(x.split('--')[0] for x in vl.lower().splitlines())
+    assert ' or ' not in code.replace('(p_branch is null or', '')
+    assert 'where e.id = p_entry' in vl and 'where e.book_date = d' in vl
+    vt = body[body.index('  function voucher_text(p_key varchar2, p_entry_id number) return varchar2 is'):]
+    vt = vt[:vt.index('\n  end;')]
+    assert 'g_txt(k) := voucher_text1(p_key, p_entry_id);' in vt and 'sysdate - g_kept_at >= c_keep' in vt
+    ac = body[body.index('  function attach_count('):]
+    ac = ac[:ac.index('\n  end;')]
+    assert 'return g_att_count;' in ac and 'sysdate - g_kept_at < c_keep' in ac
+    # (the cache before its users: a variable of the body after a function, PLS-00103)
+    assert body.index('g_txt t_txt;') < body.index('  function money(')
+
+
+def test_the_dashes_of_the_total_fill_their_width():
+    """B_8 and B_10 (the dashes over and under the total): of Courier New 7 their width full, not the 26 and 42 of
+    the Courier of PAY_40 (drawn at 10): short, the totals bare"""
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    for name in ('B_8', 'B_10'):
+        t = root.find('.//text[@name="%s"]' % name)
+        w = float(t.find('geometryInfo').get('width'))
+        n = len(t.find('.//string').text.strip())
+        assert n * 0.6 * 7 / 72 <= w < (n + 1) * 0.6 * 7 / 72, name
