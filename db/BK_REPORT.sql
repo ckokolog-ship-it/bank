@@ -609,6 +609,12 @@ create or replace package body bk_report as
       when 'H_AXIA' then return 'ΑΞΙΑ';
       when 'H_EUR' then return 'ΕΥΡΩ';
       when 'H_DRX' then return 'ΔΡΑΧΜΕΣ';
+      when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';
+      when 'H_RUN_C' then return 'ΠΡΟΟΔ. ΠΙΣΤΩΣΗ';
+      when 'PG_SUMS' then return 'ΣΥΝΟΛΑ ΣΕΛΙΔΑΣ';
+      when 'RUN_SUMS' then return 'ΠΡΟΟΔΕΥΤΙΚΑ ΣΥΝΟΛΑ';
+      when 'L_DEBIT' then return 'ΧΡΕΩΣΗ:';
+      when 'L_CREDIT' then return 'ΠΙΣΤΩΣΗ:';
       else null;
     end case;
     select * into e from bk_entry where id = p_entry_id;
