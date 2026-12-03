@@ -623,8 +623,10 @@ create or replace package body bk_report as
       when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';
       when 'H_RUN_C' then return 'ΠΡΟΟΔ. ΠΙΣΤΩΣΗ';
       -- (their debit under ΠΡΟΟΔ. ΧΡΕΩΣΗ, their credit under ΠΡΟΟΔ. ΠΙΣΤΩΣΗ)
-      when 'PG_SUMS' then return 'ΣΥΝΟΛΑ ΣΕΛΙΔΑΣ (ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)';
-      when 'RUN_SUMS' then return 'ΠΡΟΟΔΕΥΤΙΚΑ ΣΥΝΟΛΑ (ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)';
+      -- (short: in a PDF of a font of 10 a inch, «(ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)» after them was REP-1814 in F_RUN_SUMS; debit
+      -- and credit are said by the headings of their columns)
+      when 'PG_SUMS' then return 'ΣΥΝΟΛΑ ΣΕΛΙΔΑΣ';
+      when 'RUN_SUMS' then return 'ΠΡΟΟΔΕΥΤΙΚΑ ΣΥΝΟΛΑ';
       when 'L_DEBIT' then return 'ΧΡΕΩΣΗ:';
       when 'L_CREDIT' then return 'ΠΙΣΤΩΣΗ:';
       else null;

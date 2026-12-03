@@ -687,7 +687,7 @@ def build_voucher():
     for row, (key, srcs, y) in enumerate((('PG_SUMS', ('CS_PG_DEBIT', 'CS_PG_CREDIT'), 9.40000),
                                           ('RUN_SUMS', ('CS_RUN_DEBIT', 'CS_RUN_CREDIT'), 9.60000))):
         # (debit under the running debit, credit under the running credit: the columns of the lines)
-        out += t('F_' + key, key, 0.32288, y, 3.40000, pad=p3, bold=True)
+        out += t('F_' + key, key, 0.32288, y, 3.50000, pad=p3, bold=True)
         out += vfield('F_%s_D' % key, srcs[0], 3.91016, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
         out += vfield('F_%s_C' % key, srcs[1], 5.33191, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
     out.append(p2 + '</frame>')
@@ -695,7 +695,8 @@ def build_voucher():
     # under them, on all but the last page, «ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ...»: as B_30 of PAY_40, anchored to the frame of the
     # lines and printed by it (all but last page of the enclosing object: REP-1216); right under the totals, not at
     # 10.33 of PAY_40 (there REP-1814, «cannot fit within location F_CONTINUES»)
-    out += vfield('F_CONTINUES', vrtext('CONTINUES'), 1.61279, 9.88000, 3.83337, 0.15625, p2, on=NOTLAST,
+    # (4.80 wide: its 46 letters even at 10 a inch, REP-1814 otherwise)
+    out += vfield('F_CONTINUES', vrtext('CONTINUES'), 0.95000, 9.88000, 4.80000, 0.15625, p2, on=NOTLAST,
                   anchor=A(7, 7, 'left'))
     # right under the lines, on all pages but the last: «ΣΕ ΜΕΤΑΦΟΡΑ», the running totals of the page (to the next one,
     # its «ΑΠΟ ΜΕΤΑΦΟΡΑ»), in their columns; anchored and printed as F_CONTINUES (REP-1216). Where on the last page

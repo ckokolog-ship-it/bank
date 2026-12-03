@@ -703,3 +703,16 @@ def test_the_words_of_the_pages_but_the_last_are_of_the_report():
     assert g['F_CONTINUES'] == 'CF_R_CONTINUES' and g['F_TO_CARRY'] == 'CF_R_TO_CARRY'
     funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
     assert "bk_report.voucher_text('TO_CARRY', 0)" in funcs['cf_r_to_carryformula']
+
+
+def test_the_words_of_the_totals_fit_even_a_wide_font():
+    """ΣΥΝΟΛΑ ΣΕΛΙΔΑΣ, ΠΡΟΟΔΕΥΤΙΚΑ ΣΥΝΟΛΑ, ΣΕ/ΑΠΟ ΜΕΤΑΦΟΡΑ, ΣΥΝΕΧΙΖΕΤΑΙ: in their fields even at 10 letters a inch (the PDF
+    of Report Builder: «... (ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)» was REP-1814 in F_RUN_SUMS)"""
+    import re
+    s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    words = dict(re.findall(r"when '([A-Z_]+)' then return '([^']*)';", s))
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    g = {f.get('source'): float(f.find('geometryInfo').get('width')) for f in root.iter('field')}
+    for k in ('PG_SUMS', 'RUN_SUMS', 'TO_CARRY', 'FROM_CARRY', 'CONTINUES'):
+        w = g.get('CF_V_' + k, g.get('CF_R_' + k))
+        assert len(words[k]) * 0.1 <= w, (k, words[k], w)
