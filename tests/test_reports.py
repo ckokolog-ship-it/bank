@@ -456,6 +456,10 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger', 'f_attformattrigger'}
     assert ':IS_CASH' in funcs['f_rowformattrigger'] and ':ENTRY_ID' in funcs['f_attformattrigger']
     assert {x.get('reset') for x in root.iter('summary')} == {'G_ATT_E', 'page'}
+    # Courier New (TrueType): «Courier» of Windows is bitmap, 10 at least (the 7 drawn as 10: REP-1814)
+    assert {f.get('face') for f in root.iter('font')} == {'Courier New'}
+    # a page of debits only: its credit 0,00, not empty
+    assert 'nvl(r.credit, 0) credit' in root.find('.//select').text
     # the running total on each line (its 2nd row); the totals of the page and the running ones on every page
     r1 = {f.get('source') for f in root.find('.//repeatingFrame[@name="R_1"]').iter('field')}
     assert {'CUM_DEBIT', 'CUM_CREDIT'} <= r1
