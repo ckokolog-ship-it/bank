@@ -92,7 +92,7 @@ create or replace package bk_report as
   type t_arows is table of t_arow;
   function attach_rows(p_entry_id number) return t_arows pipelined;
   function attach_count(p_entry_id number) return number;
-  -- the vouchers to print, as R_2 of PAY_40 (one a page): one entry (p_entry), or those of a day (dd/mm/yyyy), of a
+  -- the vouchers to print, as R_2 of PAY_40 (one a page): one entry (p_entry), or (winning over it) those of a day (dd/mm/yyyy), of a
   -- branch or all, from a number to a number; each with its date and its total in euro and in drachmas
   type t_lrow is record (
     entry_id       number,
@@ -711,8 +711,9 @@ create or replace package body bk_report as
     end if;
     for x in (select e.id, e.book_date, sum(nvl(l.base_debit, l.debit)) total
               from bk_entry e join bk_line l on l.entry_id = e.id
-              where (p_entry is not null and e.id = p_entry
-                     or p_entry is null and e.book_date = d and (p_branch is null or e.branch_code = p_branch)
+              -- (a day wins over the entry: the report has an entry at first, P_ENTRY 9399)
+              where (d is null and e.id = p_entry
+                     or d is not null and e.book_date = d and (p_branch is null or e.branch_code = p_branch)
                         and e.id between nvl(p_from, e.id) and nvl(p_to, e.id))
               group by e.id, e.book_date
               order by e.id) loop
