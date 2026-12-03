@@ -419,7 +419,9 @@ def trailer_up(lines):
             on = True
         elif on and '</section>' in ln:
             on = False
-        if on:
+        # (its objects only: the location of its body stays at 0 -- at -11 REP-1226 «the body location is beyond the
+        # print area»)
+        if on and '<location ' not in ln:
             ln = re.sub(r'( y=")([0-9.]+)(")', lambda m: '%s%.5f%s' % (m.group(1), float(m.group(2)) - TRAILER_UP,
                                                                      m.group(3)), ln)
         out.append(ln)

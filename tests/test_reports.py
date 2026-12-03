@@ -415,6 +415,14 @@ def test_the_voucher_is_the_tree_of_pay_40():
     root = ET.fromstring(BUILT['BK_VOUCHER'])
     secs = {x.get('name'): x.find('body') for x in root.iter('section')}
     assert list(secs) == ['trailer', 'main']
+    # each body at 0, 0 (the trailer at -11: REP-1226 «the body location is beyond the print area»); all in the page
+    for sec in root.iter('section'):
+        loc = sec.find('body/location')
+        assert (loc.get('x'), loc.get('y')) == ('0.00000', '0.00000'), sec.get('name')
+        for e in sec.iter('geometryInfo'):
+            assert float(e.get('x')) >= 0 and float(e.get('y')) >= 0, sec.get('name')
+        for e in sec.iter('point'):
+            assert float(e.get('x')) >= 0 and float(e.get('y')) >= 0, sec.get('name')
     body = secs['main']
     assert tree(body.find('frame')) == PAY_40 and tree(secs['trailer'].find('frame')) == TRAILER
     r2 = root.find('.//repeatingFrame[@name="R_2"]')
