@@ -303,7 +303,7 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </points>
             </line>
             <frame name="M_3">
-              <geometryInfo x="0.14209" y="3.58875" width="6.58313" height="0.27405"/>
+              <geometryInfo x="0.14209" y="3.58875" width="6.58313" height="0.33000"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <field name="F_H_ACC" source="CF_V_H_ACC" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7"/>
@@ -324,6 +324,14 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <field name="F_H_DRX" source="CF_V_H_DRX" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7"/>
                 <geometryInfo x="6.05774" y="3.63806" width="0.58337" height="0.13586"/>
+              </field>
+              <field name="F_H_RUN_D" source="CF_V_H_RUN_D" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier New" size="7"/>
+                <geometryInfo x="3.91016" y="3.78000" width="1.30920" height="0.12500"/>
+              </field>
+              <field name="F_H_RUN_C" source="CF_V_H_RUN_C" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier New" size="7"/>
+                <geometryInfo x="5.33191" y="3.78000" width="1.30920" height="0.12500"/>
               </field>
             </frame>
             <line name="B_23" arrow="none">
@@ -356,21 +364,13 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
                   <font face="Courier New" size="7"/>
                   <geometryInfo x="2.90051" y="4.32190" width="0.87646" height="0.12500"/>
                 </field>
-                <field name="F_L_RUN_D" source="CF_V_H_RUN_D" minWidowLines="1" spacing="0" alignment="start">
-                  <font face="Courier New" size="7"/>
-                  <geometryInfo x="0.32000" y="4.32190" width="0.58000" height="0.12500"/>
-                </field>
                 <field name="F_CUM_DEBIT" source="CUM_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="0.90000" y="4.32190" width="0.84000" height="0.12500"/>
-                </field>
-                <field name="F_L_RUN_C" source="CF_V_H_RUN_C" minWidowLines="1" spacing="0" alignment="start">
-                  <font face="Courier New" size="7"/>
-                  <geometryInfo x="1.80000" y="4.32190" width="0.15000" height="0.12500"/>
+                  <geometryInfo x="3.91016" y="4.32190" width="1.30920" height="0.12500"/>
                 </field>
                 <field name="F_CUM_CREDIT" source="CUM_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="1.95000" y="4.32190" width="0.84000" height="0.12500"/>
+                  <geometryInfo x="5.33191" y="4.32190" width="1.30920" height="0.12500"/>
                 </field>
                 <field name="F_AMOUNT" source="AMOUNT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
@@ -1310,19 +1310,11 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </line>
               <field name="F_PG_SUMS" source="CF_V_PG_SUMS" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="0.32288" y="9.40000" width="2.00000" height="0.15625"/>
-              </field>
-              <field name="F_PG_SUMS_LD" source="CF_V_L_DEBIT" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="2.40000" y="9.40000" width="0.80000" height="0.15625"/>
+                <geometryInfo x="0.32288" y="9.40000" width="3.40000" height="0.15625"/>
               </field>
               <field name="F_PG_SUMS_D" source="CS_PG_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="3.20000" y="9.40000" width="1.30920" height="0.15625"/>
-              </field>
-              <field name="F_PG_SUMS_LC" source="CF_V_L_CREDIT" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="4.62000" y="9.40000" width="0.80000" height="0.15625"/>
+                <geometryInfo x="3.91016" y="9.40000" width="1.30920" height="0.15625"/>
               </field>
               <field name="F_PG_SUMS_C" source="CS_PG_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
@@ -1330,19 +1322,11 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </field>
               <field name="F_RUN_SUMS" source="CF_V_RUN_SUMS" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="0.32288" y="9.60000" width="2.00000" height="0.15625"/>
-              </field>
-              <field name="F_RUN_SUMS_LD" source="CF_V_L_DEBIT" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="2.40000" y="9.60000" width="0.80000" height="0.15625"/>
+                <geometryInfo x="0.32288" y="9.60000" width="3.40000" height="0.15625"/>
               </field>
               <field name="F_RUN_SUMS_D" source="CS_RUN_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="3.20000" y="9.60000" width="1.30920" height="0.15625"/>
-              </field>
-              <field name="F_RUN_SUMS_LC" source="CF_V_L_CREDIT" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="4.62000" y="9.60000" width="0.80000" height="0.15625"/>
+                <geometryInfo x="3.91016" y="9.60000" width="1.30920" height="0.15625"/>
               </field>
               <field name="F_RUN_SUMS_C" source="CS_RUN_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
