@@ -416,6 +416,14 @@ def r1_down(lines):
     return out
 
 
+# the words of the report (not of a voucher: the same for all)
+VRTEXTS = ['TO_CARRY', 'CONTINUES']
+
+
+def vrtext(key):
+    return 'CF_R_' + key
+
+
 def vtext(key):
     return 'CF_V_' + key
 
@@ -568,6 +576,11 @@ def build_voucher():
     for n, src, fn in VPAGE_SUMS:
         out.append('    <summary %s/>' % attrs(dict(name=n, source=src, function=fn, width=22, precision=15, scale=2,
                                                     reset='page', compute='report')))
+    # the words of the pages but the last (ΣΕ ΜΕΤΑΦΟΡΑ, ΣΥΝΕΧΙΖΕΤΑΙ): of the report, as the totals of the page beside
+    # them -- formulas of G_ENT there were not printed (their amounts of the report were)
+    for k in VRTEXTS:
+        out.append('    <formula %s/>' % attrs(dict(name=vrtext(k), source=vrtext(k).lower() + 'formula',
+                                                    datatype='character', width=1000)))
     out.append('  </data>')
 
     p1, p2, p3, p4, p5 = ' ' * 10, ' ' * 12, ' ' * 14, ' ' * 16, ' ' * 18
@@ -682,12 +695,13 @@ def build_voucher():
     # under them, on all but the last page, «ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ...»: as B_30 of PAY_40, anchored to the frame of the
     # lines and printed by it (all but last page of the enclosing object: REP-1216); right under the totals, not at
     # 10.33 of PAY_40 (there REP-1814, «cannot fit within location F_CONTINUES»)
-    out += t('F_CONTINUES', 'CONTINUES', 1.61279, 9.88000, 3.83337, on=NOTLAST, anchor=A(7, 7, 'left'))
+    out += vfield('F_CONTINUES', vrtext('CONTINUES'), 1.61279, 9.88000, 3.83337, 0.15625, p2, on=NOTLAST,
+                  anchor=A(7, 7, 'left'))
     # right under the lines, on all pages but the last: «ΣΕ ΜΕΤΑΦΟΡΑ», the running totals of the page (to the next one,
     # its «ΑΠΟ ΜΕΤΑΦΟΡΑ»), in their columns; anchored and printed as F_CONTINUES (REP-1216). Where on the last page
     # the total is
-    out += t('F_TO_CARRY', 'TO_CARRY', 0.32288, 6.68700, 2.00000, 0.12500, on=NOTLAST, anchor=A(7, 7, 'left'),
-             bold=True)
+    out += vfield('F_TO_CARRY', vrtext('TO_CARRY'), 0.32288, 6.68700, 2.00000, 0.12500, p2, on=NOTLAST,
+                  anchor=A(7, 7, 'left'), bold=True)
     out += vfield('F_TO_CARRY_D', 'CS_RUN_DEBIT', 3.91016, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
                   on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
     out += vfield('F_TO_CARRY_C', 'CS_RUN_CREDIT', 5.33191, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
@@ -734,6 +748,13 @@ def build_voucher():
     out += [p4 + '</frame>', p3 + '</frame>', p2 + '</repeatingFrame>', p1 + '</frame>',
             '        </repeatingFrame>', '      </frame>', '    </body>', '  </section>', '  </layout>',
             '  <programUnits>']
+    for k in VRTEXTS:
+        out.extend(['    <function name="%s" returnType="character">' % (vrtext(k).lower() + 'formula'),
+                    '      <textSource>',
+                    "      <![CDATA[function %sformula return Char is\nbegin\n  return bk_report.voucher_text('%s', "
+                    "0);\nend;]]>" % (vrtext(k).lower(), k),
+                    '      </textSource>',
+                    '    </function>'])
     for k in VTEXTS:
         out.extend(['    <function name="%s" returnType="character">' % (vtext(k).lower() + 'formula'),
                     '      <textSource>',

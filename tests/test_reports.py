@@ -679,7 +679,7 @@ def test_the_carry_to_the_next_page():
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
     g = {f.get('name'): f for f in root.iter('field')}
     m1 = root.find('.//frame[@name="M_1"]')
-    for n, src in (('F_TO_CARRY_D', 'CS_RUN_DEBIT'), ('F_TO_CARRY_C', 'CS_RUN_CREDIT'), ('F_TO_CARRY', 'CF_V_TO_CARRY')):
+    for n, src in (('F_TO_CARRY_D', 'CS_RUN_DEBIT'), ('F_TO_CARRY_C', 'CS_RUN_CREDIT'), ('F_TO_CARRY', 'CF_R_TO_CARRY')):
         assert m1.find('field[@name="%s"]' % n) is not None and g[n].get('source') == src, n
         a = g[n].find('advancedLayout')
         assert (a.get('printObjectOnPage'), a.get('basePrintingOn'), a.find('anchor').get('parentObjectName')) == \
@@ -690,3 +690,16 @@ def test_the_carry_to_the_next_page():
     f = root.find('.//frame[@name="M_1_GRPFR"]/geometryInfo')
     assert float(f.get('y')) + float(f.get('height')) <= y
     assert y + 0.125 <= float(g['F_TOTAL_EUR'].find('geometryInfo').get('y'))
+
+
+def test_the_words_of_the_pages_but_the_last_are_of_the_report():
+    """ΣΕ ΜΕΤΑΦΟΡΑ and ΣΥΝΕΧΙΖΕΤΑΙ: formulas of the report (outside the groups), as the totals of the page beside them
+    (formulas of G_ENT there: not printed, their amounts were)"""
+    root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
+    data = root.find('data')
+    for k in ('TO_CARRY', 'CONTINUES'):
+        assert data.find('formula[@name="CF_R_%s"]' % k) is not None, k
+    g = {f.get('name'): f.get('source') for f in root.iter('field')}
+    assert g['F_CONTINUES'] == 'CF_R_CONTINUES' and g['F_TO_CARRY'] == 'CF_R_TO_CARRY'
+    funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
+    assert "bk_report.voucher_text('TO_CARRY', 0)" in funcs['cf_r_to_carryformula']

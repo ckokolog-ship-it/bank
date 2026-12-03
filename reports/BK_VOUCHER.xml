@@ -164,6 +164,8 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
     <summary name="CS_RUN_CREDIT" source="CUM_CREDIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_CARRY_DEBIT" source="PRIOR_DEBIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_CARRY_CREDIT" source="PRIOR_CREDIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <formula name="CF_R_TO_CARRY" source="cf_r_to_carryformula" datatype="character" width="1000"/>
+    <formula name="CF_R_CONTINUES" source="cf_r_continuesformula" datatype="character" width="1000"/>
   </data>
   <layout>
   <section name="main" width="8.50000" height="11.00000">
@@ -1362,14 +1364,14 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               <font face="Courier New" size="7"/>
               <geometryInfo x="0.26062" y="10.17712" width="3.00000" height="0.15625"/>
             </field>
-            <field name="F_CONTINUES" source="CF_V_CONTINUES" minWidowLines="1" spacing="0" alignment="start">
+            <field name="F_CONTINUES" source="CF_R_CONTINUES" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
               <geometryInfo x="1.61279" y="9.88000" width="3.83337" height="0.15625"/>
               <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
               </advancedLayout>
             </field>
-            <field name="F_TO_CARRY" source="CF_V_TO_CARRY" minWidowLines="1" spacing="0" alignment="start">
+            <field name="F_TO_CARRY" source="CF_R_TO_CARRY" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7" bold="yes"/>
               <geometryInfo x="0.32288" y="6.68700" width="2.00000" height="0.12500"/>
               <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
@@ -1527,6 +1529,22 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
   </section>
   </layout>
   <programUnits>
+    <function name="cf_r_to_carryformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_r_to_carryformula return Char is
+begin
+  return bk_report.voucher_text('TO_CARRY', 0);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_r_continuesformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_r_continuesformula return Char is
+begin
+  return bk_report.voucher_text('CONTINUES', 0);
+end;]]>
+      </textSource>
+    </function>
     <function name="cf_v_bankformula" returnType="character">
       <textSource>
       <![CDATA[function cf_v_bankformula return Char is
