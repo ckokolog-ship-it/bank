@@ -644,8 +644,12 @@ def test_the_voucher_on_all_its_pages_and_its_attached_after():
     metrics of the engine: "Courier New" was DeviceFont10cpi, no Greek, all cut)"""
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
     assert root.find('.//frame[@name="M_1"]/advancedLayout').get('printObjectOnPage') == 'allPage'
-    a = root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout/anchor')
-    assert a is not None and a.get('parentObjectName') == 'M_0'
+    # the attached under M_0 not anchored (anchored to M_0: over the head of M_1), pushed after it by Reports
+    m2 = root.find('.//frame[@name="M_2_GRPFR2"]')
+    assert m2.find('advancedLayout/anchor') is None and m2.find('generalLayout').get('pageProtect') == 'yes'
+    g = {e.get('name'): e.find('geometryInfo') for e in root.iter() if e.find('geometryInfo') is not None}
+    y0 = float(g['M_0'].get('y')) + float(g['M_0'].get('height'))
+    assert float(g['M_2_GRPFR2'].get('y')) > y0
     # M_1 «on all pages» of M_0 (the voucher alone), not of R_2: on the pages of the attached too it left no room for
     # R_4 (REP-1814 «horizontally and vertically cannot fit within location R_4»)
     m0 = root.find('.//repeatingFrame[@name="R_2"]/frame[@name="M_0"]')

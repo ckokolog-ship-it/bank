@@ -750,11 +750,13 @@ def build_voucher():
     out.append(p1 + '</frame>')
     out.append(p1 + '</frame>')
     # the attached: only when there are (as SynPar), their head on every page, their sums on the last
-    # (after the last page of the voucher: anchored under M_0 -- without, at 11.17 it was on its 2nd page, between
-    # its lines)
+    # (after the last page of the voucher: M_0 holds all its pages -- M_1 alone, at 11.17 it was on its 2nd page,
+    # between its lines)
+    # (no anchor: under M_0 and across it, Reports pushes it after the last page of M_0 by itself, as in PAY_40; anchored
+    # to M_0 it kept its distance from an edge of M_0 and printed over the head of M_1. Page protected: its head and its
+    # first attached together, on a page of their own)
     out += frame('M_2_GRPFR2', 0.07751, 11.16602, 6.83337, 2.31250, p1, elastic='variable',
-                 trigger='f_attformattrigger', anchor=dict(parentObjectName='M_0', parentEdgePercent=0,
-                                                           childEdgePercent=0))
+                 trigger='f_attformattrigger', protect=True)
     # (their «print on» based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216)
     out += frame('M_2_HDR1', 0.16000, 11.31000, 6.75000, 0.81000, p2, on=ALL, base='anchoringObject')
     out += t('F_ATT_TITLE', 'ATT_TITLE', 0.89000, 11.33000, 4.90000, pad=p3)

@@ -1399,10 +1399,8 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
           </frame>
           <frame name="M_2_GRPFR2">
             <geometryInfo x="0.07751" y="11.16602" width="6.83337" height="2.31250"/>
-            <generalLayout verticalElasticity="variable"/>
-            <advancedLayout formatTrigger="f_attformattrigger">
-              <anchor parentObjectName="M_0" parentEdgePercent="0" childEdgePercent="0"/>
-            </advancedLayout>
+            <generalLayout pageProtect="yes" verticalElasticity="variable"/>
+            <advancedLayout formatTrigger="f_attformattrigger"/>
             <frame name="M_2_HDR1">
               <geometryInfo x="0.16089" y="11.31018" width="6.75000" height="0.81494"/>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="anchoringObject"/>
