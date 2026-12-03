@@ -34,9 +34,9 @@ def test_the_xml_of_a_report(name):
         assert root.find('.//userParameter[@name="P_ENTRY"]').get('initialValue') == '9399'
         sel = [x.text for x in root.iter('select')]
         assert 'bk_report.voucher_rows(v.entry_id)' in sel[0] and 'bk_report.attach_rows(v.entry_id)' in sel[1]
-        assert 'where' not in sel[1].lower()      # (the link adds it)
-        link = root.find('.//link')
-        assert (link.get('parentColumn'), link.get('childColumn')) == ('ENTRY_ID', 'ATT_OF')
+        # (Q_2 not linked to Q_1: the attached in the trailer, out of G_ENT -- those of the vouchers of the parameters)
+        assert 'bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)' in sel[1]
+        assert root.find('.//link') is None
     else:
         assert [p.get('name') for p in root.iter('userParameter')] == ['P_KIND', 'P_ACCOUNT', 'P_FROM', 'P_TO']
         assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.REPORTS[name]['kind']
@@ -397,12 +397,11 @@ def test_the_greek_of_the_package_fits():
 
 # the tree of PAY_40 (Report Builder), frame by frame: what each holds, by the name there; and M_6 of here, the
 # totals of the page and the running ones (and «συνεχίζεται»)
-# (M_0 not of PAY_40: M_1 alone in it, «on all pages» of M_1 on the pages of the voucher, not of its attached)
-PAY_40 = ('M_2_GRPFR', [('R_2', [('M_0', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
-                                                   ('M_1_GRPFR', [('R_1', [])]),
-                                                   ('M_6', [])])]),
-                                 ('M_2_GRPFR2', [('M_2_HDR1', []),
-                                                 ('R_4', [('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])])])
+# The attached (M_2_GRPFR2) not in R_2 as in PAY_40: in the trailer, R_4 a voucher of them a page, their head in it
+PAY_40 = ('M_2_GRPFR', [('R_2', [('M_1', [('M_4', []), ('M_3', []), ('M_5', []),
+                                          ('M_1_GRPFR', [('R_1', [])]),
+                                          ('M_6', [])])])])
+TRAILER = ('M_2_GRPFR2', [('R_4', [('M_2_HDR1', []), ('M_2_GRPFR1', [('R_3', []), ('M_2_FTR1', [])])])])
 
 
 def tree(n):
@@ -414,13 +413,15 @@ def test_the_voucher_is_the_tree_of_pay_40():
     page, the total, the words and the signatures on the last, anchored to the lines; «continues» on all but the
     last; the cash not printed; the attached only when there are"""
     root = ET.fromstring(BUILT['BK_VOUCHER'])
-    body = root.find('layout/section/body')
-    assert tree(body.find('frame')) == PAY_40
+    secs = {x.get('name'): x.find('body') for x in root.iter('section')}
+    assert list(secs) == ['trailer', 'main']
+    body = secs['main']
+    assert tree(body.find('frame')) == PAY_40 and tree(secs['trailer'].find('frame')) == TRAILER
     r2 = root.find('.//repeatingFrame[@name="R_2"]')
     assert (r2.get('source'), r2.get('maxRecordsPerPage')) == ('G_ENT', '1')
     geo = {e.get('name'): e.find('geometryInfo') for e in root.iter() if e.find('geometryInfo') is not None}
     # (R_1 0.18 lower than in PAY_40: «ΑΠΟ ΜΕΤΑΦΟΡΑ» over it)
-    for name, y in (('M_1', 0.22876), ('M_1_GRPFR', 4.01538), ('R_1', 4.04016 + 0.18), ('M_2_GRPFR2', 11.16602)):
+    for name, y in (('M_1', 0.22876), ('M_1_GRPFR', 4.01538), ('R_1', 4.04016 + 0.18), ('M_2_GRPFR2', 0.16602)):
         assert abs(float(geo[name].get('y')) - y) < 0.001, name
 
     def on(name):
@@ -442,12 +443,12 @@ def test_the_voucher_is_the_tree_of_pay_40():
         a = e.find('advancedLayout')
         if a is not None and a.get('printObjectOnPage') in ('lastPage', 'allButLastPage'):
             assert a.get('basePrintingOn') == 'anchoringObject', e.get('name')
-    assert on('M_2_FTR1')[0] == 'lastPage' and on('M_2_HDR1')[0] == 'allPage'
-    # (based on the anchoring object, as in PAY_40: on the enclosing one, REP-1216 illegal print condition)
-    for f in ('M_2_FTR1', 'M_2_HDR1'):
-        assert root.find('.//*[@name="%s"]/advancedLayout' % f).get('basePrintingOn') == 'anchoringObject', f
+    # the attached: their head on each page of a voucher of them (R_4), their sums once after them (no print on)
+    assert on('M_2_HDR1') == ('allPage', None) and root.find('.//frame[@name="M_2_FTR1"]/advancedLayout') is None
+    r4 = root.find('.//repeatingFrame[@name="R_4"]')
+    assert (r4.get('source'), r4.get('maxRecordsPerPage')) == ('G_ATT_E', '1')
     assert root.find('.//repeatingFrame[@name="R_1"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
-    assert root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout').get('formatTrigger') == 'f_attformattrigger'
+    assert root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout') is None
     # each object inside its frame, as Report Builder places it by its geometry (a field out of its repeating
     # frame: REP-1213); the places of PAY_40 (it has some of 0.00001 over the edge, by itself)
     def box(e):
@@ -464,6 +465,7 @@ def test_the_voucher_is_the_tree_of_pay_40():
                         (c.get('name'), parent.get('name'))
                 inside(c)
     inside(body)
+    inside(secs['trailer'])
     adoc, r3 = box(root.find('.//field[@name="F_ADOC"]')), box(root.find('.//repeatingFrame[@name="R_3"]'))
     assert adoc[1] + adoc[3] < r3[1] + r3[3] - 0.001
     # the rules from side to side of the box (M_1): no gap between them and its sides
@@ -474,8 +476,14 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert abs(box(root.find('.//line[@name="B_26"]'))[0] - m1[0]) < 1e-5
     # no format trigger reads a column of the page (REP-1275)
     funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
-    assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger', 'f_attformattrigger'}
-    assert ':IS_CASH' in funcs['f_rowformattrigger'] and ':ENTRY_ID' in funcs['f_attformattrigger']
+    assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger'}
+    assert ':IS_CASH' in funcs['f_rowformattrigger']
+    # the words of the attached: formulas of G_ATT_E, of its voucher (:ATT_OF), not of G_ENT (out of it there)
+    ge = root.find('.//group[@name="G_ATT_E"]')
+    for f in root.find('layout/section[@name="trailer"]').iter('field'):
+        if f.get('source').startswith('CF_'):
+            assert f.get('source').startswith('CF_A_') and ge.find('formula[@name="%s"]' % f.get('source')) is not None
+            assert ':ATT_OF' in funcs[f.get('source').lower() + 'formula'], f.get('name')
     assert {x.get('reset') for x in root.iter('summary')} == {'G_ATT_E', 'page'}
     # Courier New (TrueType): «Courier» of Windows is bitmap, 10 at least (the 7 drawn as 10: REP-1814)
     assert {f.get('face') for f in root.iter('font')} == {'Courier New'}
@@ -644,16 +652,10 @@ def test_the_voucher_on_all_its_pages_and_its_attached_after():
     metrics of the engine: "Courier New" was DeviceFont10cpi, no Greek, all cut)"""
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
     assert root.find('.//frame[@name="M_1"]/advancedLayout').get('printObjectOnPage') == 'allPage'
-    # the attached under M_0 not anchored (anchored to M_0: over the head of M_1), pushed after it by Reports
-    m2 = root.find('.//frame[@name="M_2_GRPFR2"]')
-    assert m2.find('advancedLayout/anchor') is None and m2.find('generalLayout').get('pageProtect') == 'yes'
-    g = {e.get('name'): e.find('geometryInfo') for e in root.iter() if e.find('geometryInfo') is not None}
-    y0 = float(g['M_0'].get('y')) + float(g['M_0'].get('height'))
-    assert float(g['M_2_GRPFR2'].get('y')) > y0
-    # M_1 «on all pages» of M_0 (the voucher alone), not of R_2: on the pages of the attached too it left no room for
-    # R_4 (REP-1814 «horizontally and vertically cannot fit within location R_4»)
-    m0 = root.find('.//repeatingFrame[@name="R_2"]/frame[@name="M_0"]')
-    assert [c.get('name') for c in m0 if c.tag == 'frame'] == ['M_1'] and m0.find('advancedLayout') is None
+    # the attached in the trailer, not in R_2: there M_1 was on their pages too (REP-1814 «horizontally and vertically
+    # cannot fit within location R_4»), or they over its head
+    assert root.find('.//section[@name="main"]//frame[@name="M_2_GRPFR2"]') is None
+    assert root.find('.//section[@name="trailer"]/body/frame[@name="M_2_GRPFR2"]') is not None
     b = open(os.path.join(HERE, '..', 'reports', 'build_reports.sh'), encoding='utf-8').read()
     assert """sed 's/face="Courier New"/face="Courier"/g' "$xml" > "$srv\"""" in b
     assert b.index('xml=$srv') < b.index('conv yes')
@@ -736,7 +738,7 @@ def test_all_the_words_of_the_voucher_fit_even_a_wide_font():
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
     n = 0
     for f in root.iter('field'):
-        m = re.match(r'CF_[VR]_([A-Z_0-9]+)$', f.get('source') or '')
+        m = re.match(r'CF_[VRA]_([A-Z_0-9]+)$', f.get('source') or '')
         if not m or m.group(1) not in words:
             continue
         g = f.find('geometryInfo')

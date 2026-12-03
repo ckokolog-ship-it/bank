@@ -58,14 +58,6 @@ order by v.entry_id, r.seq]]>
         <formula name="CF_V_CHECKED" source="cf_v_checkedformula" datatype="character" width="1000"/>
         <formula name="CF_V_BOOKED" source="cf_v_bookedformula" datatype="character" width="1000"/>
         <formula name="CF_V_CONTINUES" source="cf_v_continuesformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_TITLE" source="cf_v_att_titleformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_DATE" source="cf_v_att_dateformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_DOC" source="cf_v_att_docformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_NET" source="cf_v_att_netformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_TAX" source="cf_v_att_taxformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_TOTAL" source="cf_v_att_totalformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_NO" source="cf_v_att_noformula" datatype="character" width="1000"/>
-        <formula name="CF_V_ATT_SUMS" source="cf_v_att_sumsformula" datatype="character" width="1000"/>
         <formula name="CF_V_H_RUN_D" source="cf_v_h_run_dformula" datatype="character" width="1000"/>
         <formula name="CF_V_H_RUN_C" source="cf_v_h_run_cformula" datatype="character" width="1000"/>
         <formula name="CF_V_PG_SUMS" source="cf_v_pg_sumsformula" datatype="character" width="1000"/>
@@ -120,7 +112,8 @@ order by v.entry_id, r.seq]]>
     <dataSource name="Q_2">
       <select>
       <![CDATA[select v.entry_id att_of, a.seq aseq, a.adate, a.kind akind, a.entry_id aentry, a.doc adoc, a.net anet, a.tax atax, a.total atotal
-from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.attach_rows(v.entry_id)) a]]>
+from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.attach_rows(v.entry_id)) a
+order by v.entry_id, a.seq]]>
       </select>
       <group name="G_ATT_E">
         <dataItem name="ATT_OF" datatype="number" columnOrder="11" width="22" defaultLabel="Att_Of">
@@ -129,6 +122,14 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
         <summary name="CS_ATT_NET" source="ANET" function="sum" width="22" precision="15" scale="2" reset="G_ATT_E" compute="report"/>
         <summary name="CS_ATT_TAX" source="ATAX" function="sum" width="22" precision="15" scale="2" reset="G_ATT_E" compute="report"/>
         <summary name="CS_ATT_TOTAL" source="ATOTAL" function="sum" width="22" precision="15" scale="2" reset="G_ATT_E" compute="report"/>
+        <formula name="CF_A_ATT_TITLE" source="cf_a_att_titleformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_DATE" source="cf_a_att_dateformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_DOC" source="cf_a_att_docformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_NET" source="cf_a_att_netformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_TAX" source="cf_a_att_taxformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_TOTAL" source="cf_a_att_totalformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_NO" source="cf_a_att_noformula" datatype="character" width="1000"/>
+        <formula name="CF_A_ATT_SUMS" source="cf_a_att_sumsformula" datatype="character" width="1000"/>
       </group>
       <group name="G_ATT">
         <dataItem name="ASEQ" datatype="number" columnOrder="12" width="22" defaultLabel="Aseq">
@@ -157,7 +158,6 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
         </dataItem>
       </group>
     </dataSource>
-    <link parentGroup="G_ENT" parentColumn="ENTRY_ID" childQuery="Q_2" childColumn="ATT_OF" condition="eq" sqlClause="where"/>
     <summary name="CS_PG_DEBIT" source="DEBIT" function="sum" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_PG_CREDIT" source="CREDIT" function="sum" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_RUN_DEBIT" source="CUM_DEBIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
@@ -168,6 +168,137 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
     <formula name="CF_R_CONTINUES" source="cf_r_continuesformula" datatype="character" width="1000"/>
   </data>
   <layout>
+  <section name="trailer" width="8.50000" height="11.00000">
+    <body width="8.46875" height="11.00000">
+      <location x="0.00000" y="-11.00000"/>
+          <frame name="M_2_GRPFR2">
+            <geometryInfo x="0.07751" y="0.16602" width="6.83337" height="2.31250"/>
+            <generalLayout verticalElasticity="variable"/>
+            <repeatingFrame name="R_4" source="G_ATT_E" printDirection="down" maxRecordsPerPage="1" minWidowRecords="1" columnMode="no">
+              <geometryInfo x="0.07751" y="0.30000" width="6.83337" height="2.04375"/>
+              <generalLayout verticalElasticity="variable"/>
+              <frame name="M_2_HDR1">
+                <geometryInfo x="0.16089" y="0.31018" width="6.75000" height="0.81494"/>
+                <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+                <field name="F_ATT_TITLE" source="CF_A_ATT_TITLE" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="0.89539" y="0.33337" width="4.90000" height="0.15625"/>
+                </field>
+                <line name="B_31" arrow="none">
+                  <geometryInfo x="0.25000" y="0.53137" width="6.59375" height="0.00000"/>
+                  <visualSettings linePattern="solid"/>
+                  <points>
+                    <point x="0.25000" y="0.53137"/>
+                    <point x="6.84375" y="0.53137"/>
+                  </points>
+                </line>
+                <field name="F_H_ADATE" source="CF_A_ATT_DATE" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="0.24414" y="0.61108" width="0.83337" height="0.16907"/>
+                </field>
+                <field name="F_H_ADOC" source="CF_A_ATT_DOC" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="1.24414" y="0.61108" width="1.34961" height="0.18994"/>
+                </field>
+                <field name="F_H_ANET" source="CF_A_ATT_NET" minWidowLines="1" spacing="0" alignment="end">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="2.74414" y="0.61108" width="1.25000" height="0.15869"/>
+                </field>
+                <field name="F_H_ATAX" source="CF_A_ATT_TAX" minWidowLines="1" spacing="0" alignment="end">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="4.11089" y="0.61108" width="1.30000" height="0.16907"/>
+                </field>
+                <field name="F_H_ATOTAL" source="CF_A_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="5.57751" y="0.61108" width="1.25000" height="0.16907"/>
+                </field>
+                <field name="F_H_ANO" source="CF_A_ATT_NO" minWidowLines="1" spacing="0" alignment="start">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="0.24414" y="0.79919" width="1.66675" height="0.17944"/>
+                </field>
+                <line name="B_32" arrow="none">
+                  <geometryInfo x="0.26038" y="1.04175" width="6.57300" height="0.00000"/>
+                  <visualSettings linePattern="solid"/>
+                  <points>
+                    <point x="0.26038" y="1.04175"/>
+                    <point x="6.83338" y="1.04175"/>
+                  </points>
+                </line>
+              </frame>
+              <frame name="M_2_GRPFR1">
+                <geometryInfo x="0.16089" y="1.22595" width="6.75000" height="1.00171"/>
+                <generalLayout verticalElasticity="variable"/>
+                <repeatingFrame name="R_3" source="G_ATT" printDirection="down" minWidowRecords="1" columnMode="no">
+                  <geometryInfo x="0.16089" y="1.22595" width="6.75000" height="0.33325"/>
+                  <field name="F_ADATE" source="ADATE" minWidowLines="1" spacing="0" alignment="start" formatMask="DD/MM/YYYY">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="0.24414" y="1.22595" width="0.83337" height="0.16663"/>
+                  </field>
+                  <field name="F_AKIND" source="AKIND" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="1.24414" y="1.22595" width="0.45000" height="0.16663"/>
+                  </field>
+                  <field name="F_AENTRY" source="AENTRY" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="1.74414" y="1.22595" width="0.83337" height="0.16663"/>
+                  </field>
+                  <field name="F_ANET" source="ANET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="2.74414" y="1.22595" width="1.25000" height="0.16663"/>
+                  </field>
+                  <field name="F_ATAX" source="ATAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="4.16089" y="1.22595" width="1.25000" height="0.16663"/>
+                  </field>
+                  <field name="F_ATOTAL" source="ATOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="5.57751" y="1.22595" width="1.25000" height="0.16663"/>
+                  </field>
+                  <field name="F_ADOC" source="ADOC" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="0.24414" y="1.39258" width="2.40000" height="0.16000"/>
+                  </field>
+                </repeatingFrame>
+                <frame name="M_2_FTR1">
+                  <geometryInfo x="0.16089" y="1.55920" width="6.75000" height="0.62830"/>
+                  <line name="B_34" arrow="none">
+                    <geometryInfo x="0.25000" y="1.72864" width="6.57288" height="0.00000"/>
+                    <visualSettings linePattern="solid"/>
+                    <points>
+                      <point x="0.25000" y="1.72864"/>
+                      <point x="6.82288" y="1.72864"/>
+                    </points>
+                  </line>
+                  <field name="F_ATT_SUMS" source="CF_A_ATT_SUMS" minWidowLines="1" spacing="0" alignment="start">
+                    <font face="Courier New" size="7"/>
+                    <geometryInfo x="1.26953" y="1.81201" width="1.20000" height="0.15625"/>
+                  </field>
+                  <field name="F_S_ANET" source="CS_ATT_NET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier New" size="7" bold="yes"/>
+                    <geometryInfo x="2.74414" y="1.80896" width="1.25000" height="0.16663"/>
+                  </field>
+                  <field name="F_S_ATAX" source="CS_ATT_TAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier New" size="7" bold="yes"/>
+                    <geometryInfo x="4.16089" y="1.80896" width="1.25000" height="0.16663"/>
+                  </field>
+                  <field name="F_S_ATOTAL" source="CS_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                    <font face="Courier New" size="7" bold="yes"/>
+                    <geometryInfo x="5.57751" y="1.80896" width="1.25000" height="0.16663"/>
+                  </field>
+                  <line name="B_35" arrow="none">
+                    <geometryInfo x="0.27087" y="2.08276" width="6.56250" height="0.00000"/>
+                    <visualSettings linePattern="solid"/>
+                    <points>
+                      <point x="0.27087" y="2.08276"/>
+                      <point x="6.83337" y="2.08276"/>
+                    </points>
+                  </line>
+                </frame>
+              </frame>
+            </repeatingFrame>
+          </frame>
+    </body>
+  </section>
   <section name="main" width="8.50000" height="11.00000">
     <body width="8.46875" height="11.00000">
       <location x="0.00000" y="0.00000"/>
@@ -178,9 +309,6 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
           <geometryInfo x="0.04175" y="0.03125" width="6.90613" height="21.56287"/>
           <generalLayout verticalElasticity="variable"/>
           <advancedLayout printObjectOnPage="firstPage" basePrintingOn="enclosingObject"/>
-          <frame name="M_0">
-            <geometryInfo x="0.13513" y="0.22876" width="6.67737" height="10.43787"/>
-            <generalLayout verticalElasticity="variable"/>
           <frame name="M_1">
             <geometryInfo x="0.13513" y="0.22876" width="6.67737" height="10.43787"/>
             <generalLayout pageProtect="yes" verticalElasticity="variable"/>
@@ -1396,141 +1524,76 @@ from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) 
               </advancedLayout>
             </field>
           </frame>
-          </frame>
-          <frame name="M_2_GRPFR2">
-            <geometryInfo x="0.07751" y="11.16602" width="6.83337" height="2.31250"/>
-            <generalLayout pageProtect="yes" verticalElasticity="variable"/>
-            <advancedLayout formatTrigger="f_attformattrigger"/>
-            <frame name="M_2_HDR1">
-              <geometryInfo x="0.16089" y="11.31018" width="6.75000" height="0.81494"/>
-              <advancedLayout printObjectOnPage="allPage" basePrintingOn="anchoringObject"/>
-              <field name="F_ATT_TITLE" source="CF_V_ATT_TITLE" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="0.89539" y="11.33337" width="4.90000" height="0.15625"/>
-              </field>
-              <line name="B_31" arrow="none">
-                <geometryInfo x="0.25000" y="11.53137" width="6.59375" height="0.00000"/>
-                <visualSettings linePattern="solid"/>
-                <points>
-                  <point x="0.25000" y="11.53137"/>
-                  <point x="6.84375" y="11.53137"/>
-                </points>
-              </line>
-              <field name="F_H_ADATE" source="CF_V_ATT_DATE" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="0.24414" y="11.61108" width="0.83337" height="0.16907"/>
-              </field>
-              <field name="F_H_ADOC" source="CF_V_ATT_DOC" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="1.24414" y="11.61108" width="1.34961" height="0.18994"/>
-              </field>
-              <field name="F_H_ANET" source="CF_V_ATT_NET" minWidowLines="1" spacing="0" alignment="end">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="2.74414" y="11.61108" width="1.25000" height="0.15869"/>
-              </field>
-              <field name="F_H_ATAX" source="CF_V_ATT_TAX" minWidowLines="1" spacing="0" alignment="end">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="4.11089" y="11.61108" width="1.30000" height="0.16907"/>
-              </field>
-              <field name="F_H_ATOTAL" source="CF_V_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="5.57751" y="11.61108" width="1.25000" height="0.16907"/>
-              </field>
-              <field name="F_H_ANO" source="CF_V_ATT_NO" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="0.24414" y="11.79919" width="1.66675" height="0.17944"/>
-              </field>
-              <line name="B_32" arrow="none">
-                <geometryInfo x="0.26038" y="12.04175" width="6.57300" height="0.00000"/>
-                <visualSettings linePattern="solid"/>
-                <points>
-                  <point x="0.26038" y="12.04175"/>
-                  <point x="6.83338" y="12.04175"/>
-                </points>
-              </line>
-            </frame>
-            <repeatingFrame name="R_4" source="G_ATT_E" printDirection="down" minWidowRecords="1" columnMode="no">
-              <geometryInfo x="0.07751" y="12.15625" width="6.83337" height="1.18750"/>
-              <generalLayout verticalElasticity="variable"/>
-              <frame name="M_2_GRPFR1">
-                <geometryInfo x="0.16089" y="12.22595" width="6.75000" height="1.00171"/>
-                <generalLayout verticalElasticity="variable"/>
-                <repeatingFrame name="R_3" source="G_ATT" printDirection="down" minWidowRecords="1" columnMode="no">
-                  <geometryInfo x="0.16089" y="12.22595" width="6.75000" height="0.33325"/>
-                  <field name="F_ADATE" source="ADATE" minWidowLines="1" spacing="0" alignment="start" formatMask="DD/MM/YYYY">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="0.24414" y="12.22595" width="0.83337" height="0.16663"/>
-                  </field>
-                  <field name="F_AKIND" source="AKIND" minWidowLines="1" spacing="0" alignment="start">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="1.24414" y="12.22595" width="0.45000" height="0.16663"/>
-                  </field>
-                  <field name="F_AENTRY" source="AENTRY" minWidowLines="1" spacing="0" alignment="start">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="1.74414" y="12.22595" width="0.83337" height="0.16663"/>
-                  </field>
-                  <field name="F_ANET" source="ANET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="2.74414" y="12.22595" width="1.25000" height="0.16663"/>
-                  </field>
-                  <field name="F_ATAX" source="ATAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="4.16089" y="12.22595" width="1.25000" height="0.16663"/>
-                  </field>
-                  <field name="F_ATOTAL" source="ATOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="5.57751" y="12.22595" width="1.25000" height="0.16663"/>
-                  </field>
-                  <field name="F_ADOC" source="ADOC" minWidowLines="1" spacing="0" alignment="start">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="0.24414" y="12.39258" width="2.40000" height="0.16000"/>
-                  </field>
-                </repeatingFrame>
-                <frame name="M_2_FTR1">
-                  <geometryInfo x="0.16089" y="12.55920" width="6.75000" height="0.62830"/>
-                  <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject"/>
-                  <line name="B_34" arrow="none">
-                    <geometryInfo x="0.25000" y="12.72864" width="6.57288" height="0.00000"/>
-                    <visualSettings linePattern="solid"/>
-                    <points>
-                      <point x="0.25000" y="12.72864"/>
-                      <point x="6.82288" y="12.72864"/>
-                    </points>
-                  </line>
-                  <field name="F_ATT_SUMS" source="CF_V_ATT_SUMS" minWidowLines="1" spacing="0" alignment="start">
-                    <font face="Courier New" size="7"/>
-                    <geometryInfo x="1.26953" y="12.81201" width="1.20000" height="0.15625"/>
-                  </field>
-                  <field name="F_S_ANET" source="CS_ATT_NET" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-                    <font face="Courier New" size="7" bold="yes"/>
-                    <geometryInfo x="2.74414" y="12.80896" width="1.25000" height="0.16663"/>
-                  </field>
-                  <field name="F_S_ATAX" source="CS_ATT_TAX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-                    <font face="Courier New" size="7" bold="yes"/>
-                    <geometryInfo x="4.16089" y="12.80896" width="1.25000" height="0.16663"/>
-                  </field>
-                  <field name="F_S_ATOTAL" source="CS_ATT_TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
-                    <font face="Courier New" size="7" bold="yes"/>
-                    <geometryInfo x="5.57751" y="12.80896" width="1.25000" height="0.16663"/>
-                  </field>
-                  <line name="B_35" arrow="none">
-                    <geometryInfo x="0.27087" y="13.08276" width="6.56250" height="0.00000"/>
-                    <visualSettings linePattern="solid"/>
-                    <points>
-                      <point x="0.27087" y="13.08276"/>
-                      <point x="6.83337" y="13.08276"/>
-                    </points>
-                  </line>
-                </frame>
-              </frame>
-            </repeatingFrame>
-          </frame>
         </repeatingFrame>
       </frame>
     </body>
   </section>
   </layout>
   <programUnits>
+    <function name="cf_a_att_titleformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_titleformula return Char is
+begin
+  return bk_report.voucher_text('ATT_TITLE', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_dateformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_dateformula return Char is
+begin
+  return bk_report.voucher_text('ATT_DATE', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_docformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_docformula return Char is
+begin
+  return bk_report.voucher_text('ATT_DOC', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_netformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_netformula return Char is
+begin
+  return bk_report.voucher_text('ATT_NET', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_taxformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_taxformula return Char is
+begin
+  return bk_report.voucher_text('ATT_TAX', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_totalformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_totalformula return Char is
+begin
+  return bk_report.voucher_text('ATT_TOTAL', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_noformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_noformula return Char is
+begin
+  return bk_report.voucher_text('ATT_NO', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_a_att_sumsformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_a_att_sumsformula return Char is
+begin
+  return bk_report.voucher_text('ATT_SUMS', :ATT_OF);
+end;]]>
+      </textSource>
+    </function>
     <function name="cf_r_to_carryformula" returnType="character">
       <textSource>
       <![CDATA[function cf_r_to_carryformula return Char is
@@ -1811,70 +1874,6 @@ begin
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_att_titleformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_titleformula return Char is
-begin
-  return bk_report.voucher_text('ATT_TITLE', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_dateformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_dateformula return Char is
-begin
-  return bk_report.voucher_text('ATT_DATE', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_docformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_docformula return Char is
-begin
-  return bk_report.voucher_text('ATT_DOC', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_netformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_netformula return Char is
-begin
-  return bk_report.voucher_text('ATT_NET', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_taxformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_taxformula return Char is
-begin
-  return bk_report.voucher_text('ATT_TAX', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_totalformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_totalformula return Char is
-begin
-  return bk_report.voucher_text('ATT_TOTAL', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_noformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_noformula return Char is
-begin
-  return bk_report.voucher_text('ATT_NO', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_att_sumsformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_att_sumsformula return Char is
-begin
-  return bk_report.voucher_text('ATT_SUMS', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
     <function name="cf_v_h_run_dformula" returnType="character">
       <textSource>
       <![CDATA[function cf_v_h_run_dformula return Char is
@@ -1944,14 +1943,6 @@ end;]]>
       <![CDATA[function f_rowformattrigger return boolean is
 begin
   return nvl(:IS_CASH, 'N') <> 'Y';
-end;]]>
-      </textSource>
-    </function>
-    <function name="f_attformattrigger">
-      <textSource>
-      <![CDATA[function f_attformattrigger return boolean is
-begin
-  return bk_report.attach_count(:ENTRY_ID) > 0;
 end;]]>
       </textSource>
     </function>
