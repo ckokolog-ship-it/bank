@@ -540,7 +540,7 @@ create or replace package body bk_report as
       when 4 then
         t := rpad('ΑΞΙΑ :  ' || to_char(e.value_date, 'dd/mm/yyyy'), 44);
         if e.orig_currency is not null then
-          t := t || ' ' || 'ΝΟΜΙΣΜΑ: ' || money(e.orig_amount) || ' ' || e.orig_currency || ' × '
+          t := t || ' ' || 'ΝΟΜΙΣΜΑ: ' || money(e.orig_amount) || ' ' || e.orig_currency || ' x '
                || rtrim(rtrim(money(e.fx_rate, 6), '0'), ',');
         elsif e.reversal_of is not null then
           t := t || ' ' || 'ΑΝΤΙΛΟΓΙΣΜΟΣ ΤΗΣ #' || e.reversal_of;
@@ -711,13 +711,18 @@ create or replace package body bk_report as
       o varchar2(4000 char);
       c varchar2(4 char);
     begin
+      select value into db from nls_database_parameters where parameter = 'NLS_CHARACTERSET';
       for i in 1 .. length(t) loop
         c := substr(t, i, 1);
-        o := o || case when lengthb(c) > 3 then '?' else c end;
+        -- (and a letter the Greek of Windows has not, EL8MSWIN1253: «?» -- the «×» of the rate of the line 4 was
+        -- ORA-12713 in cf_v_line4formula, the Builder with AL32UTF8: no conversion for it before)
+        o := o || case when lengthb(c) > 3 then '?'
+                       when ascii(c) < 128 then c
+                       when nvl(convert(convert(c, 'EL8MSWIN1253', db), db, 'EL8MSWIN1253'), '?') <> c then '?'
+                       else c end;
       end loop;
       t := o;
     end;
-    select value into db from nls_database_parameters where parameter = 'NLS_CHARACTERSET';
     if cs is null or cs = db then
       return t;
     end if;
