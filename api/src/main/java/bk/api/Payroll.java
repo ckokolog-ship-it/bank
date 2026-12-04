@@ -538,7 +538,7 @@ final class Payroll {
 
     private static Object runs(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,
                                Map<String, Object> in) throws SQLException {
-        String cols = "select r.id, r.employer_id, er.name employer, r.year, r.month, r.type_code, t.descr type, t.net_item, "
+        String cols = "select r.id, r.employer_id, er.name employer, er.afm employer_afm, r.year, r.month, r.type_code, t.descr type, t.net_item, "
                 + "r.status, r.created_at, (select count(*) from py_run_emp x where x.run_id = r.id) employees, "
                 + "(select sum(res.amount) from py_result res where res.run_id = r.id and res.item_code = t.net_item) net "
                 + "from py_run r join py_type t on t.code = r.type_code join py_employer er on er.id = r.employer_id";
@@ -585,8 +585,10 @@ final class Payroll {
         if (r == null) {
             throw new Http.Fail(404, "not_found", "Δεν υπάρχει μισθοδοσία " + id);
         }
-        List<Map<String, Object>> emps = Db.rows(c, "select re.employee_id, e.name, re.contract_id, re.entry_id "
-                + "from py_run_emp re join py_employee e on e.id = re.employee_id where re.run_id = ? "
+        List<Map<String, Object>> emps = Db.rows(c, "select re.employee_id, e.name, e.afm, e.amka, re.contract_id, "
+                + "k.salary, k.weekly_hours, re.entry_id "
+                + "from py_run_emp re join py_employee e on e.id = re.employee_id "
+                + "left join py_contract k on k.id = re.contract_id where re.run_id = ? "
                 + "order by re.employee_id", id);
         for (Map<String, Object> e : emps) {
             e.put("inputs", Db.rows(c, "select name, value from py_run_input where run_id = ? and employee_id = ? "
