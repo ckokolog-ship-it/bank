@@ -515,3 +515,15 @@ def test_the_pages_of_the_payroll():
                  "'/time'", "'/inputs'", "act('calculate'", "act('pay'"):
         assert call in js, call
     assert 'href="/payroll/"' in open(os.path.join(res, 'index.html'), encoding='utf-8').read()
+
+
+def test_the_pages_of_the_models_and_their_formulas():
+    """/payroll/: the models (new, copied, exported as a file, imported from one), their parameters, tables, scales;
+    a type: its formulas by their day, one written, tried on an employee of its model in a month (nothing kept),
+    saved; the items, the parameters of all"""
+    js = open(os.path.join(HERE, '..', 'api', 'src', 'main', 'resources', 'web', 'payroll.js'), encoding='utf-8').read()
+    for call in ("py('models', v)", "'/copy'", "'/export'", "py('models/import', j)", "'/params'", "'/lookups'",
+                 "'/scales'", "py('types', v)", "'/try'", "py('types/' + t.code + '/items/' + ed.item.value, b)",
+                 "py('items', values(f))", "py('params', values(f))"):
+        assert call in js, call
+    assert 'models, model, type, items, params }[page]' in js
