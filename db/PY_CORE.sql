@@ -587,15 +587,16 @@ create or replace package body py_core as
 end py_core;
 /
 
--- the check of the payroll: a row here is something that does not add up. Empty: in each calculated run each
--- employee all the items of its type, its net its earnings less its deductions, a paid net what went into its
+-- the check of the payroll: a row here is something that does not add up. Empty: in each calculated run not yet
+-- paid each employee all the items of its type as it is now (a paid one keeps the items and formulas it was paid
+-- with: its type may change after it), its net its earnings less its deductions, a paid net what went into its
 -- account; each type checked (its order)
 create or replace view py_check as
 select 'ITEMS' what, re.run_id || '/' || re.employee_id ref, 'items ' || count(res.item_code) || ', of its type '
        || (select count(*) from py_type_item ti where ti.type_code = r.type_code) detail
 from py_run r join py_run_emp re on re.run_id = r.id
 left join py_result res on res.run_id = re.run_id and res.employee_id = re.employee_id
-where r.status in ('C', 'P')
+where r.status = 'C'
 group by re.run_id, re.employee_id, r.type_code
 having count(res.item_code) <> (select count(*) from py_type_item ti where ti.type_code = r.type_code)
 union all
