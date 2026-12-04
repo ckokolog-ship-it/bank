@@ -445,7 +445,7 @@ def test_the_voucher_is_the_tree_of_pay_40():
         a = root.find('.//*[@name="%s"]/advancedLayout' % name)
         return a.get('printObjectOnPage'), a.find('anchor').get('parentObjectName') if a.find('anchor') is not None else None
     assert on('F_LINE1') == ('allPage', None) and on('M_4') == ('allPage', None)
-    for f in ('F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_9'):
+    for f in ('F_TOTAL_EUR', 'F_TOTAL_CR', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_9'):
         assert on(f) == ('lastPage', 'M_1_GRPFR'), f
     # «συνεχίζεται»: in M_1 right under the totals (M_6), on all but the last page, anchored to the frame of the lines
     # and printed by it as B_30 of PAY_40 (no anchor: REP-1216; at 10.33: REP-1814)
@@ -592,7 +592,9 @@ def test_the_dashes_of_the_total_fill_their_width():
     xml = open(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml'), encoding='ascii').read()
     assert 'dashStyle' not in xml and 'M_DASH' not in xml
     root = ET.fromstring(xml)
-    for name, x, w in (('B_8', 4.58081, 2.16663), ('B_10', 3.22937, 3.52063)):
+    # (over the total of the debit and the credit; under it from «! ΣΥΝΟΛΟ» to the end of the credit)
+    for name, x, w in (('B_8', mkreports.X_DEB, 2 * mkreports.VW),
+                       ('B_10', mkreports.X_XP - 0.42, mkreports.X_CRE + mkreports.VW - (mkreports.X_XP - 0.42))):
         segs = [ln for ln in root.iter('line') if ln.get('name').startswith(name + '_')]
         assert len(segs) > 20, name
         for ln in segs:
@@ -647,20 +649,45 @@ def test_the_number_of_a_voucher_given_once():
 
 
 def test_the_running_totals_in_the_columns_of_the_amounts():
-    """the running totals of a line on its 2nd row under its amounts (ΠΡΟΟΔ. ΧΡΕΩΣΗ under ΕΥΡΩ, ΠΡΟΟΔ. ΠΙΣΤΩΣΗ under
-    ΔΡΑΧΜΕΣ: a 2nd row of headings), and the totals of the page and the running ones in the same columns"""
+    """a line in its columns, no drachmas: the account (its name on the 2nd row, under it), Χ/Π, ΧΡΕΩΣΗ, ΠΙΣΤΩΣΗ,
+    ΠΡΟΟΔ. ΧΡΕΩΣΗ, ΠΡΟΟΔ. ΠΙΣΤΩΣΗ, ΥΠΟΛΟΙΠΟ (running debit - running credit); each column from its heading to the
+    totals of the page (debit, credit), the running ones and «ΑΠΟ / ΣΕ ΜΕΤΑΦΟΡΑ» (running, balance), the total"""
     root = ET.parse(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml')).getroot()
     g = {f.get('name'): f.find('geometryInfo') for f in root.iter('field')}
     x = lambda n: (round(float(g[n].get('x')), 4), round(float(g[n].get('width')), 4))  # noqa: E731
-    for col in (('F_H_RUN_D', 'F_CUM_DEBIT', 'F_PG_SUMS_D', 'F_RUN_SUMS_D'),
-                ('F_H_RUN_C', 'F_CUM_CREDIT', 'F_PG_SUMS_C', 'F_RUN_SUMS_C')):
+    y = lambda n: round(float(g[n].get('y')), 4)  # noqa: E731
+    cols = [('F_H_DEBIT', 'F_DEBIT', 'F_PG_SUMS_D', 'F_TOTAL_EUR'),
+            ('F_H_CREDIT', 'F_CREDIT', 'F_PG_SUMS_C', 'F_TOTAL_CR'),
+            ('F_H_PROOD_D', 'F_H_RUN_D', 'F_CUM_DEBIT', 'F_RUN_SUMS_D', 'F_CARRY_DEBIT', 'F_TO_CARRY_D'),
+            ('F_H_PROOD_C', 'F_H_RUN_C', 'F_CUM_CREDIT', 'F_RUN_SUMS_C', 'F_CARRY_CREDIT', 'F_TO_CARRY_C'),
+            ('F_H_BAL', 'F_BAL', 'F_RUN_SUMS_B', 'F_CARRY_BAL', 'F_TO_CARRY_B')]
+    for col in cols:
         assert len({x(n) for n in col}) == 1, col
-    assert abs(float(g['F_CUM_DEBIT'].get('x')) - float(g['F_AMOUNT'].get('x'))) < 0.01
-    assert abs(float(g['F_CUM_CREDIT'].get('x')) - float(g['F_AMOUNT_GRD'].get('x'))) < 0.01
+    # left to right, one beside the other, in the box
+    xs = [x(c[0]) for c in cols]
+    assert all(a[0] + a[1] <= b[0] + 1e-6 for a, b in zip(xs, xs[1:])) and xs[-1][0] + xs[-1][1] <= 0.13513 + 6.67737
+    assert x('F_CODE')[0] + x('F_CODE')[1] <= x('F_AXIA')[0] <= x('F_AXIA')[0] + x('F_AXIA')[1] <= xs[0][0]
+    # the 1st row of a line: all its amounts; the 2nd: its name under its account
+    row1 = {y(n) for n in ('F_CODE', 'F_AXIA', 'F_DEBIT', 'F_CREDIT', 'F_CUM_DEBIT', 'F_CUM_CREDIT', 'F_BAL')}
+    assert len(row1) == 1 and y('F_DESCR') > row1.pop() and x('F_DESCR')[0] == x('F_CODE')[0]
+    # debit and credit of the line empty where it has none (not 0,00); the balance with its minus after it
+    src = {f.get('name'): f.get('source') for f in root.iter('field')}
+    mask = {f.get('name'): f.get('formatMask') for f in root.iter('field')}
+    assert (src['F_DEBIT'], src['F_CREDIT'], src['F_BAL']) == ('DEBIT_V', 'CREDIT_V', 'BAL')
+    assert mask['F_BAL'] == mask['F_RUN_SUMS_B'] == 'NNNGNNNGNN0D00MI'
+    sel = root.find('.//dataSource[@name="Q_1"]/select').text
+    assert 'r.cum_debit - r.cum_credit bal' in sel and 'r.prior_debit - r.prior_credit prior_bal' in sel
+    sums = {e.get('name'): (e.get('source'), e.get('function')) for e in root.iter('summary')}
+    assert sums['CS_RUN_BAL'] == ('BAL', 'last') and sums['CS_CARRY_BAL'] == ('PRIOR_BAL', 'first')
+    # no drachmas: no column, no total, no words of them
+    xml = open(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml'), encoding='ascii').read()
+    for gone in ('GRD', 'DRX', 'F_AMOUNT', 'H_EUR'):
+        assert gone not in xml, gone
     assert root.find('.//frame[@name="M_3"]/field[@name="F_H_RUN_D"]') is not None
-    assert 'F_L_RUN_D' not in g and 'F_PG_SUMS_LD' not in g
     s = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
-    assert "when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';" in s and "when 'H_RUN_C' then return 'ΠΡΟΟΔ.ΠΙΣΤΩΣΗ';" in s
+    for k, w in (('H_DEBIT', 'ΧΡΕΩΣΗ'), ('H_CREDIT', 'ΠΙΣΤΩΣΗ'), ('H_PROOD', 'ΠΡΟΟΔ.'), ('H_BAL', 'ΥΠΟΛΟΙΠΟ'),
+                 ('H_RUN_D', 'ΧΡΕΩΣΗ'), ('H_RUN_C', 'ΠΙΣΤΩΣΗ')):
+        assert "when '%s' then return '%s';" % (k, w) in s, k
 
 
 # the attributes of each element of the XML of Reports that its rwconverter and Report Builder took (PAY_40 and

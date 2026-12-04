@@ -241,34 +241,48 @@ def build(name, r):
 # (Courier New: TrueType, of any size; «Courier» of Windows is a bitmap one of 10, 12, 15 only -- Report Builder
 # drew the 7 as 10: the IBAN cut, LINE1 in two rows, REP-1814)
 VFONT, VSIZE = 'Courier New', 7
-VMONEY, VDRX = 'NNNGNNNGNN0D00', 'NNNGNNNGNNNGNN0'
+VMONEY = 'NNNGNNNGNN0D00'
+# (the balance of the running totals: below 0 too, its minus after it)
+VBAL = 'NNNGNNNGNN0D00MI'
+# the columns of a line (no drachmas): the account (its name on the 2nd row), Χ/Π, debit, credit, the running debit,
+# the running credit, the balance of them (running debit - running credit); each amount column VW wide
+X_CODE, W_CODE, X_XP, W_XP = 0.32000, 1.60000, 1.97000, 0.34000
+VW = 0.88000
+X_DEB, X_CRE, X_RUND, X_RUNC, X_BAL = (2.32000 + i * VW for i in range(5))
 # (name, type, width, its value at first: the voucher 9399, the one the lab ran, so that it runs in Report Builder
 # at once; P_DAY given wins over it -- bk_report.voucher_list)
 VPARAMS = [('P_ENTRY', 'number', 12, '9399'), ('P_DAY', 'character', 10, None), ('P_BRANCH', 'character', 4, None),
            ('P_FROM', 'number', 12, None), ('P_TO', 'number', 12, None)]
 VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
 # Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
-VQUERY = ('select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, '
-          'r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit,'
-          ' r.prior_debit, r.prior_credit\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
+VQUERY = ('select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, r.axia, r.amount, '
+          'r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.debit debit_v, r.credit credit_v, '
+          'r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit, r.cum_debit - r.cum_credit bal, '
+          'r.prior_debit - r.prior_credit prior_bal\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
           'order by v.entry_id, r.seq' % VLIST)
 VG_ENT = [('ENTRY_ID', 'number', 22, 'v.entry_id'), ('BOOK_DATE', 'date', 9, 'v.book_date'),
-          ('TOTAL', 'number', 22, 'v.total'), ('TOTAL_GRD', 'number', 22, 'v.total_grd')]
+          ('TOTAL', 'number', 22, 'v.total')]
 VG_LINES = [('SEQ', 'number', 22, 'r.seq'), ('CODE', 'vchar2', 34, 'r.code'), ('DESCR', 'vchar2', 300, 'r.descr'),
             ('AXIA', 'vchar2', 30, 'r.axia'), ('AMOUNT', 'number', 22, 'r.amount'),
-            ('AMOUNT_GRD', 'number', 22, 'r.amount_grd'), ('IS_CASH', 'vchar2', 1, 'r.is_cash'),
+            ('IS_CASH', 'vchar2', 1, 'r.is_cash'),
             # (0, not null: a page of debits only, its credit 0,00 -- not empty)
             ('DEBIT', 'number', 22, 'nvl(r.debit, 0)'), ('CREDIT', 'number', 22, 'nvl(r.credit, 0)'),
+            # (in their columns: empty, not 0,00, where the line has none)
+            ('DEBIT_V', 'number', 22, 'r.debit'), ('CREDIT_V', 'number', 22, 'r.credit'),
             # (the running totals: debit and credit up to the line, of the voucher)
             ('CUM_DEBIT', 'number', 22, 'r.cum_debit'), ('CUM_CREDIT', 'number', 22, 'r.cum_credit'),
             # (and before it: of the first line of a page, the «ΑΠΟ ΜΕΤΑΦΟΡΑ» of the page)
-            ('PRIOR_DEBIT', 'number', 22, 'r.prior_debit'), ('PRIOR_CREDIT', 'number', 22, 'r.prior_credit')]
+            ('PRIOR_DEBIT', 'number', 22, 'r.prior_debit'), ('PRIOR_CREDIT', 'number', 22, 'r.prior_credit'),
+            # (the balance: running debit - running credit, up to the line and before it)
+            ('BAL', 'number', 22, 'r.cum_debit - r.cum_credit'),
+            ('PRIOR_BAL', 'number', 22, 'r.prior_debit - r.prior_credit')]
 # the totals of the page (its lines) and the running ones (up to its last line), on every page; the last: debit =
 # credit. (Columns of the page: in fields only -- in a format trigger, REP-1275)
 VPAGE_SUMS = [('CS_PG_DEBIT', 'DEBIT', 'sum'), ('CS_PG_CREDIT', 'CREDIT', 'sum'),
               ('CS_RUN_DEBIT', 'CUM_DEBIT', 'last'), ('CS_RUN_CREDIT', 'CUM_CREDIT', 'last'),
               # (brought forward: the running totals before the first line of the page -- those of the page before)
-              ('CS_CARRY_DEBIT', 'PRIOR_DEBIT', 'first'), ('CS_CARRY_CREDIT', 'PRIOR_CREDIT', 'first')]
+              ('CS_CARRY_DEBIT', 'PRIOR_DEBIT', 'first'), ('CS_CARRY_CREDIT', 'PRIOR_CREDIT', 'first'),
+              ('CS_RUN_BAL', 'BAL', 'last'), ('CS_CARRY_BAL', 'PRIOR_BAL', 'first')]
 # Q_2: the attached of the vouchers of the parameters (as Q_2 of PAY_40: G_3 / G_4), not linked to Q_1: printed in the
 # trailer, after all, a voucher of attached a page (R_4); only the vouchers that have (attach_rows)
 AQUERY = ('select v.entry_id att_of, a.seq aseq, a.adate, a.kind akind, a.entry_id aentry, a.doc adoc, a.net anet, '
@@ -281,7 +295,8 @@ AG = [('ASEQ', 'number', 22, 'a.seq'), ('ADATE', 'date', 9, 'a.adate'), ('AKIND'
 # its words (bk_report.voucher_text), formulas of G_ENT: of the voucher of each record
 VTEXTS = (['BANK', 'BANK_FULL', 'BANK_ID', 'L_STORE', 'STORE', 'L_DEPT', 'DEPT', 'TITLE', 'NO', 'SERIES', 'PARNO']
           + ['LINE%d' % i for i in range(7)]
-          + ['AITIOL', 'H_ACC', 'H_DESCR', 'H_AXIA', 'H_EUR', 'H_DRX', 'TOTAL', 'WORDS_GRD', 'WORDS_EUR', 'SIGN1',
+          + ['AITIOL', 'H_ACC', 'H_DESCR', 'H_AXIA', 'H_DEBIT', 'H_CREDIT', 'H_PROOD', 'H_BAL', 'TOTAL', 'WORDS_EUR',
+             'SIGN1',
              'SIGN2', 'PLACE', 'CHECKED', 'BOOKED', 'CONTINUES', 'H_RUN_D', 'H_RUN_C', 'PG_SUMS', 'RUN_SUMS', 'L_DEBIT',
              'L_CREDIT', 'FROM_CARRY', 'TO_CARRY'])
 # the words of the attached: formulas of G_ATT_E (of its voucher, :ATT_OF) -- in the trailer, out of G_ENT
@@ -374,6 +389,10 @@ VGEO = dict({n: (n, False) for n in SAME}, **{
     'F_ANET': ('F_SP_AXIATIM1', False), 'F_ATAX': ('F_SP_POSOFPA1', False), 'F_ATOTAL': ('F_SP_SYNOLO1', False),
     'F_ADOC': ('F_SP_ARPRAXHS1', True), 'F_ATT_SUMS': ('B_33', True), 'F_S_ANET': ('F_CSAxia1', False),
     'F_S_ATAX': ('F_CSPosoFPA1', False), 'F_S_ATOTAL': ('F_CSSyn1', False)})
+# the columns of the lines and of the total ours (no drachmas, debit / credit / running / balance): not of PAY_40
+for _n in ('F_H_ACC', 'F_H_DESCR', 'F_H_AXIA', 'F_H_EUR', 'F_H_DRX', 'F_CODE', 'F_DESCR', 'F_AXIA', 'F_AMOUNT',
+           'F_AMOUNT_GRD', 'F_TOTAL', 'F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'B_26', 'B_9'):
+    VGEO.pop(_n)
 
 
 # the box of the form (M_1): its rules from side to side, and the frames of the lines with them (a line outside its
@@ -690,15 +709,16 @@ def build_voucher():
     # the headings of the columns, between two rules
     out += vline('B_22', 0.14209, 3.55017, 6.60791, p2)
     out += frame('M_3', 0.14209, 3.58800, 6.58000, 0.27000, p2, on=ALL)
-    for n, k, x, y, w in (('F_H_ACC', 'H_ACC', 0.32251, 3.64800, 1.58000),
-                          ('F_H_DESCR', 'H_DESCR', 2.03000, 3.64800, 0.80000),
-                          ('F_H_AXIA', 'H_AXIA', 2.88000, 3.63800, 0.45000),
-                          ('F_H_EUR', 'H_EUR', 4.63000, 3.65900, 0.58000),
-                          ('F_H_DRX', 'H_DRX', 6.05000, 3.63800, 0.58000)):
-        out += t(n, k, x, y, w, 0.13000, pad=p3)
-    # (a 2nd row of headings: the running totals, under the 2nd row of each line)
-    out += t('F_H_RUN_D', 'H_RUN_D', 3.91016, 3.78000, 1.30920, 0.12500, pad=p3, align='end')
-    out += t('F_H_RUN_C', 'H_RUN_C', 5.33191, 3.78000, 1.30920, 0.12500, pad=p3, align='end')
+    # (1st row: the account, Χ/Π, debit, credit, ΠΡΟΟΔ. over the running ones, the balance; 2nd row: the name under
+    # the account, ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ under ΠΡΟΟΔ.)
+    for n, k, x, w, a in (('F_H_ACC', 'H_ACC', X_CODE, W_CODE, 'start'), ('F_H_AXIA', 'H_AXIA', X_XP, W_XP, 'start'),
+                          ('F_H_DEBIT', 'H_DEBIT', X_DEB, VW, 'end'), ('F_H_CREDIT', 'H_CREDIT', X_CRE, VW, 'end'),
+                          ('F_H_PROOD_D', 'H_PROOD', X_RUND, VW, 'end'), ('F_H_PROOD_C', 'H_PROOD', X_RUNC, VW, 'end'),
+                          ('F_H_BAL', 'H_BAL', X_BAL, VW, 'end')):
+        out += t(n, k, x, 3.64800, w, 0.13000, pad=p3, align=a)
+    out += t('F_H_DESCR', 'H_DESCR', X_CODE, 3.78000, W_CODE, 0.12500, pad=p3)
+    out += t('F_H_RUN_D', 'H_RUN_D', X_RUND, 3.78000, VW, 0.12500, pad=p3, align='end')
+    out += t('F_H_RUN_C', 'H_RUN_C', X_RUNC, 3.78000, VW, 0.12500, pad=p3, align='end')
     out.append(p2 + '</frame>')
     out += vline('B_23', 0.14209, 3.92419, 6.58704, p2)
     out += frame('M_5', 0.14600, 6.81250, 6.61438, 0.47473, p2) + [p2 + '</frame>']
@@ -707,22 +727,24 @@ def build_voucher():
     # over the lines, on all pages but the first: «ΑΠΟ ΜΕΤΑΦΟΡΑ», the running totals of the page before, in their
     # columns (the first page of the frame of the lines: the first of the voucher)
     out += t('F_FROM_CARRY', 'FROM_CARRY', 0.32288, 4.04500, 2.00000, pad=p3, on=NOTFIRST, bold=True)
-    out += vfield('F_CARRY_DEBIT', 'CS_CARRY_DEBIT', 3.91016, 4.04500, 1.30920, 0.15625, p3, align='end',
+    out += vfield('F_CARRY_DEBIT', 'CS_CARRY_DEBIT', X_RUND, 4.04500, VW, 0.15625, p3, align='end',
                   mask=VMONEY, on=NOTFIRST, bold=True)
-    out += vfield('F_CARRY_CREDIT', 'CS_CARRY_CREDIT', 5.33191, 4.04500, 1.30920, 0.15625, p3, align='end',
+    out += vfield('F_CARRY_CREDIT', 'CS_CARRY_CREDIT', X_RUNC, 4.04500, VW, 0.15625, p3, align='end',
                   mask=VMONEY, on=NOTFIRST, bold=True)
+    out += vfield('F_CARRY_BAL', 'CS_CARRY_BAL', X_BAL, 4.04500, VW, 0.15625, p3, align='end',
+                  mask=VBAL, on=NOTFIRST, bold=True)
     out += rframe('R_1', 'G_LINES', 0.14905, 4.04016, 6.59399, 0.45789, p3, trigger='f_rowformattrigger')
-    out += vfield('F_CODE', 'CODE', 0.32000, 4.16000, 1.59000, 0.14000, p4, on=ALL)
-    out += vfield('F_DESCR', 'DESCR', 2.03000, 4.16100, 1.76000, 0.14000, p4, on=ALL)
-    out += vfield('F_AXIA', 'AXIA', 2.90000, 4.32100, 0.87000, 0.12000, p4)
-    # its 2nd row: the running totals, debit and credit up to it, under the amounts of the line in their columns
-    # (ΠΡΟΟΔ. ΧΡΕΩΣΗ under ΕΥΡΩ, ΠΡΟΟΔ. ΠΙΣΤΩΣΗ under ΔΡΑΧΜΕΣ: the 2nd row of the headings), and under them the
-    # totals of the page and the running ones (M_6) in the same columns
-    out += vfield('F_CUM_DEBIT', 'CUM_DEBIT', 3.91016, 4.32190, 1.30920, 0.12500, p4, align='end', mask=VMONEY)
-    out += vfield('F_CUM_CREDIT', 'CUM_CREDIT', 5.33191, 4.32190, 1.30920, 0.12500, p4, align='end', mask=VMONEY)
-    out += vfield('F_AMOUNT', 'AMOUNT', 3.91000, 4.15300, 1.30000, 0.13000, p4, align='end', mask=VMONEY, on=ALL)
-    out += vfield('F_AMOUNT_GRD', 'AMOUNT_GRD', 5.33000, 4.15200, 1.30000, 0.13000, p4, align='end', mask=VDRX,
-                  on=ALL)
+    # its 1st row: the account, Χ/Π, its debit, its credit (each in its column, the other empty), the running debit
+    # and credit up to it, their balance; the totals of the page and the running ones (M_6) in the same columns
+    out += vfield('F_CODE', 'CODE', X_CODE, 4.16000, W_CODE, 0.14000, p4, on=ALL)
+    out += vfield('F_AXIA', 'AXIA', X_XP, 4.16000, W_XP, 0.14000, p4)
+    out += vfield('F_DEBIT', 'DEBIT_V', X_DEB, 4.16000, VW, 0.14000, p4, align='end', mask=VMONEY)
+    out += vfield('F_CREDIT', 'CREDIT_V', X_CRE, 4.16000, VW, 0.14000, p4, align='end', mask=VMONEY)
+    out += vfield('F_CUM_DEBIT', 'CUM_DEBIT', X_RUND, 4.16000, VW, 0.14000, p4, align='end', mask=VMONEY)
+    out += vfield('F_CUM_CREDIT', 'CUM_CREDIT', X_RUNC, 4.16000, VW, 0.14000, p4, align='end', mask=VMONEY)
+    out += vfield('F_BAL', 'BAL', X_BAL, 4.16000, VW, 0.14000, p4, align='end', mask=VBAL)
+    # its 2nd row: the name (of the holder of the account, or of the account of the bank), all the width
+    out += vfield('F_DESCR', 'DESCR', X_CODE, 4.32100, 6.40000, 0.12500, p4, on=ALL)
     out += vline('B_24', 0.14209, 4.06100, 6.57000, p4)
     out += vline('B_25', 0.14209, 4.45600, 6.58000, p4)
     out += [p3 + '</repeatingFrame>', p2 + '</frame>']
@@ -730,17 +752,19 @@ def build_voucher():
     A = lambda pe, ce=None, edge=None: dict(  # noqa: E731
         ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
         + ([('childEdgePercent', ce)] if ce is not None else []))
-    out += vline('B_26', 0.14600, 6.87012, 4.42688, p2, on=LAST, anchor=A(23, 39))
-    out += vdashes('B_8', 4.58081, 6.85413 + 0.09375 / 2, 2.16663, p2, on=LAST, anchor=A(73, 22, 'bottom'))
-    out += vtextobj('B_9', '!', 3.18909, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
-    out += t('F_TOTAL', 'TOTAL', 3.35449, 6.97913, 0.50000, on=LAST, anchor=A(64, None, 'left'))
-    out += vfield('F_TOTAL_EUR', 'TOTAL', 3.91000, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VMONEY,
+    # (the total under the debit and the credit -- equal; the rule to the dashes over them, the dashes under them from
+    # «! ΣΥΝΟΛΟ»; no drachmas: no total, no words of them)
+    out += vline('B_26', M1_X, 6.87012, X_DEB - M1_X, p2, on=LAST, anchor=A(23, 39))
+    out += vdashes('B_8', X_DEB, 6.85413 + 0.09375 / 2, 2 * VW, p2, on=LAST, anchor=A(73, 22, 'bottom'))
+    out += vtextobj('B_9', '!', X_XP - 0.42000, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
+    out += t('F_TOTAL', 'TOTAL', X_XP - 0.27000, 6.97913, 0.60000, on=LAST, anchor=A(64, None, 'left'))
+    out += vfield('F_TOTAL_EUR', 'TOTAL', X_DEB, 6.97913, VW, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(84, 46), bold=True)
-    out += vfield('F_TOTAL_GRD', 'TOTAL_GRD', 5.31592, 6.97913, 1.30920, 0.13843, p2, align='end', mask=VDRX,
+    out += vfield('F_TOTAL_CR', 'TOTAL', X_CRE, 6.97913, VW, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(96, 91), bold=True)
-    out += vdashes('B_10', 3.22937, 7.12524 + 0.15625 / 2, 3.52063, p2, on=LAST, anchor=A(57, 53, 'left'))
-    out += t('F_WORDS_GRD', 'WORDS_GRD', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(43, 50))
-    out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.98600, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
+    out += vdashes('B_10', X_XP - 0.42000, 7.12524 + 0.15625 / 2, X_CRE + VW - (X_XP - 0.42000), p2, on=LAST,
+                   anchor=A(57, 53, 'left'))
+    out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
     out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))
     out += t('F_SIGN2', 'SIGN2', 3.42000, 8.84300, 0.80000, on=LAST, anchor=A(31, 25))
     out += t('F_PLACE', 'PLACE', 4.30000, 8.84800, 1.00000, align='end', on=LAST, anchor=A(50, 43))
@@ -750,12 +774,17 @@ def build_voucher():
     # the totals of the page and the running ones, on every page, under the signatures
     out += frame('M_6', M1_X, 9.30000, M1_W, 0.55000, p2, on=ALL)
     out += vline('B_40', M1_X, 9.33000, M1_W, p3)
-    for row, (key, srcs, y) in enumerate((('PG_SUMS', ('CS_PG_DEBIT', 'CS_PG_CREDIT'), 9.40000),
-                                          ('RUN_SUMS', ('CS_RUN_DEBIT', 'CS_RUN_CREDIT'), 9.60000))):
-        # (debit under the running debit, credit under the running credit: the columns of the lines)
-        out += t('F_' + key, key, 0.32288, y, 3.50000, pad=p3, bold=True)
-        out += vfield('F_%s_D' % key, srcs[0], 3.91016, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
-        out += vfield('F_%s_C' % key, srcs[1], 5.33191, y, 1.30920, 0.15625, p3, align='end', mask=VMONEY, bold=True)
+    # (those of the page under the debit and the credit, the running ones under the running and the balance: the
+    # columns of the lines)
+    out += t('F_PG_SUMS', 'PG_SUMS', 0.32288, 9.40000, 1.95000, pad=p3, bold=True)
+    out += vfield('F_PG_SUMS_D', 'CS_PG_DEBIT', X_DEB, 9.40000, VW, 0.15625, p3, align='end', mask=VMONEY, bold=True)
+    out += vfield('F_PG_SUMS_C', 'CS_PG_CREDIT', X_CRE, 9.40000, VW, 0.15625, p3, align='end', mask=VMONEY, bold=True)
+    out += t('F_RUN_SUMS', 'RUN_SUMS', 0.32288, 9.60000, 1.95000, pad=p3, bold=True)
+    out += vfield('F_RUN_SUMS_D', 'CS_RUN_DEBIT', X_RUND, 9.60000, VW, 0.15625, p3, align='end', mask=VMONEY,
+                  bold=True)
+    out += vfield('F_RUN_SUMS_C', 'CS_RUN_CREDIT', X_RUNC, 9.60000, VW, 0.15625, p3, align='end', mask=VMONEY,
+                  bold=True)
+    out += vfield('F_RUN_SUMS_B', 'CS_RUN_BAL', X_BAL, 9.60000, VW, 0.15625, p3, align='end', mask=VBAL, bold=True)
     out.append(p2 + '</frame>')
     out += t('F_BOOKED', 'BOOKED', 0.26062, 10.17712, 3.00000)
     # under them, on all but the last page, «ΤΟ ΠΑΡΑΣΤΑΤΙΚΟ ΣΥΝΕΧΙΖΕΤΑΙ...»: as B_30 of PAY_40, anchored to the frame of the
@@ -769,9 +798,11 @@ def build_voucher():
     # the total is
     out += vfield('F_TO_CARRY', vrtext('TO_CARRY'), 0.32288, 6.68700, 2.00000, 0.12500, p2, on=NOTLAST,
                   anchor=A(7, 7, 'left'), bold=True)
-    out += vfield('F_TO_CARRY_D', 'CS_RUN_DEBIT', 3.91016, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
+    out += vfield('F_TO_CARRY_D', 'CS_RUN_DEBIT', X_RUND, 6.68700, VW, 0.12500, p2, align='end', mask=VMONEY,
                   on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
-    out += vfield('F_TO_CARRY_C', 'CS_RUN_CREDIT', 5.33191, 6.68700, 1.30920, 0.12500, p2, align='end', mask=VMONEY,
+    out += vfield('F_TO_CARRY_C', 'CS_RUN_CREDIT', X_RUNC, 6.68700, VW, 0.12500, p2, align='end', mask=VMONEY,
+                  on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
+    out += vfield('F_TO_CARRY_B', 'CS_RUN_BAL', X_BAL, 6.68700, VW, 0.12500, p2, align='end', mask=VBAL,
                   on=NOTLAST, anchor=A(7, 7, 'left'), bold=True)
     out.append(p1 + '</frame>')
     out += ['        </repeatingFrame>', '      </frame>', '    </body>', '  </section>', '  </layout>',

@@ -8,7 +8,7 @@
     <userParameter name="P_TO" datatype="number" width="12"/>
     <dataSource name="Q_1">
       <select>
-      <![CDATA[select v.entry_id, v.book_date, v.total, v.total_grd, r.seq, r.code, r.descr, r.axia, r.amount, r.amount_grd, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit
+      <![CDATA[select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, r.axia, r.amount, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.debit debit_v, r.credit credit_v, r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit, r.cum_debit - r.cum_credit bal, r.prior_debit - r.prior_credit prior_bal
 from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.voucher_rows(v.entry_id)) r
 order by v.entry_id, r.seq]]>
       </select>
@@ -21,9 +21,6 @@ order by v.entry_id, r.seq]]>
         </dataItem>
         <dataItem name="TOTAL" datatype="number" columnOrder="13" width="22" defaultLabel="Total">
           <dataDescriptor expression="v.total" descriptiveExpression="TOTAL" order="3" width="22"/>
-        </dataItem>
-        <dataItem name="TOTAL_GRD" datatype="number" columnOrder="14" width="22" defaultLabel="Total_Grd">
-          <dataDescriptor expression="v.total_grd" descriptiveExpression="TOTAL_GRD" order="4" width="22"/>
         </dataItem>
         <formula name="CF_V_BANK" source="cf_v_bankformula" datatype="character" width="1000"/>
         <formula name="CF_V_BANK_FULL" source="cf_v_bank_fullformula" datatype="character" width="1000"/>
@@ -47,10 +44,11 @@ order by v.entry_id, r.seq]]>
         <formula name="CF_V_H_ACC" source="cf_v_h_accformula" datatype="character" width="1000"/>
         <formula name="CF_V_H_DESCR" source="cf_v_h_descrformula" datatype="character" width="1000"/>
         <formula name="CF_V_H_AXIA" source="cf_v_h_axiaformula" datatype="character" width="1000"/>
-        <formula name="CF_V_H_EUR" source="cf_v_h_eurformula" datatype="character" width="1000"/>
-        <formula name="CF_V_H_DRX" source="cf_v_h_drxformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_DEBIT" source="cf_v_h_debitformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_CREDIT" source="cf_v_h_creditformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_PROOD" source="cf_v_h_proodformula" datatype="character" width="1000"/>
+        <formula name="CF_V_H_BAL" source="cf_v_h_balformula" datatype="character" width="1000"/>
         <formula name="CF_V_TOTAL" source="cf_v_totalformula" datatype="character" width="1000"/>
-        <formula name="CF_V_WORDS_GRD" source="cf_v_words_grdformula" datatype="character" width="1000"/>
         <formula name="CF_V_WORDS_EUR" source="cf_v_words_eurformula" datatype="character" width="1000"/>
         <formula name="CF_V_SIGN1" source="cf_v_sign1formula" datatype="character" width="1000"/>
         <formula name="CF_V_SIGN2" source="cf_v_sign2formula" datatype="character" width="1000"/>
@@ -68,32 +66,35 @@ order by v.entry_id, r.seq]]>
         <formula name="CF_V_TO_CARRY" source="cf_v_to_carryformula" datatype="character" width="1000"/>
       </group>
       <group name="G_LINES">
-        <dataItem name="SEQ" datatype="number" columnOrder="15" width="22" defaultLabel="Seq">
-          <dataDescriptor expression="r.seq" descriptiveExpression="SEQ" order="5" width="22"/>
+        <dataItem name="SEQ" datatype="number" columnOrder="14" width="22" defaultLabel="Seq">
+          <dataDescriptor expression="r.seq" descriptiveExpression="SEQ" order="4" width="22"/>
         </dataItem>
-        <dataItem name="CODE" datatype="vchar2" columnOrder="16" width="34" defaultLabel="Code">
-          <dataDescriptor expression="r.code" descriptiveExpression="CODE" order="6" width="34"/>
+        <dataItem name="CODE" datatype="vchar2" columnOrder="15" width="34" defaultLabel="Code">
+          <dataDescriptor expression="r.code" descriptiveExpression="CODE" order="5" width="34"/>
         </dataItem>
-        <dataItem name="DESCR" datatype="vchar2" columnOrder="17" width="300" defaultLabel="Descr">
-          <dataDescriptor expression="r.descr" descriptiveExpression="DESCR" order="7" width="300"/>
+        <dataItem name="DESCR" datatype="vchar2" columnOrder="16" width="300" defaultLabel="Descr">
+          <dataDescriptor expression="r.descr" descriptiveExpression="DESCR" order="6" width="300"/>
         </dataItem>
-        <dataItem name="AXIA" datatype="vchar2" columnOrder="18" width="30" defaultLabel="Axia">
-          <dataDescriptor expression="r.axia" descriptiveExpression="AXIA" order="8" width="30"/>
+        <dataItem name="AXIA" datatype="vchar2" columnOrder="17" width="30" defaultLabel="Axia">
+          <dataDescriptor expression="r.axia" descriptiveExpression="AXIA" order="7" width="30"/>
         </dataItem>
-        <dataItem name="AMOUNT" datatype="number" columnOrder="19" width="22" defaultLabel="Amount">
-          <dataDescriptor expression="r.amount" descriptiveExpression="AMOUNT" order="9" width="22"/>
+        <dataItem name="AMOUNT" datatype="number" columnOrder="18" width="22" defaultLabel="Amount">
+          <dataDescriptor expression="r.amount" descriptiveExpression="AMOUNT" order="8" width="22"/>
         </dataItem>
-        <dataItem name="AMOUNT_GRD" datatype="number" columnOrder="20" width="22" defaultLabel="Amount_Grd">
-          <dataDescriptor expression="r.amount_grd" descriptiveExpression="AMOUNT_GRD" order="10" width="22"/>
+        <dataItem name="IS_CASH" datatype="vchar2" columnOrder="19" width="1" defaultLabel="Is_Cash">
+          <dataDescriptor expression="r.is_cash" descriptiveExpression="IS_CASH" order="9" width="1"/>
         </dataItem>
-        <dataItem name="IS_CASH" datatype="vchar2" columnOrder="21" width="1" defaultLabel="Is_Cash">
-          <dataDescriptor expression="r.is_cash" descriptiveExpression="IS_CASH" order="11" width="1"/>
+        <dataItem name="DEBIT" datatype="number" columnOrder="20" width="22" defaultLabel="Debit">
+          <dataDescriptor expression="nvl(r.debit, 0)" descriptiveExpression="DEBIT" order="10" width="22"/>
         </dataItem>
-        <dataItem name="DEBIT" datatype="number" columnOrder="22" width="22" defaultLabel="Debit">
-          <dataDescriptor expression="nvl(r.debit, 0)" descriptiveExpression="DEBIT" order="12" width="22"/>
+        <dataItem name="CREDIT" datatype="number" columnOrder="21" width="22" defaultLabel="Credit">
+          <dataDescriptor expression="nvl(r.credit, 0)" descriptiveExpression="CREDIT" order="11" width="22"/>
         </dataItem>
-        <dataItem name="CREDIT" datatype="number" columnOrder="23" width="22" defaultLabel="Credit">
-          <dataDescriptor expression="nvl(r.credit, 0)" descriptiveExpression="CREDIT" order="13" width="22"/>
+        <dataItem name="DEBIT_V" datatype="number" columnOrder="22" width="22" defaultLabel="Debit_V">
+          <dataDescriptor expression="r.debit" descriptiveExpression="DEBIT_V" order="12" width="22"/>
+        </dataItem>
+        <dataItem name="CREDIT_V" datatype="number" columnOrder="23" width="22" defaultLabel="Credit_V">
+          <dataDescriptor expression="r.credit" descriptiveExpression="CREDIT_V" order="13" width="22"/>
         </dataItem>
         <dataItem name="CUM_DEBIT" datatype="number" columnOrder="24" width="22" defaultLabel="Cum_Debit">
           <dataDescriptor expression="r.cum_debit" descriptiveExpression="CUM_DEBIT" order="14" width="22"/>
@@ -106,6 +107,12 @@ order by v.entry_id, r.seq]]>
         </dataItem>
         <dataItem name="PRIOR_CREDIT" datatype="number" columnOrder="27" width="22" defaultLabel="Prior_Credit">
           <dataDescriptor expression="r.prior_credit" descriptiveExpression="PRIOR_CREDIT" order="17" width="22"/>
+        </dataItem>
+        <dataItem name="BAL" datatype="number" columnOrder="28" width="22" defaultLabel="Bal">
+          <dataDescriptor expression="r.cum_debit - r.cum_credit" descriptiveExpression="BAL" order="18" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_BAL" datatype="number" columnOrder="29" width="22" defaultLabel="Prior_Bal">
+          <dataDescriptor expression="r.prior_debit - r.prior_credit" descriptiveExpression="PRIOR_BAL" order="19" width="22"/>
         </dataItem>
       </group>
     </dataSource>
@@ -164,6 +171,8 @@ order by v.entry_id, a.seq]]>
     <summary name="CS_RUN_CREDIT" source="CUM_CREDIT" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_CARRY_DEBIT" source="PRIOR_DEBIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <summary name="CS_CARRY_CREDIT" source="PRIOR_CREDIT" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_RUN_BAL" source="BAL" function="last" width="22" precision="15" scale="2" reset="page" compute="report"/>
+    <summary name="CS_CARRY_BAL" source="PRIOR_BAL" function="first" width="22" precision="15" scale="2" reset="page" compute="report"/>
     <formula name="CF_R_TO_CARRY" source="cf_r_to_carryformula" datatype="character" width="1000"/>
     <formula name="CF_R_CONTINUES" source="cf_r_continuesformula" datatype="character" width="1000"/>
   </data>
@@ -450,31 +459,43 @@ order by v.entry_id, a.seq]]>
               <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
               <field name="F_H_ACC" source="CF_V_H_ACC" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7"/>
-                <geometryInfo x="0.32788" y="3.64819" width="1.90000" height="0.15625"/>
-              </field>
-              <field name="F_H_DESCR" source="CF_V_H_DESCR" minWidowLines="1" spacing="0" alignment="start">
-                <font face="Courier New" size="7"/>
-                <geometryInfo x="2.03638" y="3.64856" width="0.90000" height="0.15625"/>
+                <geometryInfo x="0.32000" y="3.64800" width="1.60000" height="0.13000"/>
               </field>
               <field name="F_H_AXIA" source="CF_V_H_AXIA" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7"/>
-                <geometryInfo x="2.88879" y="3.63806" width="0.45000" height="0.15625"/>
+                <geometryInfo x="1.97000" y="3.64800" width="0.34000" height="0.13000"/>
               </field>
-              <field name="F_H_EUR" source="CF_V_H_EUR" minWidowLines="1" spacing="0" alignment="start">
+              <field name="F_H_DEBIT" source="CF_V_H_DEBIT" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier New" size="7"/>
-                <geometryInfo x="4.63599" y="3.65942" width="0.58337" height="0.13586"/>
+                <geometryInfo x="2.32000" y="3.64800" width="0.88000" height="0.13000"/>
               </field>
-              <field name="F_H_DRX" source="CF_V_H_DRX" minWidowLines="1" spacing="0" alignment="start">
+              <field name="F_H_CREDIT" source="CF_V_H_CREDIT" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier New" size="7"/>
-                <geometryInfo x="6.02522" y="3.63806" width="0.70000" height="0.13586"/>
+                <geometryInfo x="3.20000" y="3.64800" width="0.88000" height="0.13000"/>
+              </field>
+              <field name="F_H_PROOD_D" source="CF_V_H_PROOD" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier New" size="7"/>
+                <geometryInfo x="4.08000" y="3.64800" width="0.88000" height="0.13000"/>
+              </field>
+              <field name="F_H_PROOD_C" source="CF_V_H_PROOD" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier New" size="7"/>
+                <geometryInfo x="4.96000" y="3.64800" width="0.88000" height="0.13000"/>
+              </field>
+              <field name="F_H_BAL" source="CF_V_H_BAL" minWidowLines="1" spacing="0" alignment="end">
+                <font face="Courier New" size="7"/>
+                <geometryInfo x="5.84000" y="3.64800" width="0.88000" height="0.13000"/>
+              </field>
+              <field name="F_H_DESCR" source="CF_V_H_DESCR" minWidowLines="1" spacing="0" alignment="start">
+                <font face="Courier New" size="7"/>
+                <geometryInfo x="0.32000" y="3.78000" width="1.60000" height="0.12500"/>
               </field>
               <field name="F_H_RUN_D" source="CF_V_H_RUN_D" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier New" size="7"/>
-                <geometryInfo x="3.91016" y="3.78000" width="1.30920" height="0.12500"/>
+                <geometryInfo x="4.08000" y="3.78000" width="0.88000" height="0.12500"/>
               </field>
               <field name="F_H_RUN_C" source="CF_V_H_RUN_C" minWidowLines="1" spacing="0" alignment="end">
                 <font face="Courier New" size="7"/>
-                <geometryInfo x="5.33191" y="3.78000" width="1.30920" height="0.12500"/>
+                <geometryInfo x="4.96000" y="3.78000" width="0.88000" height="0.12500"/>
               </field>
             </frame>
             <line name="B_23" arrow="none">
@@ -497,12 +518,17 @@ order by v.entry_id, a.seq]]>
               </field>
               <field name="F_CARRY_DEBIT" source="CS_CARRY_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="3.91016" y="4.04500" width="1.30920" height="0.15625"/>
+                <geometryInfo x="4.08000" y="4.04500" width="0.88000" height="0.15625"/>
                 <advancedLayout printObjectOnPage="allButFirstPage" basePrintingOn="enclosingObject"/>
               </field>
               <field name="F_CARRY_CREDIT" source="CS_CARRY_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="5.33191" y="4.04500" width="1.30920" height="0.15625"/>
+                <geometryInfo x="4.96000" y="4.04500" width="0.88000" height="0.15625"/>
+                <advancedLayout printObjectOnPage="allButFirstPage" basePrintingOn="enclosingObject"/>
+              </field>
+              <field name="F_CARRY_BAL" source="CS_CARRY_BAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+                <font face="Courier New" size="7" bold="yes"/>
+                <geometryInfo x="5.84000" y="4.04500" width="0.88000" height="0.15625"/>
                 <advancedLayout printObjectOnPage="allButFirstPage" basePrintingOn="enclosingObject"/>
               </field>
               <repeatingFrame name="R_1" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
@@ -510,34 +536,36 @@ order by v.entry_id, a.seq]]>
                 <advancedLayout formatTrigger="f_rowformattrigger"/>
                 <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="0.32288" y="4.34077" width="1.59558" height="0.14575"/>
-                  <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
-                </field>
-                <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
-                  <font face="Courier New" size="7"/>
-                  <geometryInfo x="2.03638" y="4.34125" width="1.76904" height="0.14575"/>
+                  <geometryInfo x="0.32000" y="4.34000" width="1.60000" height="0.14000"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <field name="F_AXIA" source="AXIA" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="2.90051" y="4.50190" width="0.87646" height="0.12500"/>
+                  <geometryInfo x="1.97000" y="4.34000" width="0.34000" height="0.14000"/>
+                </field>
+                <field name="F_DEBIT" source="DEBIT_V" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="2.32000" y="4.34000" width="0.88000" height="0.14000"/>
+                </field>
+                <field name="F_CREDIT" source="CREDIT_V" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="3.20000" y="4.34000" width="0.88000" height="0.14000"/>
                 </field>
                 <field name="F_CUM_DEBIT" source="CUM_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="3.91016" y="4.50190" width="1.30920" height="0.12500"/>
+                  <geometryInfo x="4.08000" y="4.34000" width="0.88000" height="0.14000"/>
                 </field>
                 <field name="F_CUM_CREDIT" source="CUM_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="5.33191" y="4.50190" width="1.30920" height="0.12500"/>
+                  <geometryInfo x="4.96000" y="4.34000" width="0.88000" height="0.14000"/>
                 </field>
-                <field name="F_AMOUNT" source="AMOUNT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
+                <field name="F_BAL" source="BAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="3.91016" y="4.33320" width="1.30920" height="0.13843"/>
-                  <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
+                  <geometryInfo x="5.84000" y="4.34000" width="0.88000" height="0.14000"/>
                 </field>
-                <field name="F_AMOUNT_GRD" source="AMOUNT_GRD" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNNNGNN0">
+                <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
-                  <geometryInfo x="5.33191" y="4.33271" width="1.30920" height="0.13843"/>
+                  <geometryInfo x="0.32000" y="4.50100" width="6.40000" height="0.12500"/>
                   <advancedLayout printObjectOnPage="allPage" basePrintingOn="enclosingObject"/>
                 </field>
                 <line name="B_24" arrow="none">
@@ -559,327 +587,261 @@ order by v.entry_id, a.seq]]>
               </repeatingFrame>
             </frame>
             <line name="B_26" arrow="none">
-              <geometryInfo x="0.13513" y="6.87012" width="4.43775" height="0.00000"/>
+              <geometryInfo x="0.13513" y="6.87012" width="2.18487" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="23" childEdgePercent="39"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
                 <point x="0.13513" y="6.87012"/>
-                <point x="4.57288" y="6.87012"/>
+                <point x="2.32000" y="6.87012"/>
               </points>
             </line>
             <line name="B_8_1" arrow="none">
-              <geometryInfo x="4.58081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.32000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.58081" y="6.90100"/>
-                <point x="4.63081" y="6.90100"/>
+                <point x="2.32000" y="6.90100"/>
+                <point x="2.37000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_2" arrow="none">
-              <geometryInfo x="4.66081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.40000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.66081" y="6.90100"/>
-                <point x="4.71081" y="6.90100"/>
+                <point x="2.40000" y="6.90100"/>
+                <point x="2.45000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_3" arrow="none">
-              <geometryInfo x="4.74081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.48000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.74081" y="6.90100"/>
-                <point x="4.79081" y="6.90100"/>
+                <point x="2.48000" y="6.90100"/>
+                <point x="2.53000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_4" arrow="none">
-              <geometryInfo x="4.82081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.56000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.82081" y="6.90100"/>
-                <point x="4.87081" y="6.90100"/>
+                <point x="2.56000" y="6.90100"/>
+                <point x="2.61000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_5" arrow="none">
-              <geometryInfo x="4.90081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.64000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.90081" y="6.90100"/>
-                <point x="4.95081" y="6.90100"/>
+                <point x="2.64000" y="6.90100"/>
+                <point x="2.69000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_6" arrow="none">
-              <geometryInfo x="4.98081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.72000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.98081" y="6.90100"/>
-                <point x="5.03081" y="6.90100"/>
+                <point x="2.72000" y="6.90100"/>
+                <point x="2.77000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_7" arrow="none">
-              <geometryInfo x="5.06081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.80000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.06081" y="6.90100"/>
-                <point x="5.11081" y="6.90100"/>
+                <point x="2.80000" y="6.90100"/>
+                <point x="2.85000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_8" arrow="none">
-              <geometryInfo x="5.14081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.88000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.14081" y="6.90100"/>
-                <point x="5.19081" y="6.90100"/>
+                <point x="2.88000" y="6.90100"/>
+                <point x="2.93000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_9" arrow="none">
-              <geometryInfo x="5.22081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.96000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.22081" y="6.90100"/>
-                <point x="5.27081" y="6.90100"/>
+                <point x="2.96000" y="6.90100"/>
+                <point x="3.01000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_10" arrow="none">
-              <geometryInfo x="5.30081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.04000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.30081" y="6.90100"/>
-                <point x="5.35081" y="6.90100"/>
+                <point x="3.04000" y="6.90100"/>
+                <point x="3.09000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_11" arrow="none">
-              <geometryInfo x="5.38081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.12000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.38081" y="6.90100"/>
-                <point x="5.43081" y="6.90100"/>
+                <point x="3.12000" y="6.90100"/>
+                <point x="3.17000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_12" arrow="none">
-              <geometryInfo x="5.46081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.20000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.46081" y="6.90100"/>
-                <point x="5.51081" y="6.90100"/>
+                <point x="3.20000" y="6.90100"/>
+                <point x="3.25000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_13" arrow="none">
-              <geometryInfo x="5.54081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.28000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.54081" y="6.90100"/>
-                <point x="5.59081" y="6.90100"/>
+                <point x="3.28000" y="6.90100"/>
+                <point x="3.33000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_14" arrow="none">
-              <geometryInfo x="5.62081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.36000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.62081" y="6.90100"/>
-                <point x="5.67081" y="6.90100"/>
+                <point x="3.36000" y="6.90100"/>
+                <point x="3.41000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_15" arrow="none">
-              <geometryInfo x="5.70081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.44000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.70081" y="6.90100"/>
-                <point x="5.75081" y="6.90100"/>
+                <point x="3.44000" y="6.90100"/>
+                <point x="3.49000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_16" arrow="none">
-              <geometryInfo x="5.78081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.52000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.78081" y="6.90100"/>
-                <point x="5.83081" y="6.90100"/>
+                <point x="3.52000" y="6.90100"/>
+                <point x="3.57000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_17" arrow="none">
-              <geometryInfo x="5.86081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.60000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.86081" y="6.90100"/>
-                <point x="5.91081" y="6.90100"/>
+                <point x="3.60000" y="6.90100"/>
+                <point x="3.65000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_18" arrow="none">
-              <geometryInfo x="5.94081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.68000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.94081" y="6.90100"/>
-                <point x="5.99081" y="6.90100"/>
+                <point x="3.68000" y="6.90100"/>
+                <point x="3.73000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_19" arrow="none">
-              <geometryInfo x="6.02081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.76000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="6.02081" y="6.90100"/>
-                <point x="6.07081" y="6.90100"/>
+                <point x="3.76000" y="6.90100"/>
+                <point x="3.81000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_20" arrow="none">
-              <geometryInfo x="6.10081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.84000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="6.10081" y="6.90100"/>
-                <point x="6.15081" y="6.90100"/>
+                <point x="3.84000" y="6.90100"/>
+                <point x="3.89000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_21" arrow="none">
-              <geometryInfo x="6.18081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.92000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="6.18081" y="6.90100"/>
-                <point x="6.23081" y="6.90100"/>
+                <point x="3.92000" y="6.90100"/>
+                <point x="3.97000" y="6.90100"/>
               </points>
             </line>
             <line name="B_8_22" arrow="none">
-              <geometryInfo x="6.26081" y="6.90100" width="0.05000" height="0.00000"/>
+              <geometryInfo x="4.00000" y="6.90100" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="6.26081" y="6.90100"/>
-                <point x="6.31081" y="6.90100"/>
-              </points>
-            </line>
-            <line name="B_8_23" arrow="none">
-              <geometryInfo x="6.34081" y="6.90100" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.34081" y="6.90100"/>
-                <point x="6.39081" y="6.90100"/>
-              </points>
-            </line>
-            <line name="B_8_24" arrow="none">
-              <geometryInfo x="6.42081" y="6.90100" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.42081" y="6.90100"/>
-                <point x="6.47081" y="6.90100"/>
-              </points>
-            </line>
-            <line name="B_8_25" arrow="none">
-              <geometryInfo x="6.50081" y="6.90100" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.50081" y="6.90100"/>
-                <point x="6.55081" y="6.90100"/>
-              </points>
-            </line>
-            <line name="B_8_26" arrow="none">
-              <geometryInfo x="6.58081" y="6.90100" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.58081" y="6.90100"/>
-                <point x="6.63081" y="6.90100"/>
-              </points>
-            </line>
-            <line name="B_8_27" arrow="none">
-              <geometryInfo x="6.66081" y="6.90100" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.66081" y="6.90100"/>
-                <point x="6.71081" y="6.90100"/>
-              </points>
-            </line>
-            <line name="B_8_28" arrow="none">
-              <geometryInfo x="6.74081" y="6.90100" width="0.00663" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="bottom" parentEdgePercent="73" childEdgePercent="22"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.74081" y="6.90100"/>
-                <point x="6.74744" y="6.90100"/>
+                <point x="4.00000" y="6.90100"/>
+                <point x="4.05000" y="6.90100"/>
               </points>
             </line>
             <text name="B_9" minWidowLines="1">
               <textSettings spacing="0"/>
-              <geometryInfo x="3.18909" y="7.00000" width="0.08337" height="0.15625"/>
+              <geometryInfo x="1.55000" y="7.00000" width="0.08337" height="0.15625"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="61" childEdgePercent="47"/>
               </advancedLayout>
@@ -892,530 +854,380 @@ order by v.entry_id, a.seq]]>
             </text>
             <field name="F_TOTAL" source="CF_V_TOTAL" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
-              <geometryInfo x="3.35449" y="6.97913" width="0.60000" height="0.15625"/>
+              <geometryInfo x="1.70000" y="6.97913" width="0.60000" height="0.15625"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="64"/>
               </advancedLayout>
             </field>
             <field name="F_TOTAL_EUR" source="TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
               <font face="Courier New" size="7" bold="yes"/>
-              <geometryInfo x="3.91016" y="6.97961" width="1.30920" height="0.13843"/>
+              <geometryInfo x="2.32000" y="6.97913" width="0.88000" height="0.13843"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="84" childEdgePercent="46"/>
               </advancedLayout>
             </field>
-            <field name="F_TOTAL_GRD" source="TOTAL_GRD" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNNNGNN0">
+            <field name="F_TOTAL_CR" source="TOTAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
               <font face="Courier New" size="7" bold="yes"/>
-              <geometryInfo x="5.31592" y="6.97913" width="1.30920" height="0.13843"/>
+              <geometryInfo x="3.20000" y="6.97913" width="0.88000" height="0.13843"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="96" childEdgePercent="91"/>
               </advancedLayout>
             </field>
             <line name="B_10_1" arrow="none">
-              <geometryInfo x="3.22937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="1.55000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.22937" y="7.20336"/>
-                <point x="3.27937" y="7.20336"/>
+                <point x="1.55000" y="7.20336"/>
+                <point x="1.60000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_2" arrow="none">
-              <geometryInfo x="3.30937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="1.63000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.30937" y="7.20336"/>
-                <point x="3.35937" y="7.20336"/>
+                <point x="1.63000" y="7.20336"/>
+                <point x="1.68000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_3" arrow="none">
-              <geometryInfo x="3.38937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="1.71000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.38937" y="7.20336"/>
-                <point x="3.43937" y="7.20336"/>
+                <point x="1.71000" y="7.20336"/>
+                <point x="1.76000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_4" arrow="none">
-              <geometryInfo x="3.46937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="1.79000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.46937" y="7.20336"/>
-                <point x="3.51937" y="7.20336"/>
+                <point x="1.79000" y="7.20336"/>
+                <point x="1.84000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_5" arrow="none">
-              <geometryInfo x="3.54937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="1.87000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.54937" y="7.20336"/>
-                <point x="3.59937" y="7.20336"/>
+                <point x="1.87000" y="7.20336"/>
+                <point x="1.92000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_6" arrow="none">
-              <geometryInfo x="3.62937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="1.95000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.62937" y="7.20336"/>
-                <point x="3.67937" y="7.20336"/>
+                <point x="1.95000" y="7.20336"/>
+                <point x="2.00000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_7" arrow="none">
-              <geometryInfo x="3.70937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.03000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.70937" y="7.20336"/>
-                <point x="3.75937" y="7.20336"/>
+                <point x="2.03000" y="7.20336"/>
+                <point x="2.08000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_8" arrow="none">
-              <geometryInfo x="3.78937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.11000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.78937" y="7.20336"/>
-                <point x="3.83937" y="7.20336"/>
+                <point x="2.11000" y="7.20336"/>
+                <point x="2.16000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_9" arrow="none">
-              <geometryInfo x="3.86937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.19000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.86937" y="7.20336"/>
-                <point x="3.91937" y="7.20336"/>
+                <point x="2.19000" y="7.20336"/>
+                <point x="2.24000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_10" arrow="none">
-              <geometryInfo x="3.94937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.27000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="3.94937" y="7.20336"/>
-                <point x="3.99937" y="7.20336"/>
+                <point x="2.27000" y="7.20336"/>
+                <point x="2.32000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_11" arrow="none">
-              <geometryInfo x="4.02937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.35000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.02937" y="7.20336"/>
-                <point x="4.07937" y="7.20336"/>
+                <point x="2.35000" y="7.20336"/>
+                <point x="2.40000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_12" arrow="none">
-              <geometryInfo x="4.10937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.43000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.10937" y="7.20336"/>
-                <point x="4.15937" y="7.20336"/>
+                <point x="2.43000" y="7.20336"/>
+                <point x="2.48000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_13" arrow="none">
-              <geometryInfo x="4.18937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.51000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.18937" y="7.20336"/>
-                <point x="4.23937" y="7.20336"/>
+                <point x="2.51000" y="7.20336"/>
+                <point x="2.56000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_14" arrow="none">
-              <geometryInfo x="4.26937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.59000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.26937" y="7.20336"/>
-                <point x="4.31937" y="7.20336"/>
+                <point x="2.59000" y="7.20336"/>
+                <point x="2.64000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_15" arrow="none">
-              <geometryInfo x="4.34937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.67000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.34937" y="7.20336"/>
-                <point x="4.39937" y="7.20336"/>
+                <point x="2.67000" y="7.20336"/>
+                <point x="2.72000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_16" arrow="none">
-              <geometryInfo x="4.42937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.75000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.42937" y="7.20336"/>
-                <point x="4.47937" y="7.20336"/>
+                <point x="2.75000" y="7.20336"/>
+                <point x="2.80000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_17" arrow="none">
-              <geometryInfo x="4.50937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.83000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.50937" y="7.20336"/>
-                <point x="4.55937" y="7.20336"/>
+                <point x="2.83000" y="7.20336"/>
+                <point x="2.88000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_18" arrow="none">
-              <geometryInfo x="4.58937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.91000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.58937" y="7.20336"/>
-                <point x="4.63937" y="7.20336"/>
+                <point x="2.91000" y="7.20336"/>
+                <point x="2.96000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_19" arrow="none">
-              <geometryInfo x="4.66937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="2.99000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.66937" y="7.20336"/>
-                <point x="4.71937" y="7.20336"/>
+                <point x="2.99000" y="7.20336"/>
+                <point x="3.04000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_20" arrow="none">
-              <geometryInfo x="4.74937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.07000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.74937" y="7.20336"/>
-                <point x="4.79937" y="7.20336"/>
+                <point x="3.07000" y="7.20336"/>
+                <point x="3.12000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_21" arrow="none">
-              <geometryInfo x="4.82937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.15000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.82937" y="7.20336"/>
-                <point x="4.87937" y="7.20336"/>
+                <point x="3.15000" y="7.20336"/>
+                <point x="3.20000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_22" arrow="none">
-              <geometryInfo x="4.90937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.23000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.90937" y="7.20336"/>
-                <point x="4.95937" y="7.20336"/>
+                <point x="3.23000" y="7.20336"/>
+                <point x="3.28000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_23" arrow="none">
-              <geometryInfo x="4.98937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.31000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="4.98937" y="7.20336"/>
-                <point x="5.03937" y="7.20336"/>
+                <point x="3.31000" y="7.20336"/>
+                <point x="3.36000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_24" arrow="none">
-              <geometryInfo x="5.06937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.39000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.06937" y="7.20336"/>
-                <point x="5.11937" y="7.20336"/>
+                <point x="3.39000" y="7.20336"/>
+                <point x="3.44000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_25" arrow="none">
-              <geometryInfo x="5.14937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.47000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.14937" y="7.20336"/>
-                <point x="5.19937" y="7.20336"/>
+                <point x="3.47000" y="7.20336"/>
+                <point x="3.52000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_26" arrow="none">
-              <geometryInfo x="5.22937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.55000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.22937" y="7.20336"/>
-                <point x="5.27937" y="7.20336"/>
+                <point x="3.55000" y="7.20336"/>
+                <point x="3.60000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_27" arrow="none">
-              <geometryInfo x="5.30937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.63000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.30937" y="7.20336"/>
-                <point x="5.35937" y="7.20336"/>
+                <point x="3.63000" y="7.20336"/>
+                <point x="3.68000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_28" arrow="none">
-              <geometryInfo x="5.38937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.71000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.38937" y="7.20336"/>
-                <point x="5.43937" y="7.20336"/>
+                <point x="3.71000" y="7.20336"/>
+                <point x="3.76000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_29" arrow="none">
-              <geometryInfo x="5.46937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.79000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.46937" y="7.20336"/>
-                <point x="5.51937" y="7.20336"/>
+                <point x="3.79000" y="7.20336"/>
+                <point x="3.84000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_30" arrow="none">
-              <geometryInfo x="5.54937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.87000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.54937" y="7.20336"/>
-                <point x="5.59937" y="7.20336"/>
+                <point x="3.87000" y="7.20336"/>
+                <point x="3.92000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_31" arrow="none">
-              <geometryInfo x="5.62937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="3.95000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.62937" y="7.20336"/>
-                <point x="5.67937" y="7.20336"/>
+                <point x="3.95000" y="7.20336"/>
+                <point x="4.00000" y="7.20336"/>
               </points>
             </line>
             <line name="B_10_32" arrow="none">
-              <geometryInfo x="5.70937" y="7.20336" width="0.05000" height="0.00000"/>
+              <geometryInfo x="4.03000" y="7.20336" width="0.05000" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
-                <point x="5.70937" y="7.20336"/>
-                <point x="5.75937" y="7.20336"/>
+                <point x="4.03000" y="7.20336"/>
+                <point x="4.08000" y="7.20336"/>
               </points>
             </line>
-            <line name="B_10_33" arrow="none">
-              <geometryInfo x="5.78937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="5.78937" y="7.20336"/>
-                <point x="5.83937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_34" arrow="none">
-              <geometryInfo x="5.86937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="5.86937" y="7.20336"/>
-                <point x="5.91937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_35" arrow="none">
-              <geometryInfo x="5.94937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="5.94937" y="7.20336"/>
-                <point x="5.99937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_36" arrow="none">
-              <geometryInfo x="6.02937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.02937" y="7.20336"/>
-                <point x="6.07937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_37" arrow="none">
-              <geometryInfo x="6.10937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.10937" y="7.20336"/>
-                <point x="6.15937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_38" arrow="none">
-              <geometryInfo x="6.18937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.18937" y="7.20336"/>
-                <point x="6.23937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_39" arrow="none">
-              <geometryInfo x="6.26937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.26937" y="7.20336"/>
-                <point x="6.31937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_40" arrow="none">
-              <geometryInfo x="6.34937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.34937" y="7.20336"/>
-                <point x="6.39937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_41" arrow="none">
-              <geometryInfo x="6.42937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.42937" y="7.20336"/>
-                <point x="6.47937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_42" arrow="none">
-              <geometryInfo x="6.50937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.50937" y="7.20336"/>
-                <point x="6.55937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_43" arrow="none">
-              <geometryInfo x="6.58937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.58937" y="7.20336"/>
-                <point x="6.63937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_44" arrow="none">
-              <geometryInfo x="6.66937" y="7.20336" width="0.05000" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.66937" y="7.20336"/>
-                <point x="6.71937" y="7.20336"/>
-              </points>
-            </line>
-            <line name="B_10_45" arrow="none">
-              <geometryInfo x="6.74937" y="7.20336" width="0.00063" height="0.00000"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="57" childEdgePercent="53"/>
-              </advancedLayout>
-              <visualSettings linePattern="solid"/>
-              <points>
-                <point x="6.74937" y="7.20336"/>
-                <point x="6.75000" y="7.20336"/>
-              </points>
-            </line>
-            <field name="F_WORDS_GRD" source="CF_V_WORDS_GRD" minWidowLines="1" spacing="0" alignment="start">
-              <font face="Courier New" size="7"/>
-              <geometryInfo x="0.32288" y="7.35278" width="6.43750" height="0.51184"/>
-              <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
-                <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="43" childEdgePercent="50"/>
-              </advancedLayout>
-            </field>
             <field name="F_WORDS_EUR" source="CF_V_WORDS_EUR" minWidowLines="1" spacing="0" alignment="start">
               <font face="Courier New" size="7"/>
-              <geometryInfo x="0.32288" y="7.98621" width="6.43750" height="0.51184"/>
+              <geometryInfo x="0.32288" y="7.35278" width="6.43750" height="0.51184"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="28" childEdgePercent="35"/>
               </advancedLayout>
@@ -1468,27 +1280,31 @@ order by v.entry_id, a.seq]]>
               </line>
               <field name="F_PG_SUMS" source="CF_V_PG_SUMS" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="0.32288" y="9.40000" width="3.50000" height="0.15625"/>
+                <geometryInfo x="0.32288" y="9.40000" width="1.95000" height="0.15625"/>
               </field>
               <field name="F_PG_SUMS_D" source="CS_PG_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="3.91016" y="9.40000" width="1.30920" height="0.15625"/>
+                <geometryInfo x="2.32000" y="9.40000" width="0.88000" height="0.15625"/>
               </field>
               <field name="F_PG_SUMS_C" source="CS_PG_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="5.33191" y="9.40000" width="1.30920" height="0.15625"/>
+                <geometryInfo x="3.20000" y="9.40000" width="0.88000" height="0.15625"/>
               </field>
               <field name="F_RUN_SUMS" source="CF_V_RUN_SUMS" minWidowLines="1" spacing="0" alignment="start">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="0.32288" y="9.60000" width="3.50000" height="0.15625"/>
+                <geometryInfo x="0.32288" y="9.60000" width="1.95000" height="0.15625"/>
               </field>
               <field name="F_RUN_SUMS_D" source="CS_RUN_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="3.91016" y="9.60000" width="1.30920" height="0.15625"/>
+                <geometryInfo x="4.08000" y="9.60000" width="0.88000" height="0.15625"/>
               </field>
               <field name="F_RUN_SUMS_C" source="CS_RUN_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                 <font face="Courier New" size="7" bold="yes"/>
-                <geometryInfo x="5.33191" y="9.60000" width="1.30920" height="0.15625"/>
+                <geometryInfo x="4.96000" y="9.60000" width="0.88000" height="0.15625"/>
+              </field>
+              <field name="F_RUN_SUMS_B" source="CS_RUN_BAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+                <font face="Courier New" size="7" bold="yes"/>
+                <geometryInfo x="5.84000" y="9.60000" width="0.88000" height="0.15625"/>
               </field>
             </frame>
             <field name="F_BOOKED" source="CF_V_BOOKED" minWidowLines="1" spacing="0" alignment="start">
@@ -1511,14 +1327,21 @@ order by v.entry_id, a.seq]]>
             </field>
             <field name="F_TO_CARRY_D" source="CS_RUN_DEBIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
               <font face="Courier New" size="7" bold="yes"/>
-              <geometryInfo x="3.91016" y="6.68700" width="1.30920" height="0.12500"/>
+              <geometryInfo x="4.08000" y="6.68700" width="0.88000" height="0.12500"/>
               <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
               </advancedLayout>
             </field>
             <field name="F_TO_CARRY_C" source="CS_RUN_CREDIT" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
               <font face="Courier New" size="7" bold="yes"/>
-              <geometryInfo x="5.33191" y="6.68700" width="1.30920" height="0.12500"/>
+              <geometryInfo x="4.96000" y="6.68700" width="0.88000" height="0.12500"/>
+              <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
+                <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
+              </advancedLayout>
+            </field>
+            <field name="F_TO_CARRY_B" source="CS_RUN_BAL" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+              <font face="Courier New" size="7" bold="yes"/>
+              <geometryInfo x="5.84000" y="6.68700" width="0.88000" height="0.12500"/>
               <advancedLayout printObjectOnPage="allButLastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" childEdgeType="left" parentEdgePercent="7" childEdgePercent="7"/>
               </advancedLayout>
@@ -1786,19 +1609,35 @@ begin
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_h_eurformula" returnType="character">
+    <function name="cf_v_h_debitformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_h_eurformula return Char is
+      <![CDATA[function cf_v_h_debitformula return Char is
 begin
-  return bk_report.voucher_text('H_EUR', :ENTRY_ID);
+  return bk_report.voucher_text('H_DEBIT', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
-    <function name="cf_v_h_drxformula" returnType="character">
+    <function name="cf_v_h_creditformula" returnType="character">
       <textSource>
-      <![CDATA[function cf_v_h_drxformula return Char is
+      <![CDATA[function cf_v_h_creditformula return Char is
 begin
-  return bk_report.voucher_text('H_DRX', :ENTRY_ID);
+  return bk_report.voucher_text('H_CREDIT', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_proodformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_proodformula return Char is
+begin
+  return bk_report.voucher_text('H_PROOD', :ENTRY_ID);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_v_h_balformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_v_h_balformula return Char is
+begin
+  return bk_report.voucher_text('H_BAL', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
@@ -1807,14 +1646,6 @@ end;]]>
       <![CDATA[function cf_v_totalformula return Char is
 begin
   return bk_report.voucher_text('TOTAL', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="cf_v_words_grdformula" returnType="character">
-      <textSource>
-      <![CDATA[function cf_v_words_grdformula return Char is
-begin
-  return bk_report.voucher_text('WORDS_GRD', :ENTRY_ID);
 end;]]>
       </textSource>
     </function>
