@@ -2,6 +2,23 @@
 --   sqlplus bank/<password>@FREEPDB1 @UNINSTALL.sql
 set feedback off
 whenever sqlerror continue
+-- the payroll (its rows read accounts and entries of the bank: first)
+drop view if exists py_payslip_v;
+drop view if exists py_check;
+drop package if exists py_core;
+drop table if exists py_result purge;
+drop table if exists py_run_emp purge;
+drop table if exists py_run_input purge;
+drop table if exists py_run purge;
+drop table if exists py_contract purge;
+drop table if exists py_employee purge;
+drop table if exists py_employer purge;
+drop table if exists py_type_item purge;
+drop table if exists py_type purge;
+drop table if exists py_item purge;
+drop table if exists py_tax_reduction purge;
+drop table if exists py_tax_scale purge;
+drop table if exists py_param purge;
 drop package if exists bk_rag;
 drop table if exists bk_ai_question_src purge;
 drop table if exists bk_ai_question purge;
