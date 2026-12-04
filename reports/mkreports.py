@@ -769,10 +769,9 @@ def build_voucher():
         + ([('childEdgePercent', ce)] if ce is not None else []))
     # (the total under the debit and the credit -- equal; the rule to the dashes over them, the dashes under them from
     # «! ΣΥΝΟΛΟ»; no drachmas: no total, no words of them)
-    out += vline('B_26', M1_X, B26_Y, X_DEB - M1_X, p2, on=LAST, anchor=A(23, 39))
-    # (the dashes at the height of the rule, one line with it, and anchored by the same edge, its top: by their bottom
-    # they were still lower than it in the PDF -- the bottom of a rule is its top and its width)
-    out += vdashes('B_8', X_DEB, B26_Y, 2 * VW, p2, on=LAST, anchor=A(73, 22))
+    # (the rule over the total one, solid, to the end of the credit: the dashes over the amounts of PAY_40, B_8, as
+    # rules of their own were lower than it in the PDF, whatever their height and their anchor -- a step)
+    out += vline('B_26', M1_X, B26_Y, X_CRE + VW - M1_X, p2, on=LAST, anchor=A(23, 39))
     out += vtextobj('B_9', '!', X_XP - 0.42000, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
     out += t('F_TOTAL', 'TOTAL', X_XP - 0.27000, 6.97913, 0.60000, on=LAST, anchor=A(64, None, 'left'))
     out += vfield('F_TOTAL_EUR', 'TOTAL', X_DEB, 6.97913, VW, 0.13843, p2, align='end', mask=VMONEY,
