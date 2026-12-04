@@ -144,9 +144,9 @@ def base_formulas():
 
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
-    # the regular 34 items (7 of the sickness, 7 of the maternity, 7 of the leave), the overtime 10, the rest 9,
-    # the severance pay 12
-    assert [len(by_type[t]) for t in range(1, 8)] == [34, 10, 9, 9, 9, 9, 12]
+    # the regular 34 items (7 of the sickness, 7 of the maternity, 7 of the leave), the overtime 10, the rest 9
+    # (the leave allowance 10: its days of leave), the severance pay 12
+    assert [len(by_type[t]) for t in range(1, 8)] == [34, 10, 9, 9, 9, 10, 12]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -178,9 +178,9 @@ def test_the_formulas_of_the_base():
     # exempt from ΕΦΚΑ: the increases, of a full time employee
     assert by_type[1][210] == "[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END"
     assert by_type[2][210] == "[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] ELSE 0 END"
-    # the gifts with their increase, Easter and the leave allowance half a salary
+    # the gifts with their increase, Easter half a salary, the leave allowance the pay of the days of leave
     assert "(1 + P('DORA_PROS'))" in by_type[4][140] and "SALARY / 2" in by_type[5][150]
-    assert "(1 + P('DORA_PROS'))" in by_type[5][150] and by_type[6][160] == "ROUND(SALARY / 2 * IN('RATIO', 1), 2)"
+    assert "(1 + P('DORA_PROS'))" in by_type[5][150] and by_type[6][160].startswith("ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'),")
     for p in ("('EFKA_ERG', 0.1337", "('EFKA_ERGOD', 0.2179", "('EFKA_CEIL', 7761.94", "('BONUS_TAX', 0.25",
               "('DORA_PROS', 0.04166", "('UE_PCT', 0.2,", "('OVT_PCT', 0.4,", "('OVT_PCT2', 0.6,",
               "('OVT_LIMIT', 150,", "('FULL_TIME_HOURS', 40,", "('SEP_TAX', 0.2,", "('REG_MONTHS', 12,"):
@@ -708,3 +708,19 @@ def test_the_leave_carried_over():
     c = read('PY_CORE.sql')
     assert "elsif regexp_like(b(i), '^:L_[0-9]+$') and not v.exists(b(i)) then" in c
     assert "x.month <= nvl(to_number(regexp_substr(b(i), '^:K([0-9]+)_', 1, 1, null, 1)), 12)" in c
+
+
+def leave_allowance(salary, days, days_week=5, ratio=1):
+    """the item 160 of type 6 (PY_BASE), by hand"""
+    return round(min(salary * 0.5, salary / 25 * days * 6 / days_week) * ratio, 2)
+
+
+def test_the_leave_allowance():
+    """a whole year (22 days of 5, 26.4 of 6): half the salary; hired on 1/7 (10 days of 5: 12 of 6) 12/25 of it"""
+    assert leave_allowance(1000, leave_days(3, 12, 2)) == 500
+    assert leave_allowance(1000, leave_days(1, 6, 0)) == 480
+    assert leave_allowance(1000, leave_days(1, 6, 0, days_week=6), days_week=6) == 480
+    assert leave_allowance(1000, leave_days(1, 3, 0)) == 240
+    b = read('PY_BASE.sql')
+    assert "(6, 160, q'[ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [610] * 6 / C('DAYS_WEEK', 5))" in b
+    assert b.count("q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY,") == 2       # (610 in types 1 and 6)
