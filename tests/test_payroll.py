@@ -16,7 +16,7 @@ def read(name):
 
 
 WORDS = ('ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|FMY_AVG|FMY')
+         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY')
 
 
 def allowed(formula):
@@ -43,7 +43,9 @@ def test_the_steps_of_the_check_are_those_of_the_package():
               "instr(f, '--') > 0 or instr(f, '/*') > 0 or instr(f, ';') > 0"):
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
-    assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|FMY_AVG|FMY)'" in body
+    assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY)'" in body
+    sq = s[s.rindex('  function to_sql('):]
+    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR)'" in sq[:sq.index('\n  end;')]
     assert "'([^A-Z0-9_]|$)', '\\1 \\3'" in body
     # (no lookahead: Oracle has none)
     assert '(?=' not in s
@@ -113,44 +115,98 @@ def test_the_scale_of_2026():
     assert fmy(annual, 2) == round(900 + 0.16 * (annual - 10000) - (1120 - 0.02 * (annual - 12000)), 2)
 
 
-def test_the_formulas_of_the_base():
+def base_formulas():
     s = read('PY_BASE.sql')
-    rows = re.findall(r"^  \((\d+), (\d+), q'\[(.*)\]'\)", s, re.M)
-    # (6 types of 8 items; the regular 2 more: the increase of the night and of the Sundays)
-    assert len(rows) == 6 * 8 + 2
+    ins = s[s.index('insert into py_type_item'):s.index('-- (the formulas of before')]
     by_type = {}
-    for t, i, f in rows:
-        assert allowed(f), f
+    for t, i, f in re.findall(r"^  \((\d+), (\d+), q'\[(.*)\]'\)", ins, re.M):
         by_type.setdefault(int(t), {})[int(i)] = f
+    return s, by_type
+
+
+def test_the_formulas_of_the_base():
+    s, by_type = base_formulas()
+    # the regular 13 items, the overtime 10, the rest 9
+    assert [len(by_type[t]) for t in range(1, 7)] == [13, 10, 9, 9, 9, 9]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
+        for f in items.values():
+            assert allowed(f), f
         # each reads items of its own type, in an order with no circle (as py_core.check_type)
-        done, order = set(), []
+        done = set()
         while len(done) < len(items):
             ready = [i for i, f in items.items() if i not in done
                      and all(int(r) in done for r in re.findall(r'\[(\d+)\]', f))]
             assert ready, (t, items)
             done |= set(ready)
-            order += ready
         for f in items.values():
             assert all(int(r) in items for r in re.findall(r'\[(\d+)\]', f))
-        # the net: its earnings less its deductions
+        # the net: its earnings less its deductions; the ΕΦΚΑ on the insured earnings (210)
         earn = [i for i in items if kinds[i] == 'E']
         ded = [i for i in items if kinds[i] == 'D']
         assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
         assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
-        assert len(earn) == (3 if t == 1 else 1)
-    # the tax of each type: by the scale (1), 25% (bonus), the average rate of the scale (the rest)
+        assert len(earn) == (4 if t == 1 else 1)
+        assert '[210]' in items[310] and '[210]' in items[320]
+    # the tax of each type: by the scale (1), 20% apart (overtime), 25% (bonus), the gifts on the income of the year
     assert by_type[1][400] == "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)"
+    assert by_type[2][400] == "ROUND([350] * P('SEP_TAX'), 2)"
     assert by_type[3][400] == "ROUND([350] * P('BONUS_TAX'), 2)"
-    for t in (2, 4, 5, 6):
-        assert 'FMY_AVG(' in by_type[t][400]
+    for t in (4, 5, 6):
+        assert by_type[t][400].startswith("ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG'))"
+                                          " * P('REG_MONTHS') + [350]) - FMY(")
+    # exempt from ΕΦΚΑ: the increases, of a full time employee
+    assert by_type[1][210] == "[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END"
+    assert by_type[2][210] == "[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] ELSE 0 END"
     # the gifts with their increase, Easter and the leave allowance half a salary
     assert "(1 + P('DORA_PROS'))" in by_type[4][140] and "SALARY / 2" in by_type[5][150]
     assert "(1 + P('DORA_PROS'))" in by_type[5][150] and by_type[6][160] == "ROUND(SALARY / 2 * IN('RATIO', 1), 2)"
     for p in ("('EFKA_ERG', 0.1337", "('EFKA_ERGOD', 0.2179", "('EFKA_CEIL', 7761.94", "('BONUS_TAX', 0.25",
-              "('DORA_PROS', 0.04166"):
+              "('DORA_PROS', 0.04166", "('UE_PCT', 0.2,", "('OVT_PCT', 0.4,", "('OVT_PCT2', 0.6,",
+              "('OVT_LIMIT', 150,", "('FULL_TIME_HOURS', 40,", "('SEP_TAX', 0.2,", "('REG_MONTHS', 12,"):
         assert p in s, p
+    # the formulas of before, where nobody changed them: to these
+    old = s[s.index('-- (the formulas of before'):s.index('-- each type checked')]
+    for t, i, o, n in re.findall(r"^  \((\d+), (\d+), q'\[(.*?)\]', q'\[(.*)\]'\)", old, re.M):
+        assert n == by_type[int(t)][int(i)] and o != n
+    assert 'formula = u.old_f' in old
+
+
+def overtime(salary, ue, h, before, weekly=40):
+    """the formulas 110 and 115, by hand: the hourly wage salary / 25 x 6 / hours of the week; υπερεργασία +20%,
+    overtime +40% up to 150 hours of the year, +60% over it"""
+    w = salary / 25 * 6 / weekly
+    lim = max(0, 150 - before)
+    return (round(w * (ue * 1.2 + min(h, lim) * 1.4 + max(0, h - lim) * 1.6), 2),
+            round(w * (ue * .2 + min(h, lim) * .4 + max(0, h - lim) * .6), 2))
+
+
+def test_the_overtime_of_the_law():
+    # 1.850 € a month, 40 hours: hourly 11,10; 10 hours of overtime +40%: 155,40, its increase 44,40
+    assert overtime(1850, 0, 10, 0) == (155.40, 44.40)
+    # 5 of υπερεργασία too: 5 x 13,32 = 66,60 more
+    assert overtime(1850, 5, 10, 0) == (222.00, 55.50)
+    # 145 of the year before: 5 at +40%, 5 at +60%
+    assert overtime(1850, 0, 10, 145) == (round(11.1 * (5 * 1.4 + 5 * 1.6), 2), round(11.1 * (5 * .4 + 5 * .6), 2))
+    # paid apart: ΕΦΚΑ only on the hourly wage (a full time employee), 20% of what is left
+    pay, inc = overtime(1850, 0, 10, 0)
+    efka = round(min(pay - inc, 7761.94) * 0.1337, 2)
+    assert efka == 14.84
+    tax = round((pay - efka) * 0.2, 2)
+    assert (tax, round(pay - efka - tax, 2)) == (28.11, 112.45)
+
+
+def test_a_gift_on_the_income_of_the_year():
+    """the Christmas gift of 1.200 €, no children: its tax that of the scale on the regular taxable of 12 months with
+    it, less that without it"""
+    gift = round(1200 * (1 + 0.04166), 2)
+    efka = round(gift * 0.1337, 2)
+    taxable = round(gift - efka, 2)
+    a = (1200 - 1200 * 0.1337) * 12
+    tax = round(fmy(a + taxable) - fmy(a), 2)
+    # (12.474,72 a year: in the band of 20%, its reduction less 2% of what is over 12.000 -- 22% of the gift)
+    assert tax == round(taxable * 0.22, 2)
+    assert fmy(a + taxable) - fmy(a) > taxable * fmy(a + taxable) / (a + taxable)
 
 
 def hours(shifts, frm, to, kind, nf=22, nt=6):

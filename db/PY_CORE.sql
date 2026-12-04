@@ -7,6 +7,8 @@
 --                          CHILDREN its children
 --   WORKED_HOURS, NIGHT_HOURS, SUNDAY_HOURS
 --                          its hours of the month of the run (PY_TIME): all, of the night, of Sundays
+--   OVT_HOURS_YEAR         its hours of overtime of the year before this run (input HOURS of its runs of the year
+--                          calculated or paid before it: the limit of the year, P('OVT_LIMIT'))
 --   P('EFKA_ERG')          a parameter of the year of the run (PY_PARAM)
 --   IN('HOURS'), IN('RATIO', 1)
 --                          what the run gives the employee (PY_RUN_INPUT); not given: 0, or the number after it
@@ -138,7 +140,7 @@ create or replace package body py_core as
     -- (twice: two words one after the other share the character between them)
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-                             || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|FMY_AVG|FMY)'
+                             || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY)'
                              || '([^A-Z0-9_]|$)', '\1 \3');
     end loop;
     f := regexp_replace(f, '[0-9]+(\.[0-9]+)?', ' ');
@@ -161,7 +163,8 @@ create or replace package body py_core as
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY_AVG\(', '\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY\(', '\1py_core.fmy_of(:YEAR, :CHILDREN, ');
     for w in 1 .. 2 loop
-      f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS)'
+      f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS'
+                             || '|OVT_HOURS_YEAR)'
                              || '([^A-Z0-9_]|$)', '\1:\2\3');
     end loop;
     return f;
@@ -525,6 +528,12 @@ create or replace package body py_core as
                                       add_months(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), 1), 'N');
       v(':SUNDAY_HOURS') := time_hours(e.employee_id, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'),
                                        add_months(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), 1), 'S');
+      -- its overtime of the year before this run (its runs of the year calculated or paid before it)
+      select nvl(sum(i.value), 0) into a
+      from py_run_input i join py_run x on x.id = i.run_id
+      where i.employee_id = e.employee_id and i.name = 'HOURS' and x.year = r.year and x.id <> p_run_id
+        and x.status in ('C', 'P') and (x.month < r.month or (x.month = r.month and x.id < p_run_id));
+      v(':OVT_HOURS_YEAR') := a;
       for i in (select name, value from py_run_input where run_id = p_run_id and employee_id = e.employee_id) loop
         v(':N_' || i.name) := i.value;
       end loop;
