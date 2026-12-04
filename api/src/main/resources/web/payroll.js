@@ -457,7 +457,9 @@ async function run(id) {
       !paid ? h('button', { class: 'primary', onclick: () => act('calculate', {}, 'Υπολογίστηκε') }, r.status === 'C' ? 'Υπολογισμός ξανά' : 'Υπολογισμός') : null,
       m && r.status === 'C' ? h('button', { onclick: () => {
         if (confirm('Πληρωμή: τα καθαρά (' + money(r.net) + ') από τον λογαριασμό του εργοδότη στους λογαριασμούς των εργαζομένων. Μετά δεν αλλάζει.')) act('pay', {}, 'Πληρώθηκε');
-      } }, 'Πληρωμή') : null),
+      } }, 'Πληρωμή') : null,
+      r.status !== 'O' && r.employees.some((e) => e.payslip.length)
+        ? h('button', { onclick: () => window.print(), title: 'Εκτύπωση ή «Αποθήκευση ως PDF»: ένα εκκαθαριστικό ανά σελίδα' }, '🖨 PDF εκκαθαριστικών') : null),
     Object.keys(tot).length ? h('div', null, h('h3', null, 'Σύνολα'),
       table(['Στοιχείο', 'Είδος', '#Ποσό'], Object.entries(tot).sort((a, b) => a[1].order - b[1].order)
         .map(([code, t]) => h('tr', null, td(code + ' ' + t.descr), td(KIND[t.kind] || t.kind), tdn(money(t.amount)))))) : null));
@@ -465,7 +467,7 @@ async function run(id) {
   // the inputs of the month (IN('...') of the formulas): while not paid
   if (!paid && r.employees.length) {
     const list = h('datalist', { id: 'inputs' }, Object.entries(INPUTS).map(([k, v]) => h('option', { value: k }, v)));
-    box.append(h('div', { class: 'card' }, h('h3', null, 'Είσοδοι του μήνα'),
+    box.append(h('div', { class: 'card noprint' }, h('h3', null, 'Είσοδοι του μήνα'),
       h('p', { class: 'muted' }, 'Ό,τι δίνει ο μήνας σε έναν εργαζόμενο: ώρες υπερωρίας (HOURS), υπερεργασίας (HOURS_UE), ποσό bonus (AMOUNT), αναλογία δώρου (RATIO), ημέρες ασθένειας (SICK_D3, SICK_D, SICK_D16) ή όποιο άλλο διαβάζουν οι φόρμουλες. Μετά: υπολογισμός.'),
       list,
       form([
@@ -484,7 +486,8 @@ async function run(id) {
   // each employee: its inputs, its payslip
   for (const e of r.employees) {
     const net = e.payslip.find((p) => String(p.item_code) === String(r.net_item));
-    box.append(h('div', { class: 'card' },
+    box.append(h('div', { class: 'card slip' },
+      h('p', { class: 'printonly' }, r.employer + ' · ' + r.type + ' · ' + period(r.year, r.month)),
       h('div', { class: 'row' }, h('h3', null, e.name), h('span', { class: 'muted' }, net ? 'Καθαρά ' + money(net.amount) : ''),
         e.entry_id ? h('span', { class: 'badge O' }, 'πληρώθηκε · εγγραφή ' + e.entry_id) : null),
       e.inputs.length ? h('p', null, e.inputs.map((i) => h('span', { class: 'badge mono' }, (INPUTS[i.name] || i.name) + ': ' + num(i.value, 4)))) : null,
