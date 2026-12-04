@@ -462,3 +462,36 @@ def test_the_formulas_from_a_day():
     # (no other order of the items than that of formulas_at: no ORDER BY SEQ of the type in calculate)
     calc = c[c.index('  procedure calculate('):]
     assert 'order by seq' not in calc[:calc.index('\n  end;')]
+
+
+def test_a_model_copied_exported_imported_and_a_formula_tried():
+    """a model: copied to a new one (its types + an offset, all their formulas, checked); exported whole as JSON and
+    imported in another database (a new model, its items added if missing, all or nothing: one request, one
+    transaction); a formula tried on an employee in a month -- a savepoint, nothing kept"""
+    c = read('PY_CORE.sql')
+    assert c.count('procedure copy_model(p_from number, p_to number, p_descr varchar2, p_type_offset number)') == 2
+    assert c.count('procedure add_formula(p_type_code number, p_item_code number, p_formula varchar2, '
+                   'p_valid_from date)') == 2
+    body = c[c.rindex('  procedure copy_model('):]
+    body = body[:body.index('\n  end;')]
+    for f in ('new_model(p_to, p_descr);', 'from py_model_param where model_code = p_from;',
+              'from py_lookup where model_code = p_from;', 'from py_scale where model_code = p_from;',
+              'new_type(t.code + nvl(p_type_offset, 0), t.descr, p_to, t.net_item);',
+              'check_type(t.code + nvl(p_type_offset, 0));'):
+        assert f in body, f
+    src = os.path.join(HERE, '..', 'api', 'src', 'main', 'java', 'bk', 'api')
+    j = open(os.path.join(src, 'Payroll.java'), encoding='utf-8').read()
+    assert 'static final String FORMAT = "bank-payroll-model/1";' in j
+    for f in ('py_core.copy_model(?, ?, ?, ?)', 'py_core.add_formula(?, ?, ?, ?)', 'py_core.new_item(?, ?, ?)',
+              'py_core.set_model_param(?, ?, ?, ?, ?, ?)', 'py_core.set_lookup(?, ?, ?, ?, ?, ?, ?)',
+              'py_core.set_scale(?, ?, ?, ?, ?, ?, ?)', 'py_core.check_type(?)'):
+        assert f in j, f
+    # the formulas of an import: all in, then each type checked (one reads another of its own: not before it is in)
+    imp = j[j.index('static Map<String, Object> importModel('):j.index('static Map<String, Object> tryFormula(')]
+    assert imp.index('py_core.add_formula') < imp.index('py_core.check_type(?)')
+    # a formula tried: under a savepoint, rolled back in finally (nothing kept, an error or not)
+    t = j[j.index('static Map<String, Object> tryFormula('):]
+    t = t[:t.index('\n    }\n')]
+    assert 'java.sql.Savepoint sp = c.setSavepoint();' in t and 'finally {\n            c.rollback(sp);' in t
+    assert t.index('setSavepoint') < t.index('py_core.set_formula') < t.index('py_core.calculate')
+    assert 'py_core.pay' not in t

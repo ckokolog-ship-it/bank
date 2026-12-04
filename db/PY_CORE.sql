@@ -46,6 +46,9 @@ create or replace package py_core as
   procedure set_scale(p_model number, p_name varchar2, p_year number, p_key number, p_band_from number, p_rate number,
                       p_descr varchar2 default null);
   procedure new_model(p_code number, p_descr varchar2);
+  -- a model copied to a new one: its parameters, tables, scales, its types (their codes + p_type_offset) with all
+  -- their formulas (each day of them), checked; the new one then changed on its own
+  procedure copy_model(p_from number, p_to number, p_descr varchar2, p_type_offset number);
   procedure set_model_param(p_model number, p_name varchar2, p_year number, p_value number, p_descr varchar2 default null,
                             p_source varchar2 default null);
   procedure set_lookup(p_model number, p_name varchar2, p_year number, p_key1 number, p_key2 number, p_value number,
@@ -62,6 +65,8 @@ create or replace package py_core as
   procedure check_formula(p_formula varchar2);
   procedure check_type(p_type_code number);
   procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2, p_valid_from date default null);
+  -- a formula put as it is (checked alone, not its type: py_core.check_type after all of them -- a model loaded)
+  procedure add_formula(p_type_code number, p_item_code number, p_formula varchar2, p_valid_from date);
   -- the items of a type on a day (those with a formula then)
   function type_items(p_type_code number, p_day date) return number;
   -- the runs: opened (the employees of the employer with a contract in the month), what they are given,
@@ -469,6 +474,20 @@ create or replace package body py_core as
     end loop;
   end;
 
+  procedure add_formula(p_type_code number, p_item_code number, p_formula varchar2, p_valid_from date) is
+  begin
+    if p_formula is not null then
+      check_formula(p_formula);
+    end if;
+    merge into py_type_item t
+    using (select p_type_code type_code, p_item_code item_code, nvl(trunc(p_valid_from), date '2000-01-01') valid_from
+           from dual) s
+    on (t.type_code = s.type_code and t.item_code = s.item_code and t.valid_from = s.valid_from)
+    when matched then update set t.formula = p_formula, t.seq = null
+    when not matched then insert (type_code, item_code, valid_from, formula)
+      values (s.type_code, s.item_code, s.valid_from, p_formula);
+  end;
+
   -- a formula of an item of a type from a day on (no day: the last one of the item, or from always); no formula: the
   -- item out of the type from that day (no day: out of it, all its formulas)
   procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2, p_valid_from date default null) is
@@ -525,6 +544,24 @@ create or replace package body py_core as
   exception
     when dup_val_on_index then
       fail(52, 'Υπάρχει ήδη το μοντέλο ' || p_code);
+  end;
+
+  procedure copy_model(p_from number, p_to number, p_descr varchar2, p_type_offset number) is
+  begin
+    model_ok(p_from);
+    new_model(p_to, p_descr);
+    insert into py_model_param (model_code, name, year, value, descr, source)
+    select p_to, name, year, value, descr, source from py_model_param where model_code = p_from;
+    insert into py_lookup (model_code, name, year, key1, key2, value, descr)
+    select p_to, name, year, key1, key2, value, descr from py_lookup where model_code = p_from;
+    insert into py_scale (model_code, name, year, key1, band_from, rate, descr)
+    select p_to, name, year, key1, band_from, rate, descr from py_scale where model_code = p_from;
+    for t in (select code, descr, net_item from py_type where model_code = p_from order by code) loop
+      new_type(t.code + nvl(p_type_offset, 0), t.descr, p_to, t.net_item);
+      insert into py_type_item (type_code, item_code, valid_from, formula)
+      select t.code + nvl(p_type_offset, 0), item_code, valid_from, formula from py_type_item where type_code = t.code;
+      check_type(t.code + nvl(p_type_offset, 0));
+    end loop;
   end;
 
   procedure set_model_param(p_model number, p_name varchar2, p_year number, p_value number, p_descr varchar2 default null,

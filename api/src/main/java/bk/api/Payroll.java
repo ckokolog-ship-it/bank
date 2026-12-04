@@ -18,6 +18,12 @@ import java.util.Map;
  * <pre>
  *   GET  /api/payroll/models                      the models of payroll (their types, employers)
  *   POST /api/payroll/models {code, descr}        a new one (M)
+ *   POST /api/payroll/models/{code}/copy {code, descr, type_offset}   a copy: its parameters, tables, scales, its
+ *                                                 types (their codes + type_offset) and all their formulas (M)
+ *   GET  /api/payroll/models/{code}/export        the model whole as JSON (to another database: import)
+ *   POST /api/payroll/models/import {...the export..., as_code, as_descr, type_offset}   a model from its JSON: a
+ *                                                 new one (its items added if missing, the parameters it reads its
+ *                                                 own), all or nothing (M)
  *   GET  /api/payroll/models/{code}/params?year=  its own parameters (over those of all)
  *   POST /api/payroll/models/{code}/params {name, year, value, descr, source}   (M)
  *   GET  /api/payroll/models/{code}/lookups?name=&year=   its tables of values (T of the formulas)
@@ -32,6 +38,9 @@ import java.util.Map;
  *   POST /api/payroll/types/{code}/items/{item} {formula, valid_from}   a formula from a day on (no day: its last
  *                                                 one; no formula: the item out from the day, or out of the type):
  *                                                 checked, the order again (M)
+ *   POST /api/payroll/types/{code}/items/{item}/try {formula, valid_from, employee_id, year, month, inputs: {NAME:
+ *                                                 value}}   a formula tried on an employee in a month: its payslip
+ *                                                 with it -- nothing kept (M)
  *   GET  /api/payroll/params?year=                the parameters of a year (the last of each up to it), their source
  *   POST /api/payroll/params {name, year, value, descr, source}   a parameter of a year (M)
  *   GET  /api/payroll/employers                   POST /api/payroll/employers {name, afm, account, model} (M)
@@ -95,6 +104,10 @@ final class Payroll {
                             Http.text(in, "descr", true), Http.decimal(in, "model", null),
                             Http.decimal(in, "net_item", new BigDecimal(900)));
                     return types(c, Http.decimal(in, "model", null));
+                }
+                if (!get && p.length == 6 && "items".equals(p[3]) && "try".equals(p[5])) {
+                    need(u);
+                    return tryFormula(c, Http.id(p[2]), Http.id(p[4]), in);
                 }
                 if (!get && p.length == 5 && "items".equals(p[3])) {
                     need(u);
@@ -212,10 +225,23 @@ final class Payroll {
                     Http.text(in, "descr", true));
             return Db.rows(c, cols + " order by m.code");
         }
+        if (!get && p.length == 3 && "import".equals(p[2])) {
+            need(u);
+            return importModel(c, in);
+        }
         if (p.length != 4) {
             throw new Http.Fail(404, "not_found", "Δεν υπάρχει αυτή η κλήση");
         }
         long m = Http.id(p[2]);
+        if (get && "export".equals(p[3])) {
+            return exportModel(c, m);
+        }
+        if (!get && "copy".equals(p[3])) {
+            need(u);
+            Db.exec(c, "begin py_core.copy_model(?, ?, ?, ?); end;", m, Http.decimal(in, "code", null),
+                    Http.text(in, "descr", true), Http.decimal(in, "type_offset", null));
+            return Db.rows(c, cols + " order by m.code");
+        }
         if ("params".equals(p[3])) {
             if (!get) {
                 need(u);
@@ -263,6 +289,167 @@ final class Payroll {
                     m, vn, vn, vy, vy);
         }
         throw new Http.Fail(404, "not_found", "Δεν υπάρχει αυτή η κλήση");
+    }
+
+    /** the format of an export (its version: import refuses another) */
+    static final String FORMAT = "bank-payroll-model/1";
+
+    /**
+     * A model whole: its items (those its formulas read or pay), the parameters it reads (its own, and those of all
+     * its formulas read: P('X')), its tables, scales, types and all their formulas (each day of them).
+     */
+    static Map<String, Object> exportModel(Connection c, long m) throws SQLException {
+        Map<String, Object> model = Db.row(c, "select code, descr from py_model where code = ?", m);
+        if (model == null) {
+            throw new Http.Fail(404, "not_found", "Δεν υπάρχει μοντέλο " + m);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("format", FORMAT);
+        r.put("model", model);
+        r.put("items", Db.rows(c, "select code, descr, kind from py_item i where exists (select 1 from py_type_item ti "
+                + "join py_type t on t.code = ti.type_code where t.model_code = ? and ti.item_code = i.code) "
+                + "or exists (select 1 from py_type t where t.model_code = ? and t.net_item = i.code) order by code",
+                m, m));
+        // (its own, then those of all it reads that it has not)
+        r.put("params", Db.rows(c, "select name, year, value, descr, source from py_model_param where model_code = ? "
+                + "union all select p.name, p.year, p.value, p.descr, p.source from py_param p "
+                + "where not exists (select 1 from py_model_param x where x.model_code = ? and x.name = p.name) "
+                + "and exists (select 1 from py_type_item ti join py_type t on t.code = ti.type_code "
+                + "where t.model_code = ? and instr(upper(ti.formula), 'P(''' || p.name || ''')') > 0) "
+                + "order by 1, 2", m, m, m));
+        r.put("lookups", Db.rows(c, "select name, year, key1, key2, value, descr from py_lookup where model_code = ? "
+                + "order by name, year, key1, key2", m));
+        r.put("scales", Db.rows(c, "select name, year, key1 key, band_from, rate, descr from py_scale "
+                + "where model_code = ? order by name, year, key1, band_from", m));
+        List<Map<String, Object>> types = Db.rows(c, "select code, descr, net_item from py_type where model_code = ? "
+                + "order by code", m);
+        for (Map<String, Object> t : types) {
+            t.put("formulas", Db.rows(c, "select item_code item, valid_from, formula from py_type_item "
+                    + "where type_code = ? order by valid_from, item_code", t.get("code")));
+        }
+        r.put("types", types);
+        return r;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Map<String, Object> in, String name) {
+        Object v = in.get(name);
+        if (v == null) {
+            return List.of();
+        }
+        if (!(v instanceof List<?> l) || l.stream().anyMatch(x -> !(x instanceof Map))) {
+            throw new Http.Fail(400, "bad_json", name + ": a list of objects");
+        }
+        return (List<Map<String, Object>>) l;
+    }
+
+    /** a model from its export: a new one (as_code, as_descr; its types + type_offset), all or nothing */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> importModel(Connection c, Map<String, Object> in) throws SQLException {
+        if (!FORMAT.equals(in.get("format"))) {
+            throw new Http.Fail(400, "bad_format", "format: " + FORMAT + " (μια εξαγωγή μοντέλου)");
+        }
+        Map<String, Object> model = in.get("model") instanceof Map<?, ?> mm ? (Map<String, Object>) mm : Map.of();
+        BigDecimal code = Http.decimal(in, "as_code", Http.decimal(model, "code", null));
+        String descr = Http.text(in, "as_descr", false);
+        BigDecimal offset = Http.decimal(in, "type_offset", BigDecimal.ZERO);
+        Db.exec(c, "begin py_core.new_model(?, ?); end;", code,
+                descr != null ? descr : Http.text(model, "descr", true));
+        for (Map<String, Object> i : list(in, "items")) {
+            Map<String, Object> old = Db.row(c, "select kind from py_item where code = ?", Http.decimal(i, "code", null));
+            if (old == null) {
+                Db.exec(c, "begin py_core.new_item(?, ?, ?); end;", Http.decimal(i, "code", null),
+                        Http.text(i, "descr", true), Http.text(i, "kind", true));
+            } else if (!String.valueOf(old.get("kind")).equals(Http.text(i, "kind", true))) {
+                throw new Http.Fail(409, "item_kind", "Το στοιχείο " + i.get("code") + " υπάρχει εδώ με άλλο είδος ("
+                        + old.get("kind") + ")");
+            }
+        }
+        for (Map<String, Object> x : list(in, "params")) {
+            Db.exec(c, "begin py_core.set_model_param(?, ?, ?, ?, ?, ?); end;", code, Http.text(x, "name", true),
+                    Http.decimal(x, "year", null), Http.decimal(x, "value", null), Http.text(x, "descr", false),
+                    Http.text(x, "source", false));
+        }
+        for (Map<String, Object> x : list(in, "lookups")) {
+            Db.exec(c, "begin py_core.set_lookup(?, ?, ?, ?, ?, ?, ?); end;", code, Http.text(x, "name", true),
+                    Http.decimal(x, "year", null), Http.decimal(x, "key1", null),
+                    Http.decimal(x, "key2", BigDecimal.ZERO), Http.decimal(x, "value", null),
+                    Http.text(x, "descr", false));
+        }
+        for (Map<String, Object> x : list(in, "scales")) {
+            Db.exec(c, "begin py_core.set_scale(?, ?, ?, ?, ?, ?, ?); end;", code, Http.text(x, "name", true),
+                    Http.decimal(x, "year", null), Http.decimal(x, "key", BigDecimal.ZERO),
+                    Http.decimal(x, "band_from", null), Http.decimal(x, "rate", null), Http.text(x, "descr", false));
+        }
+        List<BigDecimal> made = new java.util.ArrayList<>();
+        for (Map<String, Object> t : list(in, "types")) {
+            BigDecimal tc = Http.decimal(t, "code", null).add(offset);
+            Db.exec(c, "begin py_core.new_type(?, ?, ?, ?); end;", tc, Http.text(t, "descr", true), code,
+                    Http.decimal(t, "net_item", new BigDecimal(900)));
+            for (Map<String, Object> f : list(t, "formulas")) {
+                Db.exec(c, "begin py_core.add_formula(?, ?, ?, ?); end;", tc, Http.decimal(f, "item", null),
+                        Http.text(f, "formula", false), Http.dateValue(f, "valid_from"));
+            }
+            made.add(tc);
+        }
+        // (each type checked after all of its formulas are in)
+        for (BigDecimal tc : made) {
+            Db.exec(c, "begin py_core.check_type(?); end;", tc);
+        }
+        return exportModel(c, code.longValueExact());
+    }
+
+    /**
+     * A formula tried: put, a run of the month of the type for the employee alone (its inputs), calculated, its
+     * payslip read -- and all of it rolled back (a savepoint): nothing kept, whatever happens.
+     */
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> tryFormula(Connection c, long type, long item, Map<String, Object> in)
+            throws SQLException {
+        Long emp = Http.longValue(in, "employee_id");
+        if (emp == null) {
+            throw new Http.Fail(400, "missing", "employee_id");
+        }
+        LocalDate now = LocalDate.now();
+        int year = Http.decimal(in, "year", BigDecimal.valueOf(now.getYear())).intValue();
+        int month = Http.decimal(in, "month", BigDecimal.valueOf(now.getMonthValue())).intValue();
+        Map<String, Object> e = Db.row(c, "select employer_id from py_employee where id = ?", emp);
+        if (e == null) {
+            throw new Http.Fail(404, "not_found", "Δεν υπάρχει εργαζόμενος " + emp);
+        }
+        java.sql.Savepoint sp = c.setSavepoint();
+        try {
+            String formula = Http.text(in, "formula", false);
+            if (formula != null) {
+                Db.exec(c, "begin py_core.set_formula(?, ?, ?, ?); end;", type, item, formula,
+                        Http.dateValue(in, "valid_from"));
+            }
+            long run = Db.fn(c, "py_core.new_run(?, ?, ?, ?)", e.get("employer_id"), year, month, type);
+            Db.exec(c, "begin delete from py_run_emp where run_id = ? and employee_id <> ?; end;", run, emp);
+            if (Db.row(c, "select 1 from py_run_emp where run_id = ?", run) == null) {
+                throw new Http.Fail(400, "not_in_run", "Ο εργαζόμενος " + emp + " δεν έχει σύμβαση τον μήνα "
+                        + month + "/" + year + " στο μοντέλο του τύπου " + type);
+            }
+            if (in.get("inputs") instanceof Map<?, ?> inputs) {
+                for (Map.Entry<String, Object> i : ((Map<String, Object>) inputs).entrySet()) {
+                    Db.exec(c, "begin py_core.set_input(?, ?, ?, ?); end;", run, emp, i.getKey(),
+                            new BigDecimal(String.valueOf(i.getValue())));
+                }
+            }
+            Db.exec(c, "begin py_core.calculate(?); end;", run);
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("type", type);
+            r.put("item", item);
+            r.put("formula", formula);
+            r.put("year", year);
+            r.put("month", month);
+            r.put("employee_id", emp);
+            r.put("payslip", Db.rows(c, "select item_code, item_descr, kind, amount, formula from py_payslip_v "
+                    + "where run_id = ? order by seq, item_code", run));
+            return r;
+        } finally {
+            c.rollback(sp);
+        }
     }
 
     private static List<Map<String, Object>> types(Connection c, Object model) throws SQLException {
