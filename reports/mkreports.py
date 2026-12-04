@@ -256,7 +256,7 @@ VPARAMS = [('P_ENTRY', 'number', 12, '9399'), ('P_DAY', 'character', 10, None), 
 VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
 # Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
 VQUERY = ('select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, substr(r.axia, 1, 1) axia, r.amount, '
-          'r.cur, r.debit_cur, r.credit_cur, '
+          'r.cur, r.debit_cur, r.credit_cur, r.rate, '
           'r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.debit debit_v, r.credit credit_v, '
           'r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit, r.cum_debit - r.cum_credit bal, '
           'r.prior_debit - r.prior_credit prior_bal\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
@@ -270,6 +270,8 @@ VG_LINES = [('SEQ', 'number', 22, 'r.seq'), ('CODE', 'vchar2', 34, 'r.code'), ('
             # in dollars, its value in euro on the 1st row)
             ('CUR', 'vchar2', 3, 'r.cur'), ('DEBIT_CUR', 'number', 22, 'r.debit_cur'),
             ('CREDIT_CUR', 'number', 22, 'r.credit_cur'),
+            # (and its rate of the day, under the running ones: they are of euro only)
+            ('RATE', 'vchar2', 30, 'r.rate'),
             ('IS_CASH', 'vchar2', 1, 'r.is_cash'),
             # (0, not null: a page of debits only, its credit 0,00 -- not empty)
             ('DEBIT', 'number', 22, 'nvl(r.debit, 0)'), ('CREDIT', 'number', 22, 'nvl(r.credit, 0)'),
@@ -756,6 +758,7 @@ def build_voucher():
     out += vfield('F_CUR', 'CUR', X_XP, 4.32100, W_XP, 0.12500, p4)
     out += vfield('F_DEBIT_CUR', 'DEBIT_CUR', X_DEB, 4.32100, VW, 0.12500, p4, align='end', mask=VMONEY)
     out += vfield('F_CREDIT_CUR', 'CREDIT_CUR', X_CRE, 4.32100, VW, 0.12500, p4, align='end', mask=VMONEY)
+    out += vfield('F_RATE', 'RATE', X_RUND, 4.32100, 2 * VW, 0.12500, p4, align='end')
     out += vline('B_24', 0.14209, 4.06100, 6.57000, p4)
     out += vline('B_25', 0.14209, 4.45600, 6.58000, p4)
     out += [p3 + '</repeatingFrame>', p2 + '</frame>']
