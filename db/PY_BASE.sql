@@ -20,6 +20,8 @@
 -- its years of service), those taken (IN_Y), what is left -- what the payslip shows, no amount; what was left of
 -- the year before (LAST_Y(615): 612) taken first up to 31/3 (the leave taken in the months 1 - 3: 613), its rest
 -- (614) lost after it; the days of the year left (615), all the days (616)
+-- The leave allowance (type 6): the pay of the days of leave of the year (610, as in type 1; of 6 a week: x 6 /
+-- C('DAYS_WEEK', 5), the day 1/25 of the salary) up to LEAVE_ALW_MAX (half) of the salary, x RATIO (1)
 -- The maternity (type 1, MAT_D the days of 30 of its leave in the month, UNPAID_D days without pay -- the special
 -- leave of 9 months, paid by the ΔΥΠΑ): the days taken away (190, 189); the employer pays the days of MAT_LIMIT by
 -- SERVICE_DAYS less those of the 12 months before (IN_12M: 191) less the allowance of the e-ΕΦΚΑ for them (192:
@@ -68,6 +70,7 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('MAT_EFKA_MAX', 55.25, 'Μητρότητα: επίδομα e-ΕΦΚΑ ημέρας, ανώτατο (χωρίς προσαυξήσεις)', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
   ('MAT_EFKA_MEMBER', 0.1, 'Μητρότητα: προσαύξηση επιδόματος ανά προστατευόμενο μέλος', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
   ('MAT_EFKA_MEMBER_MAX', 0.4, 'Μητρότητα: ανώτατη προσαύξηση για προστατευόμενα μέλη', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
+  ('LEAVE_ALW_MAX', 0.5, 'Επίδομα αδείας: ανώτατο, μέρος του μισθού (μισός μισθός)', 'ν. 4504/1966, ΑΝ 539/1945 (επίδομα αδείας ίσο με τις αποδοχές αδείας, έως μισό μισθό; kepea.gr) -- να επιβεβαιωθεί'),
   ('SICK_EFKA_DAY2', 34.20, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, από τη 16η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί')
 ) v (name, value, descr, source)
 where not exists (select 1 from py_param p where p.name = v.name and p.year = 2026);
@@ -319,7 +322,8 @@ select v.t, v.i, v.f from (values
   (5, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (5, 900, q'[[200] - [310] - [400]]'),
   (5, 910, q'[[200] + [320]]'),
-  (6, 160, q'[ROUND(SALARY / 2 * IN('RATIO', 1), 2)]'),
+  (6, 610, q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY, C('DAYS_WEEK', 5)) * CASE WHEN SERVICE_CY < 3 THEN CY_MONTHS / 12 ELSE 1 END, BAND('LEAVE_SEN', SERVICE_YEARS, C('DAYS_WEEK', 5)), BAND('LEAVE_TOTAL', SERVICE_YEARS + C('PRIOR_YEARS', 0), C('DAYS_WEEK', 5))), 1)]'),
+  (6, 160, q'[ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [610] * 6 / C('DAYS_WEEK', 5)) * IN('RATIO', 1), 2)]'),
   (6, 200, q'[[160]]'),
   (6, 210, q'[[200]]'),
   (6, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
@@ -363,6 +367,7 @@ begin
   (4, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (5, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (6, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
+  (6, 160, q'[ROUND(SALARY / 2 * IN('RATIO', 1), 2)]', q'[ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [610] * 6 / C('DAYS_WEEK', 5)) * IN('RATIO', 1), 2)]'),
   (1, 615, q'[[610] - [611]]', q'[[610] - ([611] - [613])]'),
   (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
