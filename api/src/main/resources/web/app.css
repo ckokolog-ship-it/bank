@@ -110,15 +110,25 @@ details.src { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10
 .src-text { white-space: pre-wrap; font-size: 13px; color: var(--muted); margin-top: 6px; }
 tr.rowon td { background: var(--accent-bg); font-weight: 600; }   /* (a row picked out: the item of a formula tried) */
 
-/* the payslips as a PDF (the browser: print, save as PDF): one a page, no menu, no buttons, no formulas */
+/* the payslips as a PDF (the browser: print, save as PDF): one a page, only the payslips (one: print-one) */
 .printonly { display: none; }
 @media print {
   .top, .side, .actions, .noprint, .toast { display: none !important; }
+  body.print-one .card.slip:not(.only) { display: none !important; }
   .shell { display: block; }
   body, .card { background: #fff; color: #000; }
-  .card { border: 0; border-radius: 0; padding: 0; }
-  .printonly { display: block; font-weight: 600; }
+  .card { border: 0; border-radius: 0; padding: 0; margin: 0; }
   .card.slip { break-before: page; }
-  .card.slip table.tight th:last-child, .card.slip table.tight td:last-child { display: none; }
-  .card.slip .muted { color: #555; }
+  .printonly { display: block; }
+  .payslip { font-size: 11pt; }
+  .payslip table { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+  .payslip th, .payslip td { padding: 4px 6px; border-bottom: 1px solid #ccc; text-align: left; color: #000; }
+  .payslip td.num { text-align: right; white-space: nowrap; }
+  .ps-head { display: flex; justify-content: space-between; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+  .ps-title { text-align: right; }
+  .ps-who th { width: 18%; font-weight: 600; }
+  .ps-items tr.sec th { background: #eee; font-weight: 600; }
+  .ps-items tr.tot td { font-weight: 600; }
+  .ps-items tr.net td { font-weight: 700; font-size: 12pt; border-top: 2px solid #000; border-bottom: 2px solid #000; }
+  .ps-note { font-size: 9pt; color: #333; }
 }

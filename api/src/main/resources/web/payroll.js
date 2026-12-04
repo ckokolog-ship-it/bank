@@ -446,7 +446,7 @@ async function run(id) {
       t.amount += Number(p.amount);
     }
   }
-  box.append(h('div', { class: 'card' },
+  box.append(h('div', { class: 'card noprint' },
     h('h2', null, 'Μισθοδοσία ' + r.id + ' · ' + r.type + ' · ' + period(r.year, r.month)),
     h('div', { class: 'kv' },
       h('div', null, h('b', null, 'Εργοδότης'), h('span', null, r.employer)),
@@ -459,7 +459,7 @@ async function run(id) {
         if (confirm('Πληρωμή: τα καθαρά (' + money(r.net) + ') από τον λογαριασμό του εργοδότη στους λογαριασμούς των εργαζομένων. Μετά δεν αλλάζει.')) act('pay', {}, 'Πληρώθηκε');
       } }, 'Πληρωμή') : null,
       r.status !== 'O' && r.employees.some((e) => e.payslip.length)
-        ? h('button', { onclick: () => window.print(), title: 'Εκτύπωση ή «Αποθήκευση ως PDF»: ένα εκκαθαριστικό ανά σελίδα' }, '🖨 PDF εκκαθαριστικών') : null),
+        ? h('button', { onclick: () => printSlips(), title: 'Εκτύπωση ή «Αποθήκευση ως PDF»: ένα εκκαθαριστικό ανά σελίδα' }, '🖨 PDF εκκαθαριστικών') : null),
     Object.keys(tot).length ? h('div', null, h('h3', null, 'Σύνολα'),
       table(['Στοιχείο', 'Είδος', '#Ποσό'], Object.entries(tot).sort((a, b) => a[1].order - b[1].order)
         .map(([code, t]) => h('tr', null, td(code + ' ' + t.descr), td(KIND[t.kind] || t.kind), tdn(money(t.amount)))))) : null));
@@ -486,17 +486,62 @@ async function run(id) {
   // each employee: its inputs, its payslip
   for (const e of r.employees) {
     const net = e.payslip.find((p) => String(p.item_code) === String(r.net_item));
-    box.append(h('div', { class: 'card slip' },
-      h('p', { class: 'printonly' }, r.employer + ' · ' + r.type + ' · ' + period(r.year, r.month)),
-      h('div', { class: 'row' }, h('h3', null, e.name), h('span', { class: 'muted' }, net ? 'Καθαρά ' + money(net.amount) : ''),
-        e.entry_id ? h('span', { class: 'badge O' }, 'πληρώθηκε · εγγραφή ' + e.entry_id) : null),
-      e.inputs.length ? h('p', null, e.inputs.map((i) => h('span', { class: 'badge mono' }, (INPUTS[i.name] || i.name) + ': ' + num(i.value, 4)))) : null,
-      e.payslip.length ? table(['Στοιχείο', 'Είδος', '#Ποσό', 'Φόρμουλα'],
+    const card = h('div', { class: 'card slip' + (e.payslip.length ? '' : ' noprint') });
+    card.append(...[
+      h('div', { class: 'row noprint' }, h('h3', null, e.name), h('span', { class: 'muted' }, net ? 'Καθαρά ' + money(net.amount) : ''),
+        e.entry_id ? h('span', { class: 'badge O' }, 'πληρώθηκε · εγγραφή ' + e.entry_id) : null,
+        e.payslip.length && r.status !== 'O' ? h('button', { class: 'link', onclick: () => printSlips(card) }, '🖨 εκκαθαριστικό') : null),
+      e.inputs.length ? h('p', { class: 'noprint' }, e.inputs.map((i) => h('span', { class: 'badge mono' }, (INPUTS[i.name] || i.name) + ': ' + num(i.value, 4)))) : null,
+      e.payslip.length ? h('div', { class: 'noprint' }, table(['Στοιχείο', 'Είδος', '#Ποσό', 'Φόρμουλα'],
         e.payslip.map((p) => h('tr', { class: p.kind === 'I' ? 'muted' : null }, td(p.item_code + ' ' + p.item_descr),
-          td(KIND[p.kind] || p.kind), tdn(money(p.amount)), td(p.formula, 'mono'))), null, 'tight')
-        : h('p', { class: 'muted' }, 'Δεν έχει υπολογιστεί')));
+          td(KIND[p.kind] || p.kind), tdn(money(p.amount)), td(p.formula, 'mono'))), null, 'tight'))
+        : h('p', { class: 'muted' }, 'Δεν έχει υπολογιστεί'),
+      e.payslip.length ? slip(r, e) : null].filter((x) => x != null));
+    box.append(card);
   }
   return box;
+}
+
+// the payslip of an employee as it is printed: the employer, the employee, the month; its earnings and its
+// deductions (not those of 0), the employer's contributions, the net -- not the items of information, no formulas
+function slip(r, e) {
+  const rows = (kind) => e.payslip.filter((p) => p.kind === kind && Number(p.amount) !== 0);
+  const sum = (list) => list.reduce((a, p) => a + Number(p.amount), 0);
+  const earn = rows('E');
+  const ded = rows('D');
+  const con = rows('C');
+  const net = e.payslip.find((p) => String(p.item_code) === String(r.net_item));
+  const part = (title, list) => list.length ? [h('tr', { class: 'sec' }, h('th', { colspan: 2 }, title)),
+    ...list.map((p) => h('tr', null, td(p.item_code + ' ' + p.item_descr), tdn(money(p.amount))))] : [];
+  return h('div', { class: 'printonly payslip' },
+    h('div', { class: 'ps-head' },
+      h('div', null, h('b', null, r.employer), r.employer_afm ? h('div', null, 'ΑΦΜ ' + r.employer_afm) : null),
+      h('div', { class: 'ps-title' }, h('b', null, 'ΕΚΚΑΘΑΡΙΣΤΙΚΟ ΑΠΟΔΟΧΩΝ'), h('div', null, r.type + ' · ' + period(r.year, r.month)))),
+    h('table', { class: 'ps-who' }, h('tbody', null,
+      h('tr', null, h('th', null, 'Εργαζόμενος'), td(e.name), h('th', null, 'Κωδικός'), td(String(e.employee_id))),
+      h('tr', null, h('th', null, 'ΑΦΜ'), td(e.afm || ''), h('th', null, 'ΑΜΚΑ'), td(e.amka || '')),
+      h('tr', null, h('th', null, 'Μισθός σύμβασης'), td(money(e.salary)), h('th', null, 'Ώρες εβδομάδας'), td(num(e.weekly_hours))))),
+    h('table', { class: 'ps-items' }, h('tbody', null,
+      part('Αποδοχές', earn),
+      h('tr', { class: 'tot' }, td('Σύνολο αποδοχών'), tdn(money(sum(earn)))),
+      part('Κρατήσεις', ded),
+      h('tr', { class: 'tot' }, td('Σύνολο κρατήσεων'), tdn(money(sum(ded)))),
+      h('tr', { class: 'net' }, td('ΚΑΘΑΡΑ ΠΛΗΡΩΤΕΑ'), tdn(money(net ? net.amount : sum(earn) - sum(ded)))))),
+    con.length ? h('p', { class: 'ps-note' }, 'Εισφορές εργοδότη: ' + con.map((p) => p.item_descr + ' ' + money(p.amount)).join(' · ')) : null,
+    e.entry_id ? h('p', { class: 'ps-note' }, 'Πληρώθηκε στον λογαριασμό του εργαζομένου (εγγραφή ' + e.entry_id + ').') : null);
+}
+
+// print: all the payslips of the run, or one (its card)
+function printSlips(card) {
+  document.body.classList.toggle('print-one', !!card);
+  if (card) card.classList.add('only');
+  const done = () => {
+    document.body.classList.remove('print-one');
+    if (card) card.classList.remove('only');
+    window.removeEventListener('afterprint', done);
+  };
+  window.addEventListener('afterprint', done);
+  window.print();
 }
 
 // ---------------------------------------------------------------------------------------------
