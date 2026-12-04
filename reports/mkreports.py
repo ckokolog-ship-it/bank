@@ -247,6 +247,7 @@ VBAL = 'NNNGNNNGNN0D00MI'
 # the columns of a line (no drachmas): the account (its name on the 2nd row), Χ/Π, debit, credit, the running debit,
 # the running credit, the balance of them (running debit - running credit); each amount column VW wide
 B26_Y = 6.87012
+B41_Y = 7.16000
 X_CODE, W_CODE, X_XP, W_XP = 0.32000, 1.60000, 1.97000, 0.34000
 VW = 0.88000
 X_DEB, X_CRE, X_RUND, X_RUNC, X_BAL = (2.32000 + i * VW for i in range(5))
@@ -376,7 +377,7 @@ PAY40_GEO = {
     'B_32': (0.26038, 12.04175, 6.57300, 0.00000), 'B_36': (0.89539, 11.33337, 3.66663, 0.15625)}
 SAME = ['M_2_GRPFR', 'R_2', 'M_1', 'M_3', 'M_4', 'M_5', 'M_1_GRPFR', 'R_1', 'M_2_GRPFR2', 'M_2_GRPFR1', 'R_3',
         'M_2_FTR1', 'M_2_HDR1', 'B_22', 'B_23', 'B_27', 'B_29', 'B_24', 'B_25', 'B_26', 'B_31', 'B_32', 'B_34',
-        'B_35', 'B_9', 'F_LINE0']
+        'B_35', 'F_LINE0']
 VGEO = dict({n: (n, False) for n in SAME}, **{
     'F_BANK': ('B_2', False), 'F_BANK_FULL': ('B_14', False), 'F_BANK_ID': ('B_15', False),
     'F_L_STORE': ('B_1', False), 'F_STORE': ('B_3', False), 'F_L_DEPT': ('B_4', False), 'F_DEPT': ('B_5', False),
@@ -400,7 +401,7 @@ VGEO = dict({n: (n, False) for n in SAME}, **{
     'F_S_ATAX': ('F_CSPosoFPA1', False), 'F_S_ATOTAL': ('F_CSSyn1', False)})
 # the columns of the lines and of the total ours (no drachmas, debit / credit / running / balance): not of PAY_40
 for _n in ('F_H_ACC', 'F_H_DESCR', 'F_H_AXIA', 'F_H_EUR', 'F_H_DRX', 'F_CODE', 'F_DESCR', 'F_AXIA', 'F_AMOUNT',
-           'F_AMOUNT_GRD', 'F_TOTAL', 'F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'B_26', 'B_9'):
+           'F_AMOUNT_GRD', 'F_TOTAL', 'F_TOTAL_EUR', 'F_TOTAL_GRD', 'F_WORDS_GRD', 'F_WORDS_EUR', 'B_26'):
     VGEO.pop(_n)
 
 
@@ -551,36 +552,6 @@ def vfield(name, src, x, y, w, h, pad, align='start', mask=None, bold=False, siz
     if gray:
         out.append(pad + '  <visualSettings fillBackgroundColor="gray"/>')
     return out + [pad + '</field>']
-
-
-DASH, GAP = 0.05000, 0.03000
-
-
-def vdashes(name, x, y, w, pad, on=None, anchor=None):
-    """dashes of a width w: short rules (B_8_1, B_8_2, ...), each printed and anchored as the text of dashes of PAY_40
-    (there of Fixedsys) -- of no font, the same width in Report Builder and in the PDF. No «dashStyle» in the XML of
-    Reports (REP-6106); no frame of them (a frame over F_CONTINUES: REP-1814)"""
-    out, i, a = [], 0, x
-    while a < x + w - 1e-6:
-        i += 1
-        out += vline('%s_%d' % (name, i), a, y, min(DASH, x + w - a), pad, on=on, anchor=anchor)
-        a += DASH + GAP
-    return out
-
-
-def vtextobj(name, s, x, y, w, h, pad, on=None, anchor=None):
-    """boilerplate text (ASCII only: «!», the dashes)"""
-    out = [pad + '<text name="%s" minWidowLines="1">' % name,
-           pad + '  <textSettings spacing="0"/>',
-           pad + '  ' + geo(x, y, w, h)]
-    out += adv(on, anchor=anchor, pad=pad + '  ')
-    return out + [pad + '  <textSegment>',
-                  pad + '    <font face="%s" size="%d"/>' % (VFONT, VSIZE),
-                  pad + '    <string>',
-                  pad + '    <![CDATA[%s]]>' % s,
-                  pad + '    </string>',
-                  pad + '  </textSegment>',
-                  pad + '</text>']
 
 
 def vline(name, x, y, w, pad, on=None, anchor=None):
@@ -769,19 +740,17 @@ def build_voucher():
     A = lambda pe, ce=None, edge=None: dict(  # noqa: E731
         ([('childEdgeType', edge)] if edge else []) + [('parentEdgePercent', pe)]
         + ([('childEdgePercent', ce)] if ce is not None else []))
-    # (the total under the debit and the credit -- equal; the rule to the dashes over them, the dashes under them from
-    # «! ΣΥΝΟΛΟ»; no drachmas: no total, no words of them)
+    # (the total under the debit and the credit -- equal; no drachmas: no total, no words of them)
     # (the rule under the lines, over the total: one, solid, from side to side of the box -- it closes the lines; the
     # dashes over the amounts of PAY_40, B_8, as rules of their own were lower than it in the PDF, a step)
     out += vline('B_26', M1_X, B26_Y, M1_W, p2, on=LAST, anchor=A(23, 39))
-    out += vtextobj('B_9', '!', X_XP - 0.42000, 7.00000, 0.08337, 0.15625, p2, on=LAST, anchor=A(61, 47, 'left'))
     out += t('F_TOTAL', 'TOTAL', X_XP - 0.27000, 6.97913, 0.60000, on=LAST, anchor=A(64, None, 'left'))
     out += vfield('F_TOTAL_EUR', 'TOTAL', X_DEB, 6.97913, VW, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(84, 46), bold=True)
     out += vfield('F_TOTAL_CR', 'TOTAL', X_CRE, 6.97913, VW, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(96, 91), bold=True)
-    out += vdashes('B_10', X_XP - 0.42000, 7.12524 + 0.15625 / 2, X_CRE + VW - (X_XP - 0.42000), p2, on=LAST,
-                   anchor=A(57, 53, 'left'))
+    # (and under it the same, from side to side: the total between two rules -- no «!», no dashes of PAY_40)
+    out += vline('B_41', M1_X, B41_Y, M1_W, p2, on=LAST, anchor=A(23, 39))
     out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))
     out += t('F_SIGN1', 'SIGN1', 1.94000, 8.84300, 1.00000, on=LAST, anchor=A(14, 50))
     out += t('F_SIGN2', 'SIGN2', 3.42000, 8.84300, 0.80000, on=LAST, anchor=A(31, 25))

@@ -9,6 +9,7 @@ import datetime
 import glob
 import importlib.util
 import os
+import re
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -445,7 +446,7 @@ def test_the_voucher_is_the_tree_of_pay_40():
         a = root.find('.//*[@name="%s"]/advancedLayout' % name)
         return a.get('printObjectOnPage'), a.find('anchor').get('parentObjectName') if a.find('anchor') is not None else None
     assert on('F_LINE1') == ('allPage', None) and on('M_4') == ('allPage', None)
-    for f in ('F_TOTAL_EUR', 'F_TOTAL_CR', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_9'):
+    for f in ('F_TOTAL_EUR', 'F_TOTAL_CR', 'F_WORDS_EUR', 'F_SIGN1', 'F_SIGN2', 'F_CHECKED', 'B_41'):
         assert on(f) == ('lastPage', 'M_1_GRPFR'), f
     # «συνεχίζεται»: in M_1 right under the totals (M_6), on all but the last page, anchored to the frame of the lines
     # and printed by it as B_30 of PAY_40 (no anchor: REP-1216; at 10.33: REP-1814)
@@ -666,31 +667,30 @@ def test_the_voucher_is_not_slow():
     assert body.index('g_txt t_txt;') < body.index('  function money(')
 
 
-def test_the_dashes_of_the_total_fill_their_width():
-    """the dashes over and under the total (B_8, B_10 of PAY_40, a text of Fixedsys there): short rules of the width
-    of PAY_40, of no font, each printed and anchored as there. No «dashStyle» (REP-6106), no frame of them"""
+def test_the_total_between_two_rules():
+    """the total between two solid rules from side to side of the box (B_26 over it, closing the lines; B_41 under
+    it): no «!», no dashes of PAY_40 -- as rules of their own they were a step lower than B_26 in the PDF"""
     xml = open(os.path.join(HERE, '..', 'reports', 'BK_VOUCHER.xml'), encoding='ascii').read()
-    assert 'dashStyle' not in xml and 'M_DASH' not in xml
+    assert 'dashStyle' not in xml
     root = ET.fromstring(xml)
-    # (over the total of the debit and the credit; under it from «! ΣΥΝΟΛΟ» to the end of the credit)
-    for name, x, w in (('B_10', mkreports.X_XP - 0.42, mkreports.X_CRE + mkreports.VW - (mkreports.X_XP - 0.42)),):
-        segs = [ln for ln in root.iter('line') if ln.get('name').startswith(name + '_')]
-        assert len(segs) > 20, name
-        for ln in segs:
-            a = ln.find('advancedLayout')
-            assert a.get('printObjectOnPage') == 'lastPage' and a.find('anchor').get('parentObjectName') == 'M_1_GRPFR'
-        g = [ln.find('geometryInfo') for ln in segs]
-        assert abs(float(g[0].get('x')) - x) < 1e-5
-        last = float(g[-1].get('x')) + float(g[-1].get('width'))
-        assert x + w - 0.08 < last <= x + w + 1e-5, name
-    # (over the total no dashes: one solid rule, B_26 -- the dashes as rules of their own
-    # were a step lower than it in the PDF)
-    assert not [ln for ln in root.iter('line') if ln.get('name').startswith('B_8_')]
-    b26 = root.find('.//line[@name="B_26"]/geometryInfo')
-    # (from side to side of the box: it closes the lines)
-    assert abs(float(b26.get('x')) - mkreports.M1_X) < 1e-5
-    assert abs(float(b26.get('x')) + float(b26.get('width')) - (mkreports.M1_X + mkreports.M1_W)) < 1e-5
-    assert root.find('.//text[@name="B_8"]') is None and root.find('.//text[@name="B_10"]') is None
+    assert not [ln for ln in root.iter('line') if re.match(r'B_(8|10)_', ln.get('name'))]
+    for n in ('B_8', 'B_9', 'B_10'):
+        assert root.find('.//*[@name="%s"]' % n) is None, n
+    ys = {}
+    for n in ('B_26', 'B_41'):
+        ln = root.find('.//line[@name="%s"]' % n)
+        g = ln.find('geometryInfo')
+        assert abs(float(g.get('x')) - mkreports.M1_X) < 1e-5, n
+        assert abs(float(g.get('x')) + float(g.get('width')) - (mkreports.M1_X + mkreports.M1_W)) < 1e-5, n
+        assert ln.find('visualSettings').get('linePattern') == 'solid'
+        a = ln.find('advancedLayout')
+        assert a.get('printObjectOnPage') == 'lastPage' and a.find('anchor').get('parentObjectName') == 'M_1_GRPFR'
+        ys[n] = float(g.get('y'))
+    tot = root.find('.//field[@name="F_TOTAL_EUR"]/geometryInfo')
+    words = root.find('.//field[@name="F_WORDS_EUR"]/geometryInfo')
+    assert ys['B_26'] < float(tot.get('y')) and float(tot.get('y')) + float(tot.get('height')) < ys['B_41']
+    assert ys['B_41'] < float(words.get('y'))
+
 
 def test_the_time_of_a_voucher():
     """time_voucher.sh: each part of a slow voucher timed (the database, the Reports Server, its engine); the number
