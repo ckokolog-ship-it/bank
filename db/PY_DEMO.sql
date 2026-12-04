@@ -2,7 +2,8 @@
 -- employees (their accounts), their contracts; in the month of the open day of the bank a regular payroll for all,
 -- overtime for one, a bonus for another; calculated, their payslips printed, paid (the net into their accounts);
 -- PY_CHECK and BK_CHECK after them (both 0). Again: another employer, the same. Then a second model (the
--- structure of the public sector, its numbers ενδεικτικά): its employer, 2 employees, a regular payroll.
+-- structure of the public sector, its numbers ενδεικτικά): its employer, 2 employees, a regular payroll; it
+-- copied once (model 3: a scale of its own, a formula from the next year).
 --
 --   NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@BK_DB @PY_DEMO.sql
 set serveroutput on size unlimited
@@ -167,5 +168,31 @@ begin
   end loop;
   select count(*) into n from bk_check;
   dbms_output.put_line('== BK_CHECK: ' || n);
+end;
+/
+
+-- The model 2 copied (once): model 3, its type 21; in it the family allowance by a scale of the model (50 for each
+-- child: SCALE('FAM', CHILDREN)) and from the next year a formula of its own (from a day on); its types checked on
+-- each day; what it has printed
+declare
+  n number;
+  y number := extract(year from bk_core.open_day);
+begin
+  select count(*) into n from py_model where code = 3;
+  if n = 0 then
+    py_core.copy_model(2, 3, 'Δημόσιο – αντίγραφο του 2 (δοκιμή)', 10);
+    py_core.set_scale(3, 'FAM', 2026, 0, 0, 50, 'ανά παιδί (ενδεικτικά)');
+    py_core.set_formula(21, 170, q'[SCALE('FAM', CHILDREN)]');
+    py_core.set_formula(21, 170, q'[SCALE('FAM', CHILDREN) + BAND('FAM', CHILDREN)]', to_date((y + 1) || '-01-01', 'YYYY-MM-DD'));
+    commit;
+  end if;
+  dbms_output.put_line('== μοντέλο 3 (αντίγραφο του 2), τύπος 21');
+  for f in (select item_code, valid_from, formula, seq from py_type_item where type_code = 21
+            order by valid_from, seq) loop
+    dbms_output.put_line('   ' || to_char(f.valid_from, 'DD/MM/YYYY') || lpad(f.item_code, 5) || lpad(f.seq, 4) || '  '
+                         || f.formula);
+  end loop;
+  select count(*) into n from py_check;
+  dbms_output.put_line('== PY_CHECK: ' || n);
 end;
 /
