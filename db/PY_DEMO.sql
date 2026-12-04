@@ -55,10 +55,11 @@ begin
   -- night, 6 of them of the Sunday: its increase in its regular payroll); the Saturday by 1/1/2000, one
   sat := trunc(d, 'MM') + mod(7 - mod(trunc(d, 'MM') - date '2000-01-01', 7), 7);
   n := py_core.add_time(emp(1), sat + 23 / 24, sat + 1 + 6 / 24);
-  -- the month: regular for all, overtime (10 hours) for the 2nd, a bonus (500) for the 3rd
+  -- the month: regular for all, overtime apart (5 hours of υπερεργασία, 10 of overtime) for the 2nd, a bonus (500) for the 3rd
   r1 := py_core.new_run(er, y, m, 1);
   r2 := py_core.new_run(er, y, m, 2);
   py_core.set_input(r2, emp(2), 'HOURS', 10);
+  py_core.set_input(r2, emp(2), 'HOURS_UE', 5);
   delete from py_run_emp where run_id = r2 and employee_id <> emp(2);
   r3 := py_core.new_run(er, y, m, 3);
   py_core.set_input(r3, emp(3), 'AMOUNT', 500);
