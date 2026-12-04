@@ -16,7 +16,7 @@ def read(name):
 
 
 WORDS = ('ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS|FMY_AVG|FMY')
+         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|FMY_AVG|FMY')
 
 
 def allowed(formula):
@@ -27,6 +27,7 @@ def allowed(formula):
     f = re.sub(r"P\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN_12M\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
+    f = re.sub(r"IN_Y\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", ' ', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", r'\1 ', f)
     f = re.sub(r"(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,", r'\1 ', f)
@@ -51,11 +52,12 @@ def test_the_steps_of_the_check_are_those_of_the_package():
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
     assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'\n" \
-           "                             || '|SERVICE_DAYS|SERVICE_YEARS|FMY_AVG|FMY)'" in body
+           "                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|FMY_AVG|FMY)'" in body
     assert r"q'[IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)]', ' '" in body
     sq = s[s.rindex('  function to_sql('):]
     sq = sq[:sq.index('\n  end;')]
-    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS)'" in sq
+    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS'\n" \
+           "                             || '|SERVICE_CY|CY_MONTHS)'" in sq
     assert r"q'[IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)]', ':W_\1'" in sq
     assert "'([^A-Z0-9_]|$)', '\\1 \\3'" in body
     # (no lookahead: Oracle has none)
@@ -141,8 +143,9 @@ def base_formulas():
 
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
-    # the regular 27 items (7 of the sickness, 7 of the maternity), the overtime 10, the rest 9, the severance pay 12
-    assert [len(by_type[t]) for t in range(1, 8)] == [27, 10, 9, 9, 9, 9, 12]
+    # the regular 30 items (7 of the sickness, 7 of the maternity, 3 of the leave), the overtime 10, the rest 9,
+    # the severance pay 12
+    assert [len(by_type[t]) for t in range(1, 8)] == [30, 10, 9, 9, 9, 9, 12]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -356,6 +359,7 @@ def to_sql(formula):
     f = re.sub(r"P\('([A-Z][A-Z0-9_]{0,29})'\)", r':P_\1', f)
     f = re.sub(r"IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)", r':W_\1', f)
     f = re.sub(r"IN_12M\('([A-Z][A-Z0-9_]{0,29})'\)", r':Y_\1', f)
+    f = re.sub(r"IN_Y\('([A-Z][A-Z0-9_]{0,29})'\)", r':K_\1', f)
     f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'nvl(:N_\1, \2)', f)
     f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\)", r'nvl(:N_\1, 0)', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'\1nvl(:CD_\2, \3)', f)
@@ -368,7 +372,7 @@ def to_sql(formula):
     f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
     for _ in range(2):
         f = re.sub(r'(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
-                   r'|SERVICE_DAYS|SERVICE_YEARS)([^A-Z0-9_]|$)', r'\1:\2\3', f)
+                   r'|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS)([^A-Z0-9_]|$)', r'\1:\2\3', f)
     return f
 
 
@@ -647,3 +651,32 @@ def test_the_maternity():
     assert r"q'[IN_12M\('([A-Z][A-Z0-9_]{0,29})'\)]', ':Y_\1'" in c
     assert "elsif b(i) like ':Y\\_%' escape '\\' and not v.exists(b(i)) then" in c
     assert "to_date(x.year || '-' || x.month || '-01', 'YYYY-MM-DD') >= add_months(m1, -12)" in c
+
+
+LEAVE = {'LEAVE_DAYS': {5: [(0, 0), (1, 20), (2, 21), (3, 22)], 6: [(0, 0), (1, 24), (2, 25), (3, 26)]},
+         'LEAVE_SEN': {5: [(0, 0), (10, 25)], 6: [(0, 0), (10, 30)]},
+         'LEAVE_TOTAL': {5: [(0, 0), (12, 25), (25, 26)], 6: [(0, 0), (12, 30), (25, 31)]}}
+
+
+def leave_days(cy, cy_months, years, days_week=5, prior=0):
+    """the item 610 of type 1 (PY_BASE), by hand"""
+    a = scale(LEAVE['LEAVE_DAYS'][days_week], cy, 'B') * (cy_months / 12 if cy < 3 else 1)
+    return round(max(a, scale(LEAVE['LEAVE_SEN'][days_week], years, 'B'),
+                     scale(LEAVE['LEAVE_TOTAL'][days_week], years + prior, 'B')), 1)
+
+
+def test_the_annual_leave():
+    """hired on 1/7: 6 months of 20 days, 10; the next year 21, then 22 (26 in a week of 6); 10 years with the
+    employer or 12 in all 25; 25 in all 26"""
+    assert leave_days(1, 6, 0) == 10
+    assert leave_days(1, 6, 0, days_week=6) == 12
+    assert leave_days(2, 12, 1) == 21
+    assert leave_days(3, 1, 2) == 22 and leave_days(3, 12, 2, days_week=6) == 26
+    assert leave_days(11, 12, 10) == 25 and leave_days(5, 12, 4, prior=8) == 25
+    assert leave_days(20, 12, 19, prior=6) == 26 and leave_days(20, 12, 19, days_week=6, prior=6) == 31
+    assert to_sql("IN_Y('LEAVE_D') + SERVICE_CY + CY_MONTHS") == ':K_LEAVE_D + :SERVICE_CY + :CY_MONTHS'
+    c = read('PY_CORE.sql')
+    assert "v(':SERVICE_CY') := greatest(0, r.year - extract(year from s1) + 1);" in c
+    assert "elsif b(i) like ':K\\_%' escape '\\' and not v.exists(b(i)) then" in c
+    b = read('PY_BASE.sql')
+    assert "(1, 615, q'[[610] - [611]]')," in b and "('LEAVE_TOTAL', 6, 25, 31," in b
