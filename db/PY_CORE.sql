@@ -9,7 +9,11 @@
 --                          its hours of the month of the run (PY_TIME): all, of the night, of Sundays
 --   OVT_HOURS_YEAR         its hours of overtime of the year before this run (input HOURS of its runs of the year
 --                          calculated or paid before it: the limit of the year, P('OVT_LIMIT'))
---   P('EFKA_ERG')          a parameter of the year of the run (PY_PARAM)
+--   P('EFKA_ERG')          a parameter of the year of the run (of its model, PY_MODEL_PARAM; else PY_PARAM)
+--   C('MK'), C('MK', 1)    a value of the contract of the employee (PY_CONTRACT_VAR); missing: an error, or the
+--                          number after it
+--   T('BASIC', k1[, k2])   a value of a table of the model (PY_LOOKUP) of the year of the run, by its keys (each a
+--                          formula itself: T('BASIC', C('CATEGORY'), C('MK')))
 --   IN('HOURS'), IN('RATIO', 1)
 --                          what the run gives the employee (PY_RUN_INPUT); not given: 0, or the number after it
 --   FMY(x), FMY_AVG(x)     the tax of the year on x by the scale (less its reduction), its average rate
@@ -18,7 +22,22 @@
 create or replace package py_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- a parameter of a year (the last one up to it)
-  function param(p_name varchar2, p_year number) return number;
+  function param(p_name varchar2, p_year number, p_model number default null) return number;
+  -- a value of a table of a model (PY_LOOKUP), of the year (the last one up to it), by its keys (from SQL too: T of
+  -- the formulas; its name as the formula gives it, after a _)
+  function lookup(p_model number, p_year number, p_name varchar2, p_key1 number, p_key2 number default 0)
+    return number;
+  function lookup_of(p_model number, p_year number, p_name varchar2, p_key1 number, p_key2 number default 0)
+    return number;
+  -- the models: a new one, its parameters, its tables, its types and its items (what a model needs, all of it as
+  -- data: no code)
+  procedure new_model(p_code number, p_descr varchar2);
+  procedure set_model_param(p_model number, p_name varchar2, p_year number, p_value number, p_descr varchar2 default null,
+                            p_source varchar2 default null);
+  procedure set_lookup(p_model number, p_name varchar2, p_year number, p_key1 number, p_key2 number, p_value number,
+                       p_descr varchar2 default null);
+  procedure new_type(p_code number, p_descr varchar2, p_model number, p_net_item number default 900);
+  procedure new_item(p_code number, p_descr varchar2, p_kind varchar2);
   -- the tax of a year on an annual amount by the scale of its children, less its reduction (from SQL too)
   function fmy_annual(p_amount number, p_year number, p_children number) return number;
   function fmy_avg(p_amount number, p_year number, p_children number) return number;
@@ -37,12 +56,14 @@ create or replace package py_core as
   procedure pay(p_run_id number);
   -- the employers and the employees (their accounts in the bank: the employer pays from its, each gets its net in
   -- its), the contracts (from a day on: the one before ends the day before)
-  function new_employer(p_name varchar2, p_afm varchar2, p_account_id number) return number;
+  function new_employer(p_name varchar2, p_afm varchar2, p_account_id number, p_model number default 1) return number;
   function new_employee(p_employer_id number, p_name varchar2, p_afm varchar2, p_amka varchar2, p_children number,
-                        p_account_id number) return number;
+                        p_account_id number, p_model number default null) return number;
   procedure update_employee(p_employee_id number, p_name varchar2, p_afm varchar2, p_amka varchar2,
                             p_children number);
   procedure set_contract(p_employee_id number, p_valid_from date, p_salary number, p_weekly_hours number default 40);
+  -- a value of a contract (none: taken away)
+  procedure set_contract_var(p_contract_id number, p_name varchar2, p_value number);
   -- the hours of work: in and out (a date and a time each; a night across midnight), taken away; the hours of an
   -- employee from a day to another (not with it): W all, N of the night (NIGHT_FROM .. NIGHT_TO), S of Sundays
   function add_time(p_employee_id number, p_in date, p_out date) return number;
@@ -54,21 +75,50 @@ end py_core;
 /
 create or replace package body py_core as
   type t_num is table of number index by varchar2(40);
+  -- (check_type tries each formula with 1s: a value missing of a table then 0, not an error)
+  g_try boolean := false;
 
   procedure fail(p_no pls_integer, p_text varchar2) is
   begin
     raise_application_error(-20300 - p_no, 'PY-' || to_char(300 + p_no) || ': ' || p_text);
   end;
 
-  function param(p_name varchar2, p_year number) return number is
+  function param(p_name varchar2, p_year number, p_model number default null) return number is
     v number;
   begin
-    select max(value) keep (dense_rank last order by year) into v
-    from py_param where name = upper(p_name) and year <= p_year;
+    if p_model is not null then
+      select max(value) keep (dense_rank last order by year) into v
+      from py_model_param where model_code = p_model and name = upper(p_name) and year <= p_year;
+    end if;
+    if v is null then
+      select max(value) keep (dense_rank last order by year) into v
+      from py_param where name = upper(p_name) and year <= p_year;
+    end if;
     if v is null then
       fail(1, 'Δεν υπάρχει η παράμετρος ' || p_name || ' για το ' || p_year);
     end if;
     return v;
+  end;
+
+  function lookup(p_model number, p_year number, p_name varchar2, p_key1 number, p_key2 number default 0)
+    return number is
+    v number;
+  begin
+    select max(value) keep (dense_rank last order by year) into v
+    from py_lookup
+    where model_code = p_model and name = upper(p_name) and year <= p_year and key1 = p_key1
+      and key2 = nvl(p_key2, 0);
+    if v is null and not g_try then
+      fail(5, 'Δεν υπάρχει τιμή στον πίνακα ' || upper(p_name) || ' του μοντέλου ' || p_model || ' για ' || p_key1
+              || case when nvl(p_key2, 0) <> 0 then ' / ' || p_key2 end || ' (έτος ' || p_year || ')');
+    end if;
+    return nvl(v, 0);
+  end;
+
+  function lookup_of(p_model number, p_year number, p_name varchar2, p_key1 number, p_key2 number default 0)
+    return number is
+  begin
+    return lookup(p_model, p_year, ltrim(p_name, '_'), p_key1, p_key2);
   end;
 
   function fmy_annual(p_amount number, p_year number, p_children number) return number is
@@ -136,6 +186,9 @@ create or replace package body py_core as
     end if;
     f := regexp_replace(f, q'[P\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
     f := regexp_replace(f, q'[IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', ' ');
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', '\1 ');
+    -- (T: its name and the comma after it; its keys and its ) the rest of the formula)
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,]', '\1 ');
     f := regexp_replace(f, '\[[0-9]{1,4}\]', ' ');
     -- (twice: two words one after the other share the character between them)
     for w in 1 .. 2 loop
@@ -159,6 +212,14 @@ create or replace package body py_core as
     f := regexp_replace(f, q'[P\('([A-Z][A-Z0-9_]{0,29})'\)]', ':P_\1');
     f := regexp_replace(f, q'[IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)]', 'nvl(:N_\1, \2)');
     f := regexp_replace(f, q'[IN\('([A-Z][A-Z0-9_]{0,29})'\)]', 'nvl(:N_\1, 0)');
+    -- C('X', d): nvl(:CD_X, d) (missing: d); C('X'): :C_X (missing: an error, in calculate)
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)]',
+                        '\1nvl(:CD_\2, \3)');
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\)]', '\1:C_\2');
+    -- T('X', k1, k2): of the model and the year of the run; its name after a _ (no word of the formulas inside it:
+    -- SALARY ... below only after something that is not a letter, a digit, a _ or a :)
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])T\('([A-Z][A-Z0-9_]{0,29})'\s*,]',
+                        '\1py_core.lookup_of(:MODEL, :YEAR, ''_\2'',');
     f := regexp_replace(f, '\[([0-9]{1,4})\]', ':I_\1');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY_AVG\(', '\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY\(', '\1py_core.fmy_of(:YEAR, :CHILDREN, ');
@@ -228,7 +289,14 @@ create or replace package body py_core as
     n pls_integer;
     sq varchar2(4000 char);
     bl sys.odcivarchar2list;
+    md number;
   begin
+    begin
+      select model_code into md from py_type where code = p_type_code;
+    exception
+      when no_data_found then
+        fail(16, 'Δεν υπάρχει τύπος μισθοδοσίας ' || p_type_code);
+    end;
     for x in (select item_code, formula from py_type_item where type_code = p_type_code) loop
       f(x.item_code) := upper(x.formula);
       sq := to_sql(x.formula);
@@ -238,10 +306,14 @@ create or replace package body py_core as
         v(bl(i)) := 1;
       end loop;
       v(':YEAR') := 9999;
+      v(':MODEL') := md;
       begin
+        g_try := true;
         v('X') := eval(sq, v);
+        g_try := false;
       exception
         when others then
+          g_try := false;
           fail(13, 'Ο τύπος του ' || x.item_code || ' δεν τρέχει: ' || sqlerrm || ' -- ' || x.formula);
       end;
       n := 1;
@@ -304,6 +376,96 @@ create or replace package body py_core as
     check_type(p_type_code);
   end;
 
+  procedure model_ok(p_model number) is
+    n number;
+  begin
+    select count(*) into n from py_model where code = p_model;
+    if n = 0 then
+      fail(50, 'Δεν υπάρχει μοντέλο μισθοδοσίας ' || p_model);
+    end if;
+  end;
+
+  function name_ok(p_name varchar2) return varchar2 is
+  begin
+    if not regexp_like(upper(p_name), '^[A-Z][A-Z0-9_]{0,29}$') then
+      fail(22, 'Όνομα: λατινικά κεφαλαία, ψηφία, _ (' || p_name || ')');
+    end if;
+    return upper(p_name);
+  end;
+
+  procedure new_model(p_code number, p_descr varchar2) is
+  begin
+    if p_code is null or p_code <> trunc(p_code) or p_code not between 1 and 9999 or trim(p_descr) is null then
+      fail(51, 'Μοντέλο: κωδικός 1 - 9999 και περιγραφή');
+    end if;
+    insert into py_model (code, descr) values (p_code, trim(p_descr));
+  exception
+    when dup_val_on_index then
+      fail(52, 'Υπάρχει ήδη το μοντέλο ' || p_code);
+  end;
+
+  procedure set_model_param(p_model number, p_name varchar2, p_year number, p_value number, p_descr varchar2 default null,
+                            p_source varchar2 default null) is
+    nm varchar2(30) := name_ok(p_name);
+  begin
+    model_ok(p_model);
+    if p_year is null or p_value is null then
+      fail(53, 'Παράμετρος: έτος και τιμή');
+    end if;
+    merge into py_model_param t
+    using (select p_model model_code, nm name, p_year year from dual) s
+    on (t.model_code = s.model_code and t.name = s.name and t.year = s.year)
+    when matched then update set t.value = p_value, t.descr = nvl(p_descr, t.descr), t.source = nvl(p_source, t.source)
+    when not matched then insert (model_code, name, year, value, descr, source)
+      values (s.model_code, s.name, s.year, p_value, p_descr, p_source);
+  end;
+
+  procedure set_lookup(p_model number, p_name varchar2, p_year number, p_key1 number, p_key2 number, p_value number,
+                       p_descr varchar2 default null) is
+    nm varchar2(30) := name_ok(p_name);
+  begin
+    model_ok(p_model);
+    if p_year is null or p_key1 is null then
+      fail(54, 'Πίνακας: έτος και κλειδί');
+    end if;
+    if p_value is null then
+      delete from py_lookup where model_code = p_model and name = nm and year = p_year and key1 = p_key1
+                              and key2 = nvl(p_key2, 0);
+      return;
+    end if;
+    merge into py_lookup t
+    using (select p_model model_code, nm name, p_year year, p_key1 key1, nvl(p_key2, 0) key2 from dual) s
+    on (t.model_code = s.model_code and t.name = s.name and t.year = s.year and t.key1 = s.key1 and t.key2 = s.key2)
+    when matched then update set t.value = p_value, t.descr = nvl(p_descr, t.descr)
+    when not matched then insert (model_code, name, year, key1, key2, value, descr)
+      values (s.model_code, s.name, s.year, s.key1, s.key2, p_value, p_descr);
+  end;
+
+  procedure new_type(p_code number, p_descr varchar2, p_model number, p_net_item number default 900) is
+  begin
+    model_ok(p_model);
+    if p_code is null or p_code <> trunc(p_code) or p_code not between 1 and 99 or trim(p_descr) is null then
+      fail(55, 'Τύπος μισθοδοσίας: κωδικός 1 - 99 και περιγραφή');
+    end if;
+    insert into py_type (code, descr, model_code, net_item) values (p_code, trim(p_descr), p_model, nvl(p_net_item, 900));
+  exception
+    when dup_val_on_index then
+      fail(56, 'Υπάρχει ήδη ο τύπος μισθοδοσίας ' || p_code);
+  end;
+
+  procedure new_item(p_code number, p_descr varchar2, p_kind varchar2) is
+  begin
+    if p_code is null or p_code <> trunc(p_code) or p_code not between 1 and 9999 or trim(p_descr) is null
+       or nvl(upper(p_kind), '-') not in ('E', 'D', 'C', 'I') then
+      fail(57, 'Στοιχείο: κωδικός 1 - 9999, περιγραφή, είδος E (αποδοχή), D (κράτηση), C (εισφορά εργοδότη), '
+               || 'I (πληροφοριακό)');
+    end if;
+    insert into py_item (code, descr, kind) values (p_code, trim(p_descr), upper(p_kind));
+  exception
+    when dup_val_on_index then
+      fail(58, 'Υπάρχει ήδη το στοιχείο ' || p_code);
+  end;
+
   procedure account_ok(p_account_id number) is
     n number;
   begin
@@ -313,22 +475,27 @@ create or replace package body py_core as
     end if;
   end;
 
-  function new_employer(p_name varchar2, p_afm varchar2, p_account_id number) return number is
+  function new_employer(p_name varchar2, p_afm varchar2, p_account_id number, p_model number default 1) return number is
     id_ number;
   begin
     if trim(p_name) is null then
       fail(41, 'Ο εργοδότης θέλει όνομα');
     end if;
     account_ok(p_account_id);
-    insert into py_employer (name, afm, account_id) values (trim(p_name), p_afm, p_account_id) returning id into id_;
+    model_ok(nvl(p_model, 1));
+    insert into py_employer (name, afm, account_id, model_code) values (trim(p_name), p_afm, p_account_id, nvl(p_model, 1))
+    returning id into id_;
     return id_;
   end;
 
   function new_employee(p_employer_id number, p_name varchar2, p_afm varchar2, p_amka varchar2, p_children number,
-                        p_account_id number) return number is
+                        p_account_id number, p_model number default null) return number is
     id_ number;
     n number;
   begin
+    if p_model is not null then
+      model_ok(p_model);
+    end if;
     select count(*) into n from py_employer where id = p_employer_id;
     if n = 0 then
       fail(42, 'Δεν υπάρχει εργοδότης ' || p_employer_id);
@@ -340,8 +507,9 @@ create or replace package body py_core as
       fail(44, 'Παιδιά: 0 ή περισσότερα');
     end if;
     account_ok(p_account_id);
-    insert into py_employee (employer_id, name, afm, amka, children, account_id)
-    values (p_employer_id, trim(p_name), p_afm, p_amka, nvl(p_children, 0), p_account_id) returning id into id_;
+    insert into py_employee (employer_id, name, afm, amka, children, account_id, model_code)
+    values (p_employer_id, trim(p_name), p_afm, p_amka, nvl(p_children, 0), p_account_id, p_model)
+    returning id into id_;
     return id_;
   end;
 
@@ -364,8 +532,8 @@ create or replace package body py_core as
   procedure set_contract(p_employee_id number, p_valid_from date, p_salary number, p_weekly_hours number default 40) is
     n number;
   begin
-    if p_valid_from is null or nvl(p_salary, 0) <= 0 or nvl(p_weekly_hours, 0) <= 0 then
-      fail(45, 'Σύμβαση: από πότε, μισθός και ώρες εβδομάδας πάνω από 0');
+    if p_valid_from is null or p_salary <= 0 or nvl(p_weekly_hours, 0) <= 0 then
+      fail(45, 'Σύμβαση: από πότε, ώρες εβδομάδας πάνω από 0, μισθός (αν δίνεται) πάνω από 0');
     end if;
     begin
       select id into n from py_employee where id = p_employee_id for update;
@@ -381,6 +549,25 @@ create or replace package body py_core as
     where employee_id = p_employee_id and (valid_to is null or valid_to >= trunc(p_valid_from));
     insert into py_contract (employee_id, valid_from, salary, weekly_hours)
     values (p_employee_id, trunc(p_valid_from), p_salary, p_weekly_hours);
+  end;
+
+  procedure set_contract_var(p_contract_id number, p_name varchar2, p_value number) is
+    nm varchar2(30) := name_ok(p_name);
+    n number;
+  begin
+    select count(*) into n from py_contract where id = p_contract_id;
+    if n = 0 then
+      fail(47, 'Δεν υπάρχει σύμβαση ' || p_contract_id);
+    end if;
+    if p_value is null then
+      delete from py_contract_var where contract_id = p_contract_id and name = nm;
+      return;
+    end if;
+    merge into py_contract_var t
+    using (select p_contract_id contract_id, nm name from dual) s
+    on (t.contract_id = s.contract_id and t.name = s.name)
+    when matched then update set t.value = p_value
+    when not matched then insert (contract_id, name, value) values (s.contract_id, s.name, p_value);
   end;
 
   function add_time(p_employee_id number, p_in date, p_out date) return number is
@@ -472,15 +659,25 @@ create or replace package body py_core as
     id_ number;
     d1 date := to_date(p_year || '-' || p_month || '-01', 'YYYY-MM-DD');
     d2 date := last_day(to_date(p_year || '-' || p_month || '-01', 'YYYY-MM-DD'));
+    md number;
+    n number;
   begin
     check_type(p_type_code);
+    select model_code into md from py_type where code = p_type_code;
+    select count(*) into n from py_employer where id = p_employer_id;
+    if n = 0 then
+      fail(42, 'Δεν υπάρχει εργοδότης ' || p_employer_id);
+    end if;
     insert into py_run (employer_id, year, month, type_code) values (p_employer_id, p_year, p_month, p_type_code)
     returning id into id_;
-    -- its employees: those with a contract in the month (the last one of them)
+    -- its employees: those of the model of its type (their own, else that of their employer) with a contract in the
+    -- month (the last one of them)
     insert into py_run_emp (run_id, employee_id, contract_id)
     select id_, e.id, max(c.id) keep (dense_rank last order by c.valid_from)
-    from py_employee e join py_contract c on c.employee_id = e.id
-    where e.employer_id = p_employer_id and c.valid_from <= d2 and (c.valid_to is null or c.valid_to >= d1)
+    from py_employee e join py_employer er on er.id = e.employer_id
+    join py_contract c on c.employee_id = e.id
+    where e.employer_id = p_employer_id and nvl(e.model_code, er.model_code) = md
+      and c.valid_from <= d2 and (c.valid_to is null or c.valid_to >= d1)
     group by e.id;
     return id_;
   end;
@@ -506,13 +703,15 @@ create or replace package body py_core as
     sq varchar2(4000 char);
     b sys.odcivarchar2list;
     a number;
+    md number;
   begin
+    select model_code into md from py_type where code = r.type_code;
     if r.status = 'P' then
       fail(21, 'Η μισθοδοσία ' || p_run_id || ' έχει πληρωθεί');
     end if;
     check_type(r.type_code);
     delete from py_result where run_id = p_run_id;
-    for e in (select re.employee_id, c.salary, c.weekly_hours, emp.children
+    for e in (select re.employee_id, re.contract_id, c.salary, c.weekly_hours, emp.children
               from py_run_emp re join py_contract c on c.id = re.contract_id
               join py_employee emp on emp.id = re.employee_id
               where re.run_id = p_run_id order by re.employee_id) loop
@@ -521,6 +720,12 @@ create or replace package body py_core as
       v(':HOURS_WEEK') := e.weekly_hours;
       v(':CHILDREN') := e.children;
       v(':YEAR') := r.year;
+      v(':MODEL') := md;
+      -- the values of its contract: C('X'), C('X', d)
+      for x in (select name, value from py_contract_var where contract_id = e.contract_id) loop
+        v(':C_' || x.name) := x.value;
+        v(':CD_' || x.name) := x.value;
+      end loop;
       -- its hours of the month (PY_TIME)
       v(':WORKED_HOURS') := time_hours(e.employee_id, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'),
                                        add_months(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), 1), 'W');
@@ -542,7 +747,10 @@ create or replace package body py_core as
         b := binds(sq);
         for i in 1 .. b.count loop
           if b(i) like ':P\_%' escape '\' and not v.exists(b(i)) then
-            v(b(i)) := param(substr(b(i), 4), r.year);
+            v(b(i)) := param(substr(b(i), 4), r.year, md);
+          elsif b(i) like ':C\_%' escape '\' and not v.exists(b(i)) then
+            fail(25, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || t.item_code
+                     || ': η σύμβαση ' || e.contract_id || ' δεν έχει τιμή ' || substr(b(i), 4));
           end if;
         end loop;
         begin
@@ -590,7 +798,8 @@ end py_core;
 -- the check of the payroll: a row here is something that does not add up. Empty: in each calculated run not yet
 -- paid each employee all the items of its type as it is now (a paid one keeps the items and formulas it was paid
 -- with: its type may change after it), its net its earnings less its deductions, a paid net what went into its
--- account; each type checked (its order)
+-- account; each type checked (its order); an employee of a run not yet paid of the model of its type, TIME: no
+-- two hours of an employee at once
 create or replace view py_check as
 select 'ITEMS' what, re.run_id || '/' || re.employee_id ref, 'items ' || count(res.item_code) || ', of its type '
        || (select count(*) from py_type_item ti where ti.type_code = r.type_code) detail
@@ -630,7 +839,15 @@ union all
 select 'TIME', to_char(a.id) || '/' || b.id, 'employee ' || a.employee_id || ': in at the same time, '
        || to_char(a.time_in, 'YYYY-MM-DD HH24:MI') || ' and ' || to_char(b.time_in, 'YYYY-MM-DD HH24:MI')
 from py_time a join py_time b on b.employee_id = a.employee_id and b.id > a.id
-                              and b.time_in < a.time_out and b.time_out > a.time_in;
+                              and b.time_in < a.time_out and b.time_out > a.time_in
+union all
+select 'MODEL', re.run_id || '/' || re.employee_id, 'the model of its type ' || t.model_code || ', of the employee '
+       || nvl(e.model_code, er.model_code)
+from py_run r join py_type t on t.code = r.type_code
+join py_run_emp re on re.run_id = r.id
+join py_employee e on e.id = re.employee_id
+join py_employer er on er.id = e.employer_id
+where r.status <> 'P' and nvl(e.model_code, er.model_code) <> t.model_code;
 
 -- the payslip: each item of an employee in a run, in the order of its type
 create or replace view py_payslip_v as

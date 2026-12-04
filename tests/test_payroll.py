@@ -26,6 +26,8 @@ def allowed(formula):
         return False
     f = re.sub(r"P\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", ' ', f)
+    f = re.sub(r"(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", r'\1 ', f)
+    f = re.sub(r"(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,", r'\1 ', f)
     f = re.sub(r'\[[0-9]{1,4}\]', ' ', f)
     for _ in range(2):
         f = re.sub(r'(^|[^A-Z0-9_])(%s)([^A-Z0-9_]|$)' % WORDS, r'\1 \3', f)
@@ -40,7 +42,9 @@ def test_the_steps_of_the_check_are_those_of_the_package():
     body = body[:body.index('\n  end;')]
     for r in (r"q'[P\('[A-Z][A-Z0-9_]{0,29}'\)]'", r"q'[IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]'",
               r"'\[[0-9]{1,4}\]'", "'[0-9]+(\\.[0-9]+)?'", "'[-+*/(),<>=[:space:]]'",
-              "instr(f, '--') > 0 or instr(f, '/*') > 0 or instr(f, ';') > 0"):
+              "instr(f, '--') > 0 or instr(f, '/*') > 0 or instr(f, ';') > 0",
+              r"q'[(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', '\1 '",
+              r"q'[(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,]', '\1 '"):
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
     assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY)'" in body
@@ -54,7 +58,9 @@ def test_the_steps_of_the_check_are_those_of_the_package():
 @pytest.mark.parametrize('f', [
     'SALARY', "ROUND(LEAST([200], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)", "IN('RATIO', 1) * SALARY / 2",
     "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)", "CASE WHEN [100] > 1000 THEN 1 ELSE 0 END",
-    "ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)", 'NVL([110], 0) + ABS(-2.5)'])
+    "ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)", 'NVL([110], 0) + ABS(-2.5)',
+    "C('MK')", "C('MK', 1) * 2", "T('BASIC', C('CATEGORY'), C('MK'))", "T('SALARY', 1) + T('FAM', CHILDREN, 0)",
+    "ROUND(T('BASIC', C('CAT', 1), GREATEST(1, C('MK'))) * 1.1, 2)"])
 def test_a_formula_allowed(f):
     assert allowed(f), f
 
@@ -62,7 +68,8 @@ def test_a_formula_allowed(f):
 @pytest.mark.parametrize('f', [
     '(select 1 from dual)', "1; drop table py_run", "[100] -- x", "SALARYX", "P('X') || 'a'",
     "dbms_random.value", "IN('X', 'a')", "[100] /* x */", "py_core.fmy_annual(1, 2, 3)", "SALARY.X",
-    "P('x' || 1)", "1 FROM bk_account", ":SALARY", "chr(65)"])
+    "P('x' || 1)", "1 FROM bk_account", ":SALARY", "chr(65)", "T('BASIC')", "C('MK', 'a')", "XT('A', 1)",
+    "C('A') || 'x'", "T('A' || 'B', 1)", "CT('A', 1)", "C(1)"])
 def test_a_formula_refused(f):
     assert not allowed(f), f
 
@@ -332,3 +339,67 @@ def test_the_rest_of_the_payroll():
         assert c.count(f) == 2, f          # (in the spec and in the body)
     # in and out: a date and a time (a night across midnight), never a date alone
     assert 'LocalDateTime.parse(s)' in j and 'dateTime(in, "time_in"), dateTime(in, "time_out")' in j
+
+
+def to_sql(formula):
+    """py_core.to_sql, the same steps"""
+    f = formula.upper()
+    f = re.sub(r"P\('([A-Z][A-Z0-9_]{0,29})'\)", r':P_\1', f)
+    f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'nvl(:N_\1, \2)', f)
+    f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\)", r'nvl(:N_\1, 0)', f)
+    f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'\1nvl(:CD_\2, \3)', f)
+    f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\)", r'\1:C_\2', f)
+    f = re.sub(r"(^|[^A-Z0-9_])T\('([A-Z][A-Z0-9_]{0,29})'\s*,", r"\1py_core.lookup_of(:MODEL, :YEAR, '_\2',", f)
+    f = re.sub(r'\[([0-9]{1,4})\]', r':I_\1', f)
+    f = re.sub(r'(^|[^A-Z0-9_:])FMY_AVG\(', r'\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ', f)
+    f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
+    for _ in range(2):
+        f = re.sub(r'(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR)'
+                   r'([^A-Z0-9_]|$)', r'\1:\2\3', f)
+    return f
+
+
+def test_the_values_of_a_contract_and_the_tables_of_a_model():
+    """C('X') a value of the contract (a bind), C('X', d) with what if missing; T('X', k1, k2) a value of a table of
+    the model of the run, of its year -- its name after a _: a word of the formulas as its name stays a name"""
+    assert to_sql("C('MK')") == ':C_MK'
+    assert to_sql("C('MK', 3) + 1") == 'nvl(:CD_MK, 3) + 1'
+    assert to_sql("T('BASIC', C('CAT'), C('MK'))") == "py_core.lookup_of(:MODEL, :YEAR, '_BASIC', :C_CAT, :C_MK)"
+    assert to_sql("T('SALARY', CHILDREN) * SALARY") == \
+        "py_core.lookup_of(:MODEL, :YEAR, '_SALARY', :CHILDREN) * :SALARY"
+    assert to_sql("[100] + C('FAM', 0) * P('FAM_CHILD')") == ':I_100 + nvl(:CD_FAM, 0) * :P_FAM_CHILD'
+    c = read('PY_CORE.sql')
+    body = c[c.rindex('  function to_sql('):]
+    body = body[:body.index('\n  end;')]
+    for r in (r"q'[(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)]',",
+              "'\\1nvl(:CD_\\2, \\3)'", r"q'[(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\)]', '\1:C_\2'",
+              r"q'[(^|[^A-Z0-9_])T\('([A-Z][A-Z0-9_]{0,29})'\s*,]',",
+              "'\\1py_core.lookup_of(:MODEL, :YEAR, ''_\\2'','"):
+        assert r in body, r
+    # the name of a table back without its _; a value missing an error (not while a type is tried with 1s)
+    assert "return lookup(p_model, p_year, ltrim(p_name, '_'), p_key1, p_key2);" in c
+    assert 'if v is null and not g_try then' in c
+    # a value of the contract missing (C without a default): an error, not a 0
+    assert "elsif b(i) like ':C\\_%' escape '\\' and not v.exists(b(i)) then" in c
+    # the parameters of the model over those of all
+    assert 'from py_model_param where model_code = p_model and name = upper(p_name) and year <= p_year;' in c
+
+
+def test_the_models():
+    t = read('PY_TABLES.sql')
+    for x in ('create table if not exists py_model (', 'create table if not exists py_model_param (',
+              'create table if not exists py_lookup (', 'create table if not exists py_contract_var (',
+              "select 1, 'Ιδιωτικός τομέας – ΕΦΚΑ' from dual where not exists (select 1 from py_model where code = 1);",
+              "add_col('py_type', 'model_code',", "add_col('py_employer', 'model_code',",
+              "add_col('py_employee', 'model_code',", "execute immediate 'alter table py_contract modify (salary null)';"):
+        assert x in t, x
+    u = read('UNINSTALL.sql')
+    for x in ('py_lookup', 'py_model_param', 'py_contract_var', 'py_model'):
+        assert 'drop table if exists %s purge;' % x in u, x
+    assert u.index('py_lookup purge') < u.index('py_contract purge') < u.index('py_model purge')
+    c = read('PY_CORE.sql')
+    # a run: the employees of the model of its type (their own, else that of their employer)
+    assert 'nvl(e.model_code, er.model_code) = md' in c and "select 'MODEL'" in c
+    for f in ('procedure new_model(', 'procedure set_model_param(', 'procedure set_lookup(', 'procedure new_type(',
+              'procedure new_item(', 'procedure set_contract_var(', 'function lookup(', 'function lookup_of('):
+        assert c.count(f) == 2, f          # (in the spec and in the body)

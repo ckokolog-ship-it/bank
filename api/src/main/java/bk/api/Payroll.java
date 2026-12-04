@@ -16,15 +16,25 @@ import java.util.Map;
  * 400, with their words); the net paid through BK_CORE (an entry of the bank). M: the role MANAGER.
  *
  * <pre>
+ *   GET  /api/payroll/models                      the models of payroll (their types, employers)
+ *   POST /api/payroll/models {code, descr}        a new one (M)
+ *   GET  /api/payroll/models/{code}/params?year=  its own parameters (over those of all)
+ *   POST /api/payroll/models/{code}/params {name, year, value, descr, source}   (M)
+ *   GET  /api/payroll/models/{code}/lookups?name=&year=   its tables of values (T of the formulas)
+ *   POST /api/payroll/models/{code}/lookups {name, year, key1, key2, value, descr}   a value (none: taken away) (M)
  *   GET  /api/payroll/items                       the items (code, description, kind E D C I)
- *   GET  /api/payroll/types                       the types of payroll, each with its items and their formulas
+ *   POST /api/payroll/items {code, descr, kind}   a new one (M)
+ *   GET  /api/payroll/types?model=                the types of payroll, each with its items and their formulas
+ *   POST /api/payroll/types {code, descr, model, net_item}   a new one of a model (M)
  *   POST /api/payroll/types/{code}/items/{item} {formula}   a formula set: checked, the order again (M)
  *   GET  /api/payroll/params?year=                the parameters of a year (the last of each up to it), their source
  *   POST /api/payroll/params {name, year, value, descr, source}   a parameter of a year (M)
- *   GET  /api/payroll/employers                   POST /api/payroll/employers {name, afm, account} (M)
+ *   GET  /api/payroll/employers                   POST /api/payroll/employers {name, afm, account, model} (M)
  *   GET  /api/payroll/employees?employer=         POST /api/payroll/employees {employer_id, name, afm, amka,
- *                                                 children, account} (M)   (account: its IBAN or number)
- *   GET  /api/payroll/employees/{id}              one: its contracts
+ *                                                 children, account, model} (M)   (account: its IBAN or number;
+ *                                                 model: none, that of its employer)
+ *   GET  /api/payroll/employees/{id}              one: its contracts, their values
+ *   POST /api/payroll/contracts/{id}/vars {name, value}   a value of a contract: C('NAME') (none: taken away) (M)
  *   POST /api/payroll/employees/{id} {name, afm, amka, children}   its data (M)
  *   POST /api/payroll/employees/{id}/contracts {valid_from, salary, weekly_hours}   a contract from a day on: the
  *                                                 one before it ends the day before (M)
@@ -54,20 +64,47 @@ final class Payroll {
                         Map<String, Object> in) throws SQLException {
         String what = p.length > 1 ? p[1] : "";
         switch (what) {
+            case "models" -> {
+                return models(c, u, get, p, q, in);
+            }
             case "items" -> {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select code, descr, kind from py_item order by code");
                 }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Db.exec(c, "begin py_core.new_item(?, ?, ?); end;", Http.decimal(in, "code", null),
+                            Http.text(in, "descr", true), Http.text(in, "kind", true));
+                    return Db.rows(c, "select code, descr, kind from py_item order by code");
+                }
             }
             case "types" -> {
+                String m = q.getOrDefault("model", "").trim();
+                Object model = m.isEmpty() ? null : Http.id(m);
                 if (get && p.length == 2) {
-                    return types(c);
+                    return types(c, model);
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Db.exec(c, "begin py_core.new_type(?, ?, ?, ?); end;", Http.decimal(in, "code", null),
+                            Http.text(in, "descr", true), Http.decimal(in, "model", null),
+                            Http.decimal(in, "net_item", new BigDecimal(900)));
+                    return types(c, Http.decimal(in, "model", null));
                 }
                 if (!get && p.length == 5 && "items".equals(p[3])) {
                     need(u);
                     Db.exec(c, "begin py_core.set_formula(?, ?, ?); end;", Http.id(p[2]), Http.id(p[4]),
                             Http.text(in, "formula", true));
-                    return types(c);
+                    return types(c, model);
+                }
+            }
+            case "contracts" -> {
+                if (!get && p.length == 4 && "vars".equals(p[3])) {
+                    need(u);
+                    Db.exec(c, "begin py_core.set_contract_var(?, ?, ?); end;", Http.id(p[2]),
+                            Http.text(in, "name", true), Http.decimal(in, "value", null));
+                    return Db.rows(c, "select name, value from py_contract_var where contract_id = ? order by name",
+                            Http.id(p[2]));
                 }
             }
             case "params" -> {
@@ -93,16 +130,16 @@ final class Payroll {
             }
             case "employers" -> {
                 if (get && p.length == 2) {
-                    return Db.rows(c, "select r.id, r.name, r.afm, r.account_id, a.iban, a.balance, "
+                    return Db.rows(c, "select r.id, r.name, r.afm, r.account_id, a.iban, a.balance, r.model_code, "
                             + "(select count(*) from py_employee e where e.employer_id = r.id) employees "
                             + "from py_employer r join bk_account a on a.id = r.account_id order by r.id");
                 }
                 if (!get && p.length == 2) {
                     need(u);
                     long acc = account(c, Http.text(in, "account", true));
-                    long id = Db.fn(c, "py_core.new_employer(?, ?, ?)", Http.text(in, "name", true),
-                            Http.text(in, "afm", false), acc);
-                    return Db.row(c, "select id, name, afm, account_id from py_employer where id = ?", id);
+                    long id = Db.fn(c, "py_core.new_employer(?, ?, ?, ?)", Http.text(in, "name", true),
+                            Http.text(in, "afm", false), acc, Http.decimal(in, "model", BigDecimal.ONE));
+                    return Db.row(c, "select id, name, afm, account_id, model_code from py_employer where id = ?", id);
                 }
             }
             case "employees" -> {
@@ -157,8 +194,59 @@ final class Payroll {
         }
     }
 
-    private static List<Map<String, Object>> types(Connection c) throws SQLException {
-        List<Map<String, Object>> types = Db.rows(c, "select code, descr, net_item from py_type order by code");
+    private static Object models(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,
+                                 Map<String, Object> in) throws SQLException {
+        String cols = "select m.code, m.descr, (select count(*) from py_type t where t.model_code = m.code) types, "
+                + "(select count(*) from py_employer r where r.model_code = m.code) employers from py_model m";
+        if (get && p.length == 2) {
+            return Db.rows(c, cols + " order by m.code");
+        }
+        if (!get && p.length == 2) {
+            need(u);
+            Db.exec(c, "begin py_core.new_model(?, ?); end;", Http.decimal(in, "code", null),
+                    Http.text(in, "descr", true));
+            return Db.rows(c, cols + " order by m.code");
+        }
+        if (p.length != 4) {
+            throw new Http.Fail(404, "not_found", "Δεν υπάρχει αυτή η κλήση");
+        }
+        long m = Http.id(p[2]);
+        if ("params".equals(p[3])) {
+            if (!get) {
+                need(u);
+                Db.exec(c, "begin py_core.set_model_param(?, ?, ?, ?, ?, ?); end;", m, Http.text(in, "name", true),
+                        Http.decimal(in, "year", null), Http.decimal(in, "value", null), Http.text(in, "descr", false),
+                        Http.text(in, "source", false));
+            }
+            int year = Http.number(q, "year", 9999, 2000, 9999);
+            return Db.rows(c, "select name, max(year) keep (dense_rank last order by year) year, "
+                    + "max(value) keep (dense_rank last order by year) value, "
+                    + "max(descr) keep (dense_rank last order by year) descr, "
+                    + "max(source) keep (dense_rank last order by year) source "
+                    + "from py_model_param where model_code = ? and year <= ? group by name order by name", m, year);
+        }
+        if ("lookups".equals(p[3])) {
+            if (!get) {
+                need(u);
+                Db.exec(c, "begin py_core.set_lookup(?, ?, ?, ?, ?, ?, ?); end;", m, Http.text(in, "name", true),
+                        Http.decimal(in, "year", null), Http.decimal(in, "key1", null),
+                        Http.decimal(in, "key2", BigDecimal.ZERO), Http.decimal(in, "value", null),
+                        Http.text(in, "descr", false));
+            }
+            String n = q.getOrDefault("name", "").trim();
+            String y = q.getOrDefault("year", "").trim();
+            Object vn = n.isEmpty() ? null : n.toUpperCase();
+            Object vy = y.isEmpty() ? null : Http.id(y);
+            return Db.rows(c, "select name, year, key1, key2, value, descr from py_lookup where model_code = ? "
+                    + "and (? is null or name = ?) and (? is null or year = ?) order by name, year, key1, key2",
+                    m, vn, vn, vy, vy);
+        }
+        throw new Http.Fail(404, "not_found", "Δεν υπάρχει αυτή η κλήση");
+    }
+
+    private static List<Map<String, Object>> types(Connection c, Object model) throws SQLException {
+        List<Map<String, Object>> types = Db.rows(c, "select code, descr, net_item, model_code from py_type "
+                + "where (? is null or model_code = ?) order by code", model, model);
         for (Map<String, Object> t : types) {
             t.put("items", Db.rows(c, "select ti.item_code code, i.descr, i.kind, ti.formula, ti.seq "
                     + "from py_type_item ti join py_item i on i.code = ti.item_code where ti.type_code = ? "
@@ -170,6 +258,7 @@ final class Payroll {
     private static Object employees(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,
                                     Map<String, Object> in) throws SQLException {
         String cols = "select e.id, e.employer_id, e.name, e.afm, e.amka, e.children, e.account_id, a.iban, "
+                + "e.model_code, "
                 + "(select max(c.salary) keep (dense_rank last order by c.valid_from) from py_contract c "
                 + "where c.employee_id = e.id) salary from py_employee e join bk_account a on a.id = e.account_id";
         if (get && p.length == 2) {
@@ -180,9 +269,9 @@ final class Payroll {
         if (!get && p.length == 2) {
             need(u);
             long acc = account(c, Http.text(in, "account", true));
-            long id = Db.fn(c, "py_core.new_employee(?, ?, ?, ?, ?, ?)", Http.decimal(in, "employer_id", null),
+            long id = Db.fn(c, "py_core.new_employee(?, ?, ?, ?, ?, ?, ?)", Http.decimal(in, "employer_id", null),
                     Http.text(in, "name", true), Http.text(in, "afm", false), Http.text(in, "amka", false),
-                    Http.decimal(in, "children", BigDecimal.ZERO), acc);
+                    Http.decimal(in, "children", BigDecimal.ZERO), acc, Http.decimal(in, "model", null));
             return employee(c, cols, id);
         }
         if (p.length < 3) {
@@ -229,8 +318,13 @@ final class Payroll {
         if (r == null) {
             throw new Http.Fail(404, "not_found", "Δεν υπάρχει εργαζόμενος " + id);
         }
-        r.put("contracts", Db.rows(c, "select id, valid_from, valid_to, salary, weekly_hours from py_contract "
-                + "where employee_id = ? order by valid_from", id));
+        List<Map<String, Object>> cs = Db.rows(c, "select id, valid_from, valid_to, salary, weekly_hours "
+                + "from py_contract where employee_id = ? order by valid_from", id);
+        for (Map<String, Object> k : cs) {
+            k.put("vars", Db.rows(c, "select name, value from py_contract_var where contract_id = ? order by name",
+                    k.get("id")));
+        }
+        r.put("contracts", cs);
         return r;
     }
 
