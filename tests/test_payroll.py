@@ -16,7 +16,7 @@ def read(name):
 
 
 WORDS = ('ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-         '|SALARY|HOURS_WEEK|CHILDREN|FMY_AVG|FMY')
+         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|FMY_AVG|FMY')
 
 
 def allowed(formula):
@@ -43,7 +43,8 @@ def test_the_steps_of_the_check_are_those_of_the_package():
               "instr(f, '--') > 0 or instr(f, '/*') > 0 or instr(f, ';') > 0"):
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
-    assert "'|SALARY|HOURS_WEEK|CHILDREN|FMY_AVG|FMY)([^A-Z0-9_]|$)', '\\1 \\3'" in body
+    assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|FMY_AVG|FMY)'" in body
+    assert "'([^A-Z0-9_]|$)', '\\1 \\3'" in body
     # (no lookahead: Oracle has none)
     assert '(?=' not in s
 
@@ -115,7 +116,8 @@ def test_the_scale_of_2026():
 def test_the_formulas_of_the_base():
     s = read('PY_BASE.sql')
     rows = re.findall(r"^  \((\d+), (\d+), q'\[(.*)\]'\)", s, re.M)
-    assert len(rows) == 6 * 8
+    # (6 types of 8 items; the regular 2 more: the increase of the night and of the Sundays)
+    assert len(rows) == 6 * 8 + 2
     by_type = {}
     for t, i, f in rows:
         assert allowed(f), f
@@ -135,8 +137,9 @@ def test_the_formulas_of_the_base():
         # the net: its earnings less its deductions
         earn = [i for i in items if kinds[i] == 'E']
         ded = [i for i in items if kinds[i] == 'D']
-        assert len(earn) == 1 and sorted(ded) == [310, 400]
-        assert items[900] == '[200] - [310] - [400]' and items[200] == '[%d]' % earn[0]
+        assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
+        assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
+        assert len(earn) == (3 if t == 1 else 1)
     # the tax of each type: by the scale (1), 25% (bonus), the average rate of the scale (the rest)
     assert by_type[1][400] == "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)"
     assert by_type[3][400] == "ROUND([350] * P('BONUS_TAX'), 2)"
@@ -150,12 +153,60 @@ def test_the_formulas_of_the_base():
         assert p in s, p
 
 
+def hours(shifts, frm, to, kind, nf=22, nt=6):
+    """py_core.time_hours, by hand (datetimes)"""
+    import datetime as dt
+    h = 0.0
+    for a, b in shifts:
+        s, e = max(a, frm), min(b, to)
+        if s >= e:
+            continue
+        if kind == 'W':
+            h += (e - s).total_seconds() / 3600
+        d = dt.datetime.combine(s.date(), dt.time()) - dt.timedelta(days=1)
+        while d.date() <= e.date():
+            if kind == 'N':
+                w0, w1 = d + dt.timedelta(hours=nf), d + dt.timedelta(days=1, hours=nt)
+                h += max(0, (min(e, w1) - max(s, w0)).total_seconds()) / 3600
+            if kind == 'S' and d.weekday() == 6:
+                h += max(0, (min(e, d + dt.timedelta(days=1)) - max(s, d)).total_seconds()) / 3600
+            d += dt.timedelta(days=1)
+    return round(h, 2)
+
+
+def test_the_hours_of_a_night():
+    """in today at 23:00, out tomorrow at 06:00: 7 hours, all of the night, never negative (a date and a time each);
+    a Saturday night to Sunday: its hours after midnight of the Sunday; a shift across the end of the month: the
+    hours of each month in its own"""
+    import datetime as dt
+    sat = dt.datetime(2026, 11, 28)                 # (a Saturday)
+    shift = [(sat + dt.timedelta(hours=23), sat + dt.timedelta(days=1, hours=6))]
+    m1, m2 = dt.datetime(2026, 11, 1), dt.datetime(2026, 12, 1)
+    assert hours(shift, m1, m2, 'W') == 7 and hours(shift, m1, m2, 'N') == 7 and hours(shift, m1, m2, 'S') == 6
+    day = [(dt.datetime(2026, 11, 26, 9), dt.datetime(2026, 11, 26, 17))]
+    assert hours(day, m1, m2, 'W') == 8 and hours(day, m1, m2, 'N') == 0 and hours(day, m1, m2, 'S') == 0
+    late = [(dt.datetime(2026, 11, 26, 20), dt.datetime(2026, 11, 27, 1, 30))]
+    assert hours(late, m1, m2, 'N') == 3.5
+    edge = [(dt.datetime(2026, 11, 30, 22), dt.datetime(2026, 12, 1, 6))]
+    assert hours(edge, m1, m2, 'W') == 2 and hours(edge, m2, dt.datetime(2027, 1, 1), 'W') == 6
+    c = read('PY_CORE.sql')
+    body = c[c.rindex('  function time_hours('):]
+    body = body[:body.index('\n  end;')]
+    for f in ('s := greatest(t.time_in, p_from);', 'e := least(t.time_out, p_to);', 'h := h + (e - s) * 24;',
+              'd := trunc(s) - 1;', 'least(e, d + 1 + nt / 24) - greatest(s, d + nf / 24)',
+              "mod(d - date '2000-01-02', 7) = 0"):
+        assert f in body, f
+    t = read('PY_TABLES.sql')
+    assert 'constraint py_time_ck check (time_out > time_in and time_out - time_in <= 1)' in t
+    assert 'time_in < p_out and time_out > p_in' in c and "'TIME'" in c
+
+
 def test_installed_and_uninstalled():
     i = read('INSTALL.sql')
     assert i.index('@BK_TEXT.sql') < i.index('@PY_TABLES.sql') < i.index('@PY_CORE.sql') < i.index('@PY_BASE.sql')
     assert "where name = 'PY_CORE'" in i
     u = read('UNINSTALL.sql')
-    for t in ('py_result', 'py_run_emp', 'py_run', 'py_contract', 'py_employee', 'py_employer', 'py_type_item',
+    for t in ('py_time', 'py_result', 'py_run_emp', 'py_run', 'py_contract', 'py_employee', 'py_employer', 'py_type_item',
               'py_param'):
         assert 'drop table if exists %s purge;' % t in u, t
     # (before the tables of the bank they read)
@@ -204,3 +255,24 @@ def test_db_a_circle_refused(cur):
         cur.callproc('py_core.check_type', [99])
     assert 'PY-315' in str(e.value)
     cur.connection.rollback()
+
+
+def test_the_rest_of_the_payroll():
+    """/api/payroll (api/.../Payroll.java): routed by Api, its errors PY-3xx as 400 with their words, each call of its
+    list there, what writes through PY_CORE"""
+    src = os.path.join(HERE, '..', 'api', 'src', 'main', 'java', 'bk', 'api')
+    j = open(os.path.join(src, 'Payroll.java'), encoding='utf-8').read()
+    a = open(os.path.join(src, 'Api.java'), encoding='utf-8').read()
+    h = open(os.path.join(src, 'Http.java'), encoding='utf-8').read()
+    assert 'case "payroll" -> {\n                return Payroll.route(c, u, get, p, q, in);' in a
+    assert 'Pattern.compile("((?:BK-1|PY-3)\\\\d\\\\d): ([^\\\\n]*)")' in h
+    for call in ('py_core.set_formula', 'py_core.new_employer', 'py_core.new_employee', 'py_core.update_employee',
+                 'py_core.set_contract', 'py_core.add_time', 'py_core.remove_time', 'py_core.new_run',
+                 'py_core.set_input', 'py_core.calculate', 'py_core.pay', 'from py_check', 'from py_payslip_v'):
+        assert call in j, call
+    c = read('PY_CORE.sql')
+    for f in ('function new_employer(', 'function new_employee(', 'procedure update_employee(',
+              'procedure set_contract(', 'function add_time(', 'procedure remove_time('):
+        assert c.count(f) == 2, f          # (in the spec and in the body)
+    # in and out: a date and a time (a night across midnight), never a date alone
+    assert 'LocalDateTime.parse(s)' in j and 'dateTime(in, "time_in"), dateTime(in, "time_out")' in j

@@ -19,6 +19,7 @@ declare
   r2    number;
   r3    number;
   n     number;
+  sat   date;
   procedure slip(p_run number) is
   begin
     for s in (select employee_id, employee, type_descr, item_code, item_descr, kind, amount
@@ -50,6 +51,10 @@ begin
     insert into py_contract (employee_id, valid_from, salary)
     values (emp(i), trunc(d, 'YYYY'), case i when 1 then 1200 when 2 then 1850 else 3400 end);
   end loop;
+  -- the hours of the 1st: a night from the first Saturday of the month, 23:00, to the Sunday, 06:00 (7 hours of the
+  -- night, 6 of them of the Sunday: its increase in its regular payroll); the Saturday by 1/1/2000, one
+  sat := trunc(d, 'MM') + mod(7 - mod(trunc(d, 'MM') - date '2000-01-01', 7), 7);
+  n := py_core.add_time(emp(1), sat + 23 / 24, sat + 1 + 6 / 24);
   -- the month: regular for all, overtime (10 hours) for the 2nd, a bonus (500) for the 3rd
   r1 := py_core.new_run(er, y, m, 1);
   r2 := py_core.new_run(er, y, m, 2);

@@ -5,6 +5,8 @@
 --   [100]                  the amount of the item 100 of the same type (calculated before it: its order by them)
 --   SALARY                 the salary of the contract of the employee (a month), HOURS_WEEK its hours of a week,
 --                          CHILDREN its children
+--   WORKED_HOURS, NIGHT_HOURS, SUNDAY_HOURS
+--                          its hours of the month of the run (PY_TIME): all, of the night, of Sundays
 --   P('EFKA_ERG')          a parameter of the year of the run (PY_PARAM)
 --   IN('HOURS'), IN('RATIO', 1)
 --                          what the run gives the employee (PY_RUN_INPUT); not given: 0, or the number after it
@@ -31,6 +33,19 @@ create or replace package py_core as
   procedure set_input(p_run_id number, p_employee_id number, p_name varchar2, p_value number);
   procedure calculate(p_run_id number);
   procedure pay(p_run_id number);
+  -- the employers and the employees (their accounts in the bank: the employer pays from its, each gets its net in
+  -- its), the contracts (from a day on: the one before ends the day before)
+  function new_employer(p_name varchar2, p_afm varchar2, p_account_id number) return number;
+  function new_employee(p_employer_id number, p_name varchar2, p_afm varchar2, p_amka varchar2, p_children number,
+                        p_account_id number) return number;
+  procedure update_employee(p_employee_id number, p_name varchar2, p_afm varchar2, p_amka varchar2,
+                            p_children number);
+  procedure set_contract(p_employee_id number, p_valid_from date, p_salary number, p_weekly_hours number default 40);
+  -- the hours of work: in and out (a date and a time each; a night across midnight), taken away; the hours of an
+  -- employee from a day to another (not with it): W all, N of the night (NIGHT_FROM .. NIGHT_TO), S of Sundays
+  function add_time(p_employee_id number, p_in date, p_out date) return number;
+  procedure remove_time(p_time_id number);
+  function time_hours(p_employee_id number, p_from date, p_to date, p_kind varchar2 default 'W') return number;
   -- (the formula as SQL: its bind variables, for the tests of the formulas)
   function to_sql(p_formula varchar2) return varchar2;
 end py_core;
@@ -123,7 +138,8 @@ create or replace package body py_core as
     -- (twice: two words one after the other share the character between them)
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-                             || '|SALARY|HOURS_WEEK|CHILDREN|FMY_AVG|FMY)([^A-Z0-9_]|$)', '\1 \3');
+                             || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|FMY_AVG|FMY)'
+                             || '([^A-Z0-9_]|$)', '\1 \3');
     end loop;
     f := regexp_replace(f, '[0-9]+(\.[0-9]+)?', ' ');
     f := regexp_replace(f, '[-+*/(),<>=[:space:]]', '');
@@ -145,7 +161,8 @@ create or replace package body py_core as
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY_AVG\(', '\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY\(', '\1py_core.fmy_of(:YEAR, :CHILDREN, ');
     for w in 1 .. 2 loop
-      f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN)([^A-Z0-9_]|$)', '\1:\2\3');
+      f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS)'
+                             || '([^A-Z0-9_]|$)', '\1:\2\3');
     end loop;
     return f;
   end;
@@ -282,6 +299,156 @@ create or replace package body py_core as
     check_type(p_type_code);
   end;
 
+  procedure account_ok(p_account_id number) is
+    n number;
+  begin
+    select count(*) into n from bk_account where id = p_account_id and status <> 'C';
+    if n = 0 then
+      fail(40, 'Δεν υπάρχει ανοιχτός λογαριασμός ' || p_account_id);
+    end if;
+  end;
+
+  function new_employer(p_name varchar2, p_afm varchar2, p_account_id number) return number is
+    id_ number;
+  begin
+    if trim(p_name) is null then
+      fail(41, 'Ο εργοδότης θέλει όνομα');
+    end if;
+    account_ok(p_account_id);
+    insert into py_employer (name, afm, account_id) values (trim(p_name), p_afm, p_account_id) returning id into id_;
+    return id_;
+  end;
+
+  function new_employee(p_employer_id number, p_name varchar2, p_afm varchar2, p_amka varchar2, p_children number,
+                        p_account_id number) return number is
+    id_ number;
+    n number;
+  begin
+    select count(*) into n from py_employer where id = p_employer_id;
+    if n = 0 then
+      fail(42, 'Δεν υπάρχει εργοδότης ' || p_employer_id);
+    end if;
+    if trim(p_name) is null then
+      fail(43, 'Ο εργαζόμενος θέλει ονοματεπώνυμο');
+    end if;
+    if nvl(p_children, 0) < 0 then
+      fail(44, 'Παιδιά: 0 ή περισσότερα');
+    end if;
+    account_ok(p_account_id);
+    insert into py_employee (employer_id, name, afm, amka, children, account_id)
+    values (p_employer_id, trim(p_name), p_afm, p_amka, nvl(p_children, 0), p_account_id) returning id into id_;
+    return id_;
+  end;
+
+  procedure update_employee(p_employee_id number, p_name varchar2, p_afm varchar2, p_amka varchar2,
+                            p_children number) is
+  begin
+    if trim(p_name) is null then
+      fail(43, 'Ο εργαζόμενος θέλει ονοματεπώνυμο');
+    end if;
+    if nvl(p_children, 0) < 0 then
+      fail(44, 'Παιδιά: 0 ή περισσότερα');
+    end if;
+    update py_employee set name = trim(p_name), afm = p_afm, amka = p_amka, children = nvl(p_children, 0)
+    where id = p_employee_id;
+    if sql%rowcount = 0 then
+      fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
+    end if;
+  end;
+
+  procedure set_contract(p_employee_id number, p_valid_from date, p_salary number, p_weekly_hours number default 40) is
+    n number;
+  begin
+    if p_valid_from is null or nvl(p_salary, 0) <= 0 or nvl(p_weekly_hours, 0) <= 0 then
+      fail(45, 'Σύμβαση: από πότε, μισθός και ώρες εβδομάδας πάνω από 0');
+    end if;
+    select count(*) into n from py_employee where id = p_employee_id for update;
+    if n = 0 then
+      fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
+    end if;
+    select count(*) into n from py_contract where employee_id = p_employee_id and valid_from >= trunc(p_valid_from);
+    if n > 0 then
+      fail(46, 'Υπάρχει ήδη σύμβαση από ' || to_char(p_valid_from, 'DD/MM/YYYY') || ' ή μετά');
+    end if;
+    update py_contract set valid_to = trunc(p_valid_from) - 1
+    where employee_id = p_employee_id and (valid_to is null or valid_to >= trunc(p_valid_from));
+    insert into py_contract (employee_id, valid_from, salary, weekly_hours)
+    values (p_employee_id, trunc(p_valid_from), p_salary, p_weekly_hours);
+  end;
+
+  function add_time(p_employee_id number, p_in date, p_out date) return number is
+    n number;
+    id_ number;
+  begin
+    if p_in is null or p_out is null or p_out <= p_in then
+      fail(30, 'Η έξοδος μετά την είσοδο (ημερομηνία και ώρα: μια νύχτα, 23:00 έως 06:00 της επόμενης)');
+    end if;
+    if p_out - p_in > 1 then
+      fail(31, 'Πάνω από 24 ώρες μεταξύ εισόδου και εξόδου');
+    end if;
+    -- (the employee locked: two at once never both in)
+    select count(*) into n from py_employee where id = p_employee_id for update;
+    if n = 0 then
+      fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
+    end if;
+    select count(*) into n from py_time
+    where employee_id = p_employee_id and time_in < p_out and time_out > p_in;
+    if n > 0 then
+      fail(33, 'Ο εργαζόμενος είναι ήδη μέσα εκείνες τις ώρες');
+    end if;
+    insert into py_time (employee_id, time_in, time_out) values (p_employee_id, p_in, p_out) returning id into id_;
+    return id_;
+  end;
+
+  procedure remove_time(p_time_id number) is
+  begin
+    delete from py_time where id = p_time_id;
+    if sql%rowcount = 0 then
+      fail(34, 'Δεν υπάρχει η ώρα ' || p_time_id);
+    end if;
+  end;
+
+  function time_hours(p_employee_id number, p_from date, p_to date, p_kind varchar2 default 'W') return number is
+    h number := 0;
+    s date;
+    e date;
+    d date;
+    nf number;
+    nt number;
+  begin
+    if upper(p_kind) = 'N' then
+      nf := param('NIGHT_FROM', extract(year from p_from));
+      nt := param('NIGHT_TO', extract(year from p_from));
+    end if;
+    for t in (select time_in, time_out from py_time
+              where employee_id = p_employee_id and time_in < p_to and time_out > p_from) loop
+      s := greatest(t.time_in, p_from);
+      e := least(t.time_out, p_to);
+      if upper(p_kind) = 'W' then
+        h := h + (e - s) * 24;
+      elsif upper(p_kind) = 'N' then
+        -- each night from the day before: from NIGHT_FROM of a day to NIGHT_TO of the next
+        d := trunc(s) - 1;
+        while d <= trunc(e) loop
+          h := h + greatest(0, least(e, d + 1 + nt / 24) - greatest(s, d + nf / 24)) * 24;
+          d := d + 1;
+        end loop;
+      elsif upper(p_kind) = 'S' then
+        -- (a Sunday: 2/1/2000 was one, whatever the language of the session)
+        d := trunc(s);
+        while d <= trunc(e) loop
+          if mod(d - date '2000-01-02', 7) = 0 then
+            h := h + greatest(0, least(e, d + 1) - greatest(s, d)) * 24;
+          end if;
+          d := d + 1;
+        end loop;
+      else
+        fail(35, 'Είδος ωρών: W, N ή S');
+      end if;
+    end loop;
+    return round(h, 2);
+  end;
+
   function run_row(p_run_id number) return py_run%rowtype is
     r py_run%rowtype;
   begin
@@ -345,6 +512,13 @@ create or replace package body py_core as
       v(':HOURS_WEEK') := e.weekly_hours;
       v(':CHILDREN') := e.children;
       v(':YEAR') := r.year;
+      -- its hours of the month (PY_TIME)
+      v(':WORKED_HOURS') := time_hours(e.employee_id, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'),
+                                       add_months(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), 1), 'W');
+      v(':NIGHT_HOURS') := time_hours(e.employee_id, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'),
+                                      add_months(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), 1), 'N');
+      v(':SUNDAY_HOURS') := time_hours(e.employee_id, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'),
+                                       add_months(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), 1), 'S');
       for i in (select name, value from py_run_input where run_id = p_run_id and employee_id = e.employee_id) loop
         v(':N_' || i.name) := i.value;
       end loop;
@@ -435,7 +609,12 @@ group by re.run_id, re.employee_id, n.amount
 having n.amount <> nvl(sum(l.credit), 0)
 union all
 select 'TYPE', to_char(ti.type_code) || '/' || ti.item_code, 'not checked (py_core.check_type)'
-from py_type_item ti where ti.seq is null;
+from py_type_item ti where ti.seq is null
+union all
+select 'TIME', to_char(a.id) || '/' || b.id, 'employee ' || a.employee_id || ': in at the same time, '
+       || to_char(a.time_in, 'YYYY-MM-DD HH24:MI') || ' and ' || to_char(b.time_in, 'YYYY-MM-DD HH24:MI')
+from py_time a join py_time b on b.employee_id = a.employee_id and b.id > a.id
+                              and b.time_in < a.time_out and b.time_out > a.time_in;
 
 -- the payslip: each item of an employee in a run, in the order of its type
 create or replace view py_payslip_v as

@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 /** The answers (JSON, UTF-8) and the errors of the service. */
 final class Http {
     static final Gson GSON = new GsonBuilder().serializeNulls().disableHtmlEscaping().create();
-    private static final Pattern BK_ERROR = Pattern.compile("(BK-1\\d\\d): ([^\\n]*)");
+    private static final Pattern BK_ERROR = Pattern.compile("((?:BK-1|PY-3)\\d\\d): ([^\\n]*)");
 
     private Http() {
     }
@@ -162,7 +162,7 @@ final class Http {
         }
     }
 
-    /** an error of the database: BK-1xx of BK_CORE as 400 with its words (the rule of the bank); else 500 */
+    /** an error of the database: BK-1xx of BK_CORE, PY-3xx of PY_CORE as 400 with its words (the rule); else 500 */
     static Fail fromSql(SQLException e) {
         Matcher m = BK_ERROR.matcher(String.valueOf(e.getMessage()));
         if (m.find()) {

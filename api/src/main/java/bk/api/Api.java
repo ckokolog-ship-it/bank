@@ -84,6 +84,8 @@ import java.util.Map;
  *   GET  /api/atms                               the ATMs, their cassettes, the notes they give, the most notes
  *   POST /api/atms/{code}/fill {note, pieces}    a cassette filled (+) or emptied (-) (M)
  *   POST /api/atms/notes {notes: "20,50", max_notes}   the notes the ATMs give; the most of one withdrawal (M)
+ *   /api/payroll/...                             the payroll: its types and formulas, parameters, employers,
+ *                                                employees, contracts, hours in and out, runs (Payroll.java)
  *   GET  /api/users   POST /api/users {username, full_name, role, password}
  *   POST /api/users/{id} {full_name, role, active, password, unlock}   (ADMIN)
  * </pre>
@@ -293,6 +295,9 @@ final class Api {
                             Http.decimal(in, "pieces", null));
                     return atms(c);
                 }
+            }
+            case "payroll" -> {
+                return Payroll.route(c, u, get, p, q, in);
             }
             case "users" -> {
                 need(u, "ADMIN");

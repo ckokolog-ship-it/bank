@@ -4,7 +4,8 @@
 -- (a second run changes nothing; a formula changed since stays as it is).
 --
 -- The tax of each type, by its formula (all of it can be changed: py_core.set_formula):
---   1 regular       by the scale: the taxable of the month x 14, its tax of the year, / 14
+--   1 regular       by the scale: the taxable of the month x 14, its tax of the year, / 14; its gross the salary,
+--                   and the increase of its hours of night and of Sundays (PY_TIME: NIGHT_HOURS, SUNDAY_HOURS)
 --   3 bonus         BONUS_TAX (25%) of its taxable
 --   2, 4, 5, 6      overtime, gifts, leave allowance: the average rate of the scale of the regular salary of the year
 -- (the scale of 2026 here for 0 - 3 children; more: that of 3 -- the rows of 4 and more to be added)
@@ -20,9 +21,14 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('PAYS_YEAR', 14, 'Αναγωγή σε ετήσιο (μισθοί του έτους)', 'απόφαση της μισθοδοσίας'),
   ('FMY_RED_FROM', 12000, 'Μείωση φόρου: μειώνεται πάνω από αυτό το ετήσιο ποσό', 'ΚΦΕ άρθρα 15, 16 όπως ισχύουν από 2026 (ν. 5246/2025; taxrevenue.gr, katharosmisthos.gr) -- να επιβεβαιωθεί'),
   ('FMY_RED_PCT', 0.02, 'Μείωση φόρου: 20 € ανά 1.000 € πάνω από FMY_RED_FROM', 'ΚΦΕ άρθρα 15, 16 όπως ισχύουν από 2026 (ν. 5246/2025; taxrevenue.gr, katharosmisthos.gr) -- να επιβεβαιωθεί'),
-  ('FMY_RED_EXTRA', 220, 'Μείωση φόρου: για κάθε παιδί πάνω από τα 5', 'ΚΦΕ άρθρα 15, 16 όπως ισχύουν από 2026 (ν. 5246/2025; taxrevenue.gr, katharosmisthos.gr) -- να επιβεβαιωθεί')
+  ('FMY_RED_EXTRA', 220, 'Μείωση φόρου: για κάθε παιδί πάνω από τα 5', 'ΚΦΕ άρθρα 15, 16 όπως ισχύουν από 2026 (ν. 5246/2025; taxrevenue.gr, katharosmisthos.gr) -- να επιβεβαιωθεί'),
+  ('NIGHT_FROM', 22, 'Νυχτερινή εργασία: από την ώρα', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
+  ('NIGHT_TO', 6, 'Νυχτερινή εργασία: έως την ώρα (της επόμενης ημέρας)', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
+  ('NIGHT_PCT', 0.25, 'Προσαύξηση νυχτερινής εργασίας', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
+  ('SUNDAY_PCT', 0.75, 'Προσαύξηση εργασίας Κυριακής', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί')
 ) v (name, value, descr, source)
 where not exists (select 1 from py_param p where p.name = v.name and p.year = 2026);
+-- (the night and the Sundays of 2026: after the first run of this file, added then)
 
 insert into py_tax_scale (year, children, band_from, rate)
 select 2026, v.children, v.band_from, v.rate from (values
@@ -68,6 +74,8 @@ insert into py_item (code, descr, kind)
 select v.code, v.descr, v.kind from (values
   (100, 'Μισθός', 'E'),
   (110, 'Υπερωρίες', 'E'),
+  (120, 'Νυχτερινή προσαύξηση', 'E'),
+  (125, 'Προσαύξηση Κυριακών', 'E'),
   (130, 'Bonus', 'E'),
   (140, 'Δώρο Χριστουγέννων', 'E'),
   (150, 'Δώρο Πάσχα', 'E'),
@@ -96,7 +104,9 @@ where not exists (select 1 from py_type t where t.code = v.code);
 insert into py_type_item (type_code, item_code, formula)
 select v.t, v.i, v.f from (values
   (1, 100, q'[SALARY]'),
-  (1, 200, q'[[100]]'),
+  (1, 120, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * NIGHT_HOURS * P('NIGHT_PCT'), 2)]'),
+  (1, 125, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * SUNDAY_HOURS * P('SUNDAY_PCT'), 2)]'),
+  (1, 200, q'[[100] + [120] + [125]]'),
   (1, 310, q'[ROUND(LEAST([200], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (1, 320, q'[ROUND(LEAST([200], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
   (1, 350, q'[[200] - [310]]'),
@@ -146,6 +156,8 @@ select v.t, v.i, v.f from (values
 ) v (t, i, f)
 where not exists (select 1 from py_type_item x where x.type_code = v.t and x.item_code = v.i);
 
+-- (the regular of before: its gross the salary alone -- now with the night and the Sundays, of PY_TIME)
+update py_type_item set formula = '[100] + [120] + [125]' where type_code = 1 and item_code = 200 and formula = '[100]';
 -- each type checked: its formulas, their order
 begin
   for t in (select code from py_type order by code) loop
