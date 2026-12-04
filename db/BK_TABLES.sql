@@ -557,6 +557,8 @@ begin
     execute immediate 'update bk_line set base_debit = debit, base_credit = credit';
     commit;
   end if;
+  -- the number of its voucher in its year among those of its group (bk_entry_voucher_no)
+  add_('BK_ENTRY', 'VOUCHER_NO', 'voucher_no number');
   add_('BK_ENTRY', 'ORIG_AMOUNT', 'orig_amount number(18,3), orig_currency varchar2(3), fx_rate number(18,8)');
   add_('BK_CC_AUTH', 'ORIG_AMOUNT', 'orig_amount number(18,3), orig_currency varchar2(3), fx_fee number(18,2) default 0 not null');
   add_('BK_CC_PRODUCT', 'FX_FEE_PCT', 'fx_fee_pct number(5,2) default 1.5 not null');
@@ -570,9 +572,82 @@ end;
 
 create index if not exists bk_account_branch_ix on bk_account (branch_code);
 create index if not exists bk_entry_branch_ix on bk_entry (branch_code, book_date);
--- the number of a voucher in its year among those of its kind (BK_REPORT, TITLE): counted in this index alone,
--- not in the rows of the year
-create index if not exists bk_entry_book_kind_ix on bk_entry (book_date, kind, id);
+-- the number of a voucher in its year among those of its group (BK_REPORT, TITLE: ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ: 49): given
+-- once, when the entry is written, from a counter of the year and the group (BK_VOUCHER_NO), and kept in the entry
+-- (VOUCHER_NO). Not counted at each print: with a billion entries a year a count of those of the year before it was
+-- 10 s to minutes a print, worse as the year went on; now one row read, whatever their number. Without gaps: the
+-- counter in the transaction of the entry (a rollback gives its number back); its row locked till the commit (the
+-- entries of a group one after the other)
+create table if not exists bk_voucher_no (
+  year     number(4)    not null,
+  grp      varchar2(1)  not null constraint bk_voucher_no_grp_ck check (grp in ('R', 'P', 'S')),
+  last_no  number       not null,
+  constraint bk_voucher_no_pk primary key (year, grp)
+);
+drop index if exists bk_entry_book_kind_ix;
+
+-- the group of an entry: R receipt (ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ), P payment (ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ), S the rest (ΣΥΜΨΗΦΙΣΤΙΚΗ)
+create or replace function bk_voucher_grp(p_kind varchar2) return varchar2 deterministic is
+begin
+  return case when p_kind in ('DEP', 'INC') then 'R' when p_kind in ('WDR', 'OUT', 'PUR') then 'P' else 'S' end;
+end;
+/
+
+-- the entries before it: their numbers by their order (id) in their year and group, once (those still without one);
+-- the counters from them
+declare
+  n number;
+begin
+  select count(*) into n from bk_entry where voucher_no is null;
+  if n > 0 then
+    merge into bk_entry e
+    using (select id, row_number() over (partition by extract(year from book_date), bk_voucher_grp(kind)
+                                         order by id) + nvl((select max(c.last_no) from bk_voucher_no c
+                                                             where c.year = extract(year from x.book_date)
+                                                               and c.grp = bk_voucher_grp(x.kind)), 0) no
+           from bk_entry x where voucher_no is null) v
+    on (e.id = v.id)
+    when matched then update set e.voucher_no = v.no;
+  end if;
+  merge into bk_voucher_no c
+  using (select extract(year from book_date) year, bk_voucher_grp(kind) grp, max(voucher_no) last_no
+         from bk_entry group by extract(year from book_date), bk_voucher_grp(kind)) m
+  on (c.year = m.year and c.grp = m.grp)
+  when matched then update set c.last_no = greatest(c.last_no, m.last_no)
+  when not matched then insert (year, grp, last_no) values (m.year, m.grp, m.last_no);
+  commit;
+end;
+/
+-- one number once in a year and a group
+-- (the group by its CASE, not by bk_voucher_grp: an index on a function is disabled when the function is replaced,
+-- at each install -- then no entry could be written, ORA-30554)
+create unique index if not exists bk_entry_voucher_uk on bk_entry (
+  extract(year from book_date),
+  case when kind in ('DEP', 'INC') then 'R' when kind in ('WDR', 'OUT', 'PUR') then 'P' else 'S' end,
+  voucher_no);
+
+-- each entry its number when written, whoever writes it (bk_core, the demos, a load that gives none)
+create or replace trigger bk_entry_voucher_no
+before insert on bk_entry for each row
+when (new.voucher_no is null)
+declare
+  y number := extract(year from :new.book_date);
+  g varchar2(1) := bk_voucher_grp(:new.kind);
+  n number;
+begin
+  update bk_voucher_no set last_no = last_no + 1 where year = y and grp = g returning last_no into n;
+  if sql%rowcount = 0 then
+    begin
+      insert into bk_voucher_no (year, grp, last_no) values (y, g, 1);
+      n := 1;
+    exception
+      when dup_val_on_index then          -- (another one inserted it first: after it)
+        update bk_voucher_no set last_no = last_no + 1 where year = y and grp = g returning last_no into n;
+    end;
+  end if;
+  :new.voucher_no := n;
+end;
+/
 
 -- the statement of an account: its lines in their order, the balance after each (the running balance)
 create or replace view bk_statement as
