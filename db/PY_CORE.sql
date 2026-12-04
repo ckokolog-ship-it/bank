@@ -224,13 +224,15 @@ create or replace package body py_core as
     ref_ varchar2(10);
     n pls_integer;
     sq varchar2(4000 char);
+    bl sys.odcivarchar2list;
   begin
     for x in (select item_code, formula from py_type_item where type_code = p_type_code) loop
       f(x.item_code) := upper(x.formula);
       sq := to_sql(x.formula);
       -- tried with all of it 1, of the last year (an error of SQL in it: now, not in a payroll)
-      for i in 1 .. binds(sq).count loop
-        v(binds(sq)(i)) := 1;
+      bl := binds(sq);
+      for i in 1 .. bl.count loop
+        v(bl(i)) := 1;
       end loop;
       v(':YEAR') := 9999;
       begin
@@ -362,10 +364,12 @@ create or replace package body py_core as
     if p_valid_from is null or nvl(p_salary, 0) <= 0 or nvl(p_weekly_hours, 0) <= 0 then
       fail(45, 'Σύμβαση: από πότε, μισθός και ώρες εβδομάδας πάνω από 0');
     end if;
-    select count(*) into n from py_employee where id = p_employee_id for update;
-    if n = 0 then
-      fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
-    end if;
+    begin
+      select id into n from py_employee where id = p_employee_id for update;
+    exception
+      when no_data_found then
+        fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
+    end;
     select count(*) into n from py_contract where employee_id = p_employee_id and valid_from >= trunc(p_valid_from);
     if n > 0 then
       fail(46, 'Υπάρχει ήδη σύμβαση από ' || to_char(p_valid_from, 'DD/MM/YYYY') || ' ή μετά');
@@ -387,10 +391,12 @@ create or replace package body py_core as
       fail(31, 'Πάνω από 24 ώρες μεταξύ εισόδου και εξόδου');
     end if;
     -- (the employee locked: two at once never both in)
-    select count(*) into n from py_employee where id = p_employee_id for update;
-    if n = 0 then
-      fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
-    end if;
+    begin
+      select id into n from py_employee where id = p_employee_id for update;
+    exception
+      when no_data_found then
+        fail(32, 'Δεν υπάρχει εργαζόμενος ' || p_employee_id);
+    end;
     select count(*) into n from py_time
     where employee_id = p_employee_id and time_in < p_out and time_out > p_in;
     if n > 0 then
