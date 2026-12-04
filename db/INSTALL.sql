@@ -70,7 +70,7 @@ whenever sqlerror exit failure rollback
 declare
   n number;
 begin
-  select count(*) into n from user_errors where name = 'PY_CORE';
+  select count(*) into n from user_errors where name = 'PY_CORE' and attribute = 'ERROR';
   if n > 0 then
     raise_application_error(-20002, 'PY_CORE: ' || n || ' errors (show errors package body py_core)');
   end if;
