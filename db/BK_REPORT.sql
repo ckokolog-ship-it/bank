@@ -64,7 +64,7 @@ create or replace package bk_report as
     rate           varchar2(30 char),     -- ... and the rate of the day of it (of 1 in the base currency: as FX_RATE)
     debit          number,                -- in euro (the base amounts of the line)
     credit         number,
-    is_cash        varchar2(1 char),      -- Y: the cash of the bank (not printed: the format trigger of the row)
+    is_cash        varchar2(1 char),      -- Y: the cash of the bank (printed as the others: its debit in the running totals)
     prior_debit    number,
     prior_credit   number,
     cum_debit      number,
