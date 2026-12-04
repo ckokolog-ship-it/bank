@@ -22,6 +22,11 @@
 -- (614) lost after it; the days of the year left (615), all the days (616)
 -- The leave allowance (type 6): the pay of the days of leave of the year (610, as in type 1; of 6 a week: x 6 /
 -- C('DAYS_WEEK', 5), the day 1/25 of the salary) up to LEAVE_ALW_MAX (half) of the salary, x RATIO (1)
+-- The leave not taken, when the employee leaves (type 8, input LEAVE_END 1 -- nothing for the rest): its days of
+-- the year pro rata (620: the most of the scales of the leave x CY_MONTHS / 12, to the end of its contract) less
+-- those taken (IN_Y('LEAVE_D')), + LEAVE_CARRY (days of the year before still owed) -- 621; their pay (630: 1/25 of
+-- the salary a day, x 6 / C('DAYS_WEEK', 5)) and the leave allowance of them (631, as type 6, less LEAVE_ALW_PAID
+-- paid already); ΕΦΚΑ and the tax as the gifts (added to the income of the year)
 -- The maternity (type 1, MAT_D the days of 30 of its leave in the month, UNPAID_D days without pay -- the special
 -- leave of 9 months, paid by the ΔΥΠΑ): the days taken away (190, 189); the employer pays the days of MAT_LIMIT by
 -- SERVICE_DAYS less those of the 12 months before (IN_12M: 191) less the allowance of the e-ΕΦΚΑ for them (192:
@@ -221,6 +226,10 @@ select v.code, v.descr, v.kind from (values
   (614, 'Άδεια: μεταφορά που μένει (έως 31/3)', 'I'),
   (615, 'Άδεια: υπόλοιπο ημερών του έτους', 'I'),
   (616, 'Άδεια: διαθέσιμες ημέρες', 'I'),
+  (620, 'Άδεια: ημέρες αναλογίας του έτους', 'I'),
+  (621, 'Άδεια: ημέρες που οφείλονται', 'I'),
+  (630, 'Αποζημίωση αδείας που δεν ελήφθη', 'E'),
+  (631, 'Επίδομα αδείας αναλογίας', 'E'),
   (500, 'Αποζημίωση απόλυσης', 'E'),
   (501, 'Αποζημίωση: μηνιαίες αποδοχές (× 14/12)', 'I'),
   (505, 'Αποζημίωση: μισθοί της κλίμακας', 'I'),
@@ -245,7 +254,8 @@ select v.code, v.descr from (values
   (4, 'Δώρο Χριστουγέννων'),
   (5, 'Δώρο Πάσχα'),
   (6, 'Επίδομα αδείας'),
-  (7, 'Αποζημίωση απόλυσης')
+  (7, 'Αποζημίωση απόλυσης'),
+  (8, 'Αποζημίωση αδείας (αποχώρηση)')
 ) v (code, descr)
 where not exists (select 1 from py_type t where t.code = v.code);
 
@@ -343,7 +353,19 @@ select v.t, v.i, v.f from (values
   (7, 350, q'[[200]]'),
   (7, 400, q'[ROUND(SCALE('SEV_TAX', [350]), 2)]'),
   (7, 900, q'[[200] - [310] - [400]]'),
-  (7, 910, q'[[200] + [320]]')
+  (7, 910, q'[[200] + [320]]'),
+  (8, 620, q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY, C('DAYS_WEEK', 5)), BAND('LEAVE_SEN', SERVICE_YEARS, C('DAYS_WEEK', 5)), BAND('LEAVE_TOTAL', SERVICE_YEARS + C('PRIOR_YEARS', 0), C('DAYS_WEEK', 5))) * CY_MONTHS / 12, 1)]'),
+  (8, 621, q'[(GREATEST(0, [620] - IN_Y('LEAVE_D') - IN('LEAVE_D')) + IN('LEAVE_CARRY')) * IN('LEAVE_END')]'),
+  (8, 630, q'[ROUND(SALARY / 25 * [621] * 6 / C('DAYS_WEEK', 5), 2)]'),
+  (8, 631, q'[GREATEST(0, ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [620] * 6 / C('DAYS_WEEK', 5)) * IN('LEAVE_END') - IN('LEAVE_ALW_PAID'), 2))]'),
+  (8, 200, q'[[630] + [631]]'),
+  (8, 210, q'[[200]]'),
+  (8, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
+  (8, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
+  (8, 350, q'[[200] - [310]]'),
+  (8, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
+  (8, 900, q'[[200] - [310] - [400]]'),
+  (8, 910, q'[[200] + [320]]')
 ) v (t, i, f)
 where not exists (select 1 from py_type_item x where x.type_code = v.t and x.item_code = v.i);
 

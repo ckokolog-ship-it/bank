@@ -145,8 +145,8 @@ def base_formulas():
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
     # the regular 34 items (7 of the sickness, 7 of the maternity, 7 of the leave), the overtime 10, the rest 9
-    # (the leave allowance 10: its days of leave), the severance pay 12
-    assert [len(by_type[t]) for t in range(1, 8)] == [34, 10, 9, 9, 9, 10, 12]
+    # (the leave allowance 10: its days of leave), the severance pay 12, the leave not taken 12
+    assert [len(by_type[t]) for t in range(1, 9)] == [34, 10, 9, 9, 9, 10, 12, 12]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -165,7 +165,7 @@ def test_the_formulas_of_the_base():
         ded = [i for i in items if kinds[i] == 'D']
         assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
         assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
-        assert len(earn) == (9 if t == 1 else 2 if t == 7 else 1)
+        assert len(earn) == (9 if t == 1 else 2 if t in (7, 8) else 1)
         # (the severance pay: no ΕΦΚΑ)
         assert ('[210]' in items[310] and '[210]' in items[320]) if t != 7 else items[310] == items[320] == '0'
     # the tax of each type: by the scale (1), 20% apart (overtime), 25% (bonus), the gifts on the income of the year
@@ -723,4 +723,24 @@ def test_the_leave_allowance():
     assert leave_allowance(1000, leave_days(1, 3, 0)) == 240
     b = read('PY_BASE.sql')
     assert "(6, 160, q'[ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [610] * 6 / C('DAYS_WEEK', 5))" in b
-    assert b.count("q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY,") == 2       # (610 in types 1 and 6)
+    assert b.count("C('DAYS_WEEK', 5)) * CASE WHEN SERVICE_CY < 3 THEN CY_MONTHS / 12 ELSE 1 END") == 2  # (610: 1, 6)
+
+
+def leave_comp(salary, cy, cy_months, years, taken, days_week=5, carry=0, alw_paid=0):
+    """the items 620 - 631 of type 8 (PY_BASE), by hand: (620, 621, 630, 631)"""
+    d = round(max(scale(LEAVE['LEAVE_DAYS'][days_week], cy, 'B'), scale(LEAVE['LEAVE_SEN'][days_week], years, 'B'),
+                  scale(LEAVE['LEAVE_TOTAL'][days_week], years, 'B')) * cy_months / 12, 1)
+    owed = max(0, d - taken) + carry
+    return (d, owed, round(salary / 25 * owed * 6 / days_week, 2),
+            max(0, round(min(salary * 0.5, salary / 25 * d * 6 / days_week) - alw_paid, 2)))
+
+
+def test_the_leave_not_taken():
+    """1000 a month, 5 years, leaves on 30/6 with 3 days taken: 11 of 22 its days, 8 owed (9.6 of 6: 384), the
+    allowance 11 days (13.2 of 6: 528) up to 500"""
+    assert leave_comp(1000, 6, 6, 5, 3) == (11, 8, 384, 500)
+    assert leave_comp(1000, 6, 6, 5, 3, alw_paid=500)[3] == 0
+    assert leave_comp(1000, 6, 3, 5, 0, carry=2)[1:3] == (7.5, 360)
+    b = read('PY_BASE.sql')
+    assert "(8, 'Αποζημίωση αδείας (αποχώρηση)')" in b
+    assert "(8, 621, q'[(GREATEST(0, [620] - IN_Y('LEAVE_D') - IN('LEAVE_D')) + IN('LEAVE_CARRY')) * IN('LEAVE_END')]')," in b
