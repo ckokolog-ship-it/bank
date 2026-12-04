@@ -527,3 +527,14 @@ def test_the_pages_of_the_models_and_their_formulas():
                  "py('items', values(f))", "py('params', values(f))"):
         assert call in js, call
     assert 'models, model, type, items, params }[page]' in js
+
+
+def test_the_hours_to_try():
+    """PY_DEMO_TIME.sql: a month of shifts through py_core.add_time (its checks), only to those with no hours in the
+    month; the days of the week by 2/1/2000 (a Sunday), whatever the language; a night of a Saturday not past the
+    month"""
+    s = read('PY_DEMO_TIME.sql')
+    assert "wd := mod(d - date '2000-01-02', 7);" in s
+    assert 'py_core.add_time(e.id, d + 22 / 24, d + 1 + 6 / 24)' in s and 'd + 1 < d2' in s
+    assert 'and not exists (select 1 from py_time x where x.employee_id = emp.id' in s
+    assert 'insert into py_time' not in s and 'commit;' in s
