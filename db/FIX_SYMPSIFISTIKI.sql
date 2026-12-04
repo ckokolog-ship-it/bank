@@ -37,7 +37,8 @@ begin
   for l in (select l.id, l.account_id, l.debit, l.credit
             from bk_line l join bk_entry e on e.id = l.entry_id join bk_account a on a.id = l.account_id
             join bk_product p on p.id = a.product_id
-            where e.kind = 'TRF' and e.descr = 'Συμψηφιστική εγγραφή 100 γραμμών (lab)'
+            -- (by the ASCII of its description: 9421 went in with its Greek broken, its «100» and «(lab)» as they were)
+            where e.kind = 'TRF' and e.descr like '% 100 %(lab)'
               and p.kind not in ('CUR', 'SAV')
             order by l.id
             for update of l.account_id) loop

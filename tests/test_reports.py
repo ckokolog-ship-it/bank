@@ -529,7 +529,9 @@ def test_the_fix_of_the_demo_of_a_long_compensation():
     and savings accounts, the balances of both with them (debits = credits still); again: nothing"""
     s = open(os.path.join(HERE, '..', 'db', 'FIX_SYMPSIFISTIKI.sql'), encoding='utf-8').read()
     assert "not like '%.AL32UTF8'" in s and 'set define off' in s
-    assert "e.descr = 'Συμψηφιστική εγγραφή 100 γραμμών (lab)'" in s and "p.kind not in ('CUR', 'SAV')" in s
+    # (by the ASCII of its description: that of 9421 went in with its Greek broken -- by all of it, half the loans
+    # were left)
+    assert "e.kind = 'TRF' and e.descr like '% 100 %(lab)'" in s and "p.kind not in ('CUR', 'SAV')" in s
     assert 'Συμψηφιστική εγγραφή 100 γραμμών (lab)' in open(os.path.join(HERE, '..', 'db', 'DEMO_SYMPSIFISTIKI.sql'),
                                                          encoding='utf-8').read()
     for u in ('update bk_account set balance = balance - (l.credit - l.debit) where id = l.account_id',
