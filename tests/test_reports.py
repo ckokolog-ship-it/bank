@@ -683,6 +683,13 @@ def test_the_dashes_of_the_total_fill_their_width():
         assert abs(float(g[0].get('x')) - x) < 1e-5
         last = float(g[-1].get('x')) + float(g[-1].get('width'))
         assert x + w - 0.08 < last <= x + w + 1e-5, name
+    # (the dashes over the total one line with the rule B_26 before them: the same height, from where it ends)
+    b26 = root.find('.//line[@name="B_26"]/geometryInfo')
+    for ln in root.iter('line'):
+        if ln.get('name').startswith('B_8_'):
+            assert abs(float(ln.find('geometryInfo').get('y')) - float(b26.get('y'))) < 1e-5
+            assert [p.get('y') for p in ln.iter('point')] == [p.get('y') for p in root.find('.//line[@name="B_26"]').iter('point')]
+    assert abs(float(b26.get('x')) + float(b26.get('width')) - mkreports.X_DEB) < 1e-5
     assert root.find('.//text[@name="B_8"]') is None and root.find('.//text[@name="B_10"]') is None
 
 def test_the_time_of_a_voucher():
