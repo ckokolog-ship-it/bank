@@ -656,6 +656,8 @@ def test_the_running_totals_in_the_columns_of_the_amounts():
     g = {f.get('name'): f.find('geometryInfo') for f in root.iter('field')}
     x = lambda n: (round(float(g[n].get('x')), 4), round(float(g[n].get('width')), 4))  # noqa: E731
     y = lambda n: round(float(g[n].get('y')), 4)  # noqa: E731
+    src = {f.get('name'): f.get('source') for f in root.iter('field')}
+    mask = {f.get('name'): f.get('formatMask') for f in root.iter('field')}
     cols = [('F_H_DEBIT', 'F_DEBIT', 'F_PG_SUMS_D', 'F_TOTAL_EUR'),
             ('F_H_CREDIT', 'F_CREDIT', 'F_PG_SUMS_C', 'F_TOTAL_CR'),
             ('F_H_PROOD_D', 'F_H_RUN_D', 'F_CUM_DEBIT', 'F_RUN_SUMS_D', 'F_CARRY_DEBIT', 'F_TO_CARRY_D'),
@@ -670,9 +672,16 @@ def test_the_running_totals_in_the_columns_of_the_amounts():
     # the 1st row of a line: all its amounts; the 2nd: its name under its account
     row1 = {y(n) for n in ('F_CODE', 'F_AXIA', 'F_DEBIT', 'F_CREDIT', 'F_CUM_DEBIT', 'F_CUM_CREDIT', 'F_BAL')}
     assert len(row1) == 1 and y('F_DESCR') > row1.pop() and x('F_DESCR')[0] == x('F_CODE')[0]
+    # ... and, when the line is not in euro, its 2nd currency for information: its code under Χ/Π, its amount under
+    # its debit or credit (no running ones of it)
+    row2 = {y(n) for n in ('F_DESCR', 'F_CUR', 'F_DEBIT_CUR', 'F_CREDIT_CUR')}
+    assert len(row2) == 1
+    assert x('F_CUR') == x('F_AXIA') and x('F_DEBIT_CUR') == x('F_DEBIT') and x('F_CREDIT_CUR') == x('F_CREDIT')
+    assert x('F_DESCR')[0] + x('F_DESCR')[1] <= x('F_CUR')[0]
+    assert (src['F_CUR'], src['F_DEBIT_CUR'], src['F_CREDIT_CUR']) == ('CUR', 'DEBIT_CUR', 'CREDIT_CUR')
+    assert 'r.cur, r.debit_cur, r.credit_cur' in root.find('.//dataSource[@name="Q_1"]/select').text
+    assert 'substr(r.axia, 1, 1) axia' in root.find('.//dataSource[@name="Q_1"]/select').text
     # debit and credit of the line empty where it has none (not 0,00); the balance with its minus after it
-    src = {f.get('name'): f.get('source') for f in root.iter('field')}
-    mask = {f.get('name'): f.get('formatMask') for f in root.iter('field')}
     assert (src['F_DEBIT'], src['F_CREDIT'], src['F_BAL']) == ('DEBIT_V', 'CREDIT_V', 'BAL')
     assert mask['F_BAL'] == mask['F_RUN_SUMS_B'] == 'NNNGNNNGNN0D00MI'
     sel = root.find('.//dataSource[@name="Q_1"]/select').text

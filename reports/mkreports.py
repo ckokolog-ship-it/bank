@@ -255,7 +255,8 @@ VPARAMS = [('P_ENTRY', 'number', 12, '9399'), ('P_DAY', 'character', 10, None), 
            ('P_FROM', 'number', 12, None), ('P_TO', 'number', 12, None)]
 VLIST = 'table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v'
 # Q_1: the vouchers and their lines, two groups as G_2 / G_1 of PAY_40
-VQUERY = ('select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, r.axia, r.amount, '
+VQUERY = ('select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, substr(r.axia, 1, 1) axia, r.amount, '
+          'r.cur, r.debit_cur, r.credit_cur, '
           'r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.debit debit_v, r.credit credit_v, '
           'r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit, r.cum_debit - r.cum_credit bal, '
           'r.prior_debit - r.prior_credit prior_bal\nfrom %s, table(bk_report.voucher_rows(v.entry_id)) r\n'
@@ -263,7 +264,12 @@ VQUERY = ('select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, r.ax
 VG_ENT = [('ENTRY_ID', 'number', 22, 'v.entry_id'), ('BOOK_DATE', 'date', 9, 'v.book_date'),
           ('TOTAL', 'number', 22, 'v.total')]
 VG_LINES = [('SEQ', 'number', 22, 'r.seq'), ('CODE', 'vchar2', 34, 'r.code'), ('DESCR', 'vchar2', 300, 'r.descr'),
-            ('AXIA', 'vchar2', 30, 'r.axia'), ('AMOUNT', 'number', 22, 'r.amount'),
+            # (Χ or Π alone: its currency and amount in it on the 2nd row, in their columns)
+            ('AXIA', 'vchar2', 30, 'substr(r.axia, 1, 1)'), ('AMOUNT', 'number', 22, 'r.amount'),
+            # (the 2nd currency of the line, for information: that of its account when not euro, the base one -- paid
+            # in dollars, its value in euro on the 1st row)
+            ('CUR', 'vchar2', 3, 'r.cur'), ('DEBIT_CUR', 'number', 22, 'r.debit_cur'),
+            ('CREDIT_CUR', 'number', 22, 'r.credit_cur'),
             ('IS_CASH', 'vchar2', 1, 'r.is_cash'),
             # (0, not null: a page of debits only, its credit 0,00 -- not empty)
             ('DEBIT', 'number', 22, 'nvl(r.debit, 0)'), ('CREDIT', 'number', 22, 'nvl(r.credit, 0)'),
@@ -743,8 +749,13 @@ def build_voucher():
     out += vfield('F_CUM_DEBIT', 'CUM_DEBIT', X_RUND, 4.16000, VW, 0.14000, p4, align='end', mask=VMONEY)
     out += vfield('F_CUM_CREDIT', 'CUM_CREDIT', X_RUNC, 4.16000, VW, 0.14000, p4, align='end', mask=VMONEY)
     out += vfield('F_BAL', 'BAL', X_BAL, 4.16000, VW, 0.14000, p4, align='end', mask=VBAL)
-    # its 2nd row: the name (of the holder of the account, or of the account of the bank), all the width
-    out += vfield('F_DESCR', 'DESCR', X_CODE, 4.32100, 6.40000, 0.12500, p4, on=ALL)
+    # its 2nd row: the name (of the holder of the account, or of the account of the bank) under the account; when the
+    # line is not in euro, for information its currency under Χ/Π and its amount in it under its debit or credit (the
+    # euro of the 1st row its value; no running ones of it: amounts of other currencies are not added)
+    out += vfield('F_DESCR', 'DESCR', X_CODE, 4.32100, X_XP - X_CODE - 0.03000, 0.12500, p4, on=ALL)
+    out += vfield('F_CUR', 'CUR', X_XP, 4.32100, W_XP, 0.12500, p4)
+    out += vfield('F_DEBIT_CUR', 'DEBIT_CUR', X_DEB, 4.32100, VW, 0.12500, p4, align='end', mask=VMONEY)
+    out += vfield('F_CREDIT_CUR', 'CREDIT_CUR', X_CRE, 4.32100, VW, 0.12500, p4, align='end', mask=VMONEY)
     out += vline('B_24', 0.14209, 4.06100, 6.57000, p4)
     out += vline('B_25', 0.14209, 4.45600, 6.58000, p4)
     out += [p3 + '</repeatingFrame>', p2 + '</frame>']
