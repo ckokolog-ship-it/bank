@@ -552,46 +552,73 @@ def test_the_fix_of_the_demo_of_a_long_compensation():
 
 def test_the_dummy_entries_agree():
     """db/DEMO_DUMMY.sql: the dummy entries in fours (A -> B, B -> A, a deposit into A, the same out of A) on the same
-    day: each entry balanced, each account and the cash at the end of each day as before -- the same formulas here"""
+    day; one in 10 A -> F, F -> A with F in another currency through FX_POS (as bk_core.transfer): each entry
+    balanced in each currency, each account, the cash and FX_POS at the end of each day as before -- the same here"""
     s = open(os.path.join(HERE, '..', 'db', 'DEMO_DUMMY.sql'), encoding='utf-8').read()
     assert "not like '%.AL32UTF8'" in s and s.index("not like '%.AL32UTF8'") < s.index('insert into bk_entry')
     for f in ("p.kind in ('CUR', 'SAV')", "a.status = 'O' and a.currency = 'EUR'",
-              "d_to := trunc(bk_core.open_day, 'MM') - 1;",
-              'round(10 + mod(q * 7919, 99990) / 10, 2) x, round(20 + mod(q * 104729, 49990) / 10, 2) z',
-              'mod(q * 7919, :cnt) ia', 'join bk_dummy_acc b on b.n = mod(g.ia + 1 + mod(g.q, :cnt1), :cnt) + 1',
-              "update bk_voucher_no set last_no = last_no + case grp when 'S' then m / 2 else m / 4 end",
-              'start with limit value', 'from bk_check', 'rollback;', '-1653', '-1536'):
+              "a.status = 'O' and a.currency <> 'EUR'", "d_to := trunc(bk_core.open_day, 'MM') - 1;",
+              'round(10 + mod((qdone + level) * 7919, 99990) / 10, 2) x',
+              'round(20 + mod((qdone + level) * 104729, 49990) / 10, 2) z', 'mod((qdone + level) * 7919, cnt) ia',
+              'join bk_dummy_acc b on b.n = mod(g.ia + 1 + mod(g.q, cnt - 1), cnt) + 1',
+              'f.n = mod(trunc(g.q / 10), greatest(fcnt, 1)) + 1', 'round(g.x * r.mid, f.decs)',
+              "case when x.cur = 'EUR' then x.amt else round(x.amt / x.mid, 2) end bamt",
+              "then 'FX_POS'", 'e0 + (g.q - 1) * 4 + t.t',
+              "update bk_voucher_no set last_no = last_no + case grp when 'S' then 2 * mq else mq end",
+              'start with limit value', 'from bk_check', 'rollback;', '-1653', '-1536', 'P_ENTRY='):
         assert f in s, f
-    # (the batches of a multiple of 4: a four never split)
-    assert 'c_batch   constant pls_integer := 100000;' in s and 'n_req := n_req - mod(n_req, 4);' in s
-    # the same, here: for some accounts, days, fours
+    # (a rate on each day of each currency, as bk_core.fx_rate: the last one on or before it)
+    assert 'max(r.mid) keep (dense_rank last order by r.day)' in s and 'r.day <= dd.d' in s
+    # (the ids of the entries by q of all of them: never again in the next batch; the numbers by q in the batch,
+    # with the counters read again in it)
+    assert s.count('e0 + (g.q - 1) * 4 + t.t') == 2 and 'e0 + (g.q - qdone' not in s
+    loop = s[s.index('while qdone < nq'):]
+    assert loop.index("grp = 'S' for update") < loop.index('insert into bk_entry')
+    # the same, here
     from collections import defaultdict
     for cnt in (2, 3, 7, 50):
-        for nd in (1, 5, 31):
-            net = defaultdict(int)
-            seen = set()
-            vs = vr = vp = 0
-            for q in range(1, 400):
-                ia = (q * 7919) % cnt
-                ib = (ia + 1 + q % (cnt - 1)) % cnt
-                assert ia != ib
-                d = q % nd
-                x = round(10 + ((q * 7919) % 99990) / 10, 2)
-                z = round(20 + ((q * 104729) % 49990) / 10, 2)
-                assert x > 0 and z > 0
-                entries = [((ia, x), (ib, -x)), ((ib, x), (ia, -x)), (('CASH', z), (ia, -z)), ((ia, z), ('CASH', -z))]
-                for (dacc, damt), (cacc, camt) in entries:
-                    assert damt + camt == 0
-                    net[(dacc, d)] += round(damt * 100)
-                    net[(cacc, d)] += round(camt * 100)
-                k = q
-                for v in (('S', vs + 2 * k - 1), ('S', vs + 2 * k), ('R', vr + k), ('P', vp + k)):
-                    assert v not in seen
-                    seen.add(v)
-            assert all(v == 0 for v in net.values())
+        for fcnt in (0, 1, 4):
+            for nd in (1, 5, 31):
+                net = defaultdict(int)
+                seen = set()
+                ids = set()
+                for qdone in (0, 200):
+                    for q in range(qdone + 1, qdone + 201):
+                        ia = (q * 7919) % cnt
+                        ib = (ia + 1 + q % (cnt - 1)) % cnt
+                        assert ia != ib
+                        d = q % nd
+                        x = round(10 + ((q * 7919) % 99990) / 10, 2)
+                        z = round(20 + ((q * 104729) % 49990) / 10, 2)
+                        assert x > 0 and z > 0
+                        f = ('F', (q // 10) % fcnt) if fcnt and q % 10 == 0 else None
+                        mid = 1.07 + d / 100 + (f[1] if f else 0)
+                        y = round(x * mid, 2)
+                        if f:
+                            t12 = [[(ia, 'EUR', x), ('FX_POS', 'EUR', -x), ('FX_POS', 'X', y), (f, 'X', -y)],
+                                   [(f, 'X', y), ('FX_POS', 'X', -y), ('FX_POS', 'EUR', x), (ia, 'EUR', -x)]]
+                        else:
+                            t12 = [[(ia, 'EUR', x), (ib, 'EUR', -x)], [(ib, 'EUR', x), (ia, 'EUR', -x)]]
+                        entries = t12 + [[('CASH', 'EUR', z), (ia, 'EUR', -z)], [(ia, 'EUR', z), ('CASH', 'EUR', -z)]]
+                        for t, lines in enumerate(entries, 1):
+                            e = (q - 1) * 4 + t
+                            assert e not in ids
+                            ids.add(e)
+                            bal = defaultdict(int)
+                            for i, (acc, cur, amt) in enumerate(lines, 1):
+                                assert (amt > 0) == (i % 2 == 1)      # (s odd the debit)
+                                bal[cur] += round(amt * 100)
+                                net[(acc, cur, d)] += round(amt * 100)
+                            assert all(v == 0 for v in bal.values())
+                        k = q - qdone
+                        vs, vr, vp = qdone * 2, qdone, qdone
+                        for v in (('S', vs + 2 * k - 1), ('S', vs + 2 * k), ('R', vr + k), ('P', vp + k)):
+                            assert v not in seen
+                            seen.add(v)
+                assert all(v == 0 for v in net.values())
     d = open(os.path.join(HERE, '..', 'db', 'DEMO_DUMMY_DROP.sql'), encoding='utf-8').read()
     assert "descr like '%(dummy)'" in d and 'from bk_check' in d
-    assert s.count("(dummy)'") == 4
+    assert s.count("(dummy)'") == 6
 
 
 def test_the_words_of_the_voucher_fit_the_client():
