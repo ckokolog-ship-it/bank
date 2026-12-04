@@ -519,6 +519,24 @@ def test_the_demo_of_a_long_compensation():
     assert s.count('update bk_account set balance') == 2
     # (it stops without NLS_LANG AL32UTF8: its Greek went in broken once, 9421, ORA-12713 in Report Builder)
     assert "not like '%.AL32UTF8'" in s and s.index("not like '%.AL32UTF8'") < s.index('insert into bk_entry')
+    # only current and savings accounts: a credit to a loan outside its schedule was BK_CHECK «LOAN owed ..,
+    # principal ..», the day not closed
+    assert s.count("and product_id in (select id from bk_product where kind in ('CUR', 'SAV'))") == 2
+
+
+def test_the_fix_of_the_demo_of_a_long_compensation():
+    """db/FIX_SYMPSIFISTIKI.sql: the lines of the demo entries before on a loan, a card, a term deposit to current
+    and savings accounts, the balances of both with them (debits = credits still); again: nothing"""
+    s = open(os.path.join(HERE, '..', 'db', 'FIX_SYMPSIFISTIKI.sql'), encoding='utf-8').read()
+    assert "not like '%.AL32UTF8'" in s and 'set define off' in s
+    assert "e.descr = 'Συμψηφιστική εγγραφή 100 γραμμών (lab)'" in s and "p.kind not in ('CUR', 'SAV')" in s
+    assert 'Συμψηφιστική εγγραφή 100 γραμμών (lab)' in open(os.path.join(HERE, '..', 'db', 'DEMO_SYMPSIFISTIKI.sql'),
+                                                         encoding='utf-8').read()
+    for u in ('update bk_account set balance = balance - (l.credit - l.debit) where id = l.account_id',
+              'update bk_account set balance = balance + (l.credit - l.debit) where id = acc',
+              'update bk_line set account_id = acc where id = l.id'):
+        assert u in s, u
+    assert 'commit;' in s and 'from bk_check' in s
 
 
 def test_the_words_of_the_voucher_fit_the_client():

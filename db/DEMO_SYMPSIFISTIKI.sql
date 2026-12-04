@@ -1,7 +1,9 @@
 -- DEMO_SYMPSIFISTIKI.sql -- a ΣΥΜΨΗΦΙΣΤΙΚΗ ΕΓΓΡΑΦΗ of 100 lines for the voucher (BK_VOUCHER): one entry (TRF),
 -- 50 debits of accounts and 50 credits of accounts, the sum of the debits equal to the sum of the credits. Of the
 -- lab only: written straight into the tables (as BK_BENCH), the balances of the accounts with it; the accounts:
--- the open ones in euro, the debits from those with the most money. At the end its number and its URL.
+-- the open current and savings ones in euro (never a loan, a card, a term deposit: a credit to a loan outside its
+-- schedule, BK_CHECK «LOAN owed .., principal ..» and the day not closed -- FIX_SYMPSIFISTIKI.sql for those before),
+-- the debits from those with the most money. At the end its number and its URL.
 --
 --   NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@BK_DB @DEMO_SYMPSIFISTIKI.sql
 --
@@ -29,10 +31,12 @@ begin
                             || sys_context('userenv', 'language') || ')');
   end if;
   select id bulk collect into dr from (
-    select id from bk_account where status = 'O' and currency = 'EUR' order by balance desc, id)
+    select id from bk_account where status = 'O' and currency = 'EUR'
+      and product_id in (select id from bk_product where kind in ('CUR', 'SAV')) order by balance desc, id)
   where rownum <= 50;
   select id bulk collect into cr from (
-    select id from bk_account where status = 'O' and currency = 'EUR' order by balance, id)
+    select id from bk_account where status = 'O' and currency = 'EUR'
+      and product_id in (select id from bk_product where kind in ('CUR', 'SAV')) order by balance, id)
   where rownum <= 50;
   if dr.count = 0 then
     raise_application_error(-20001, 'Κανένας ανοιχτός λογαριασμός σε ευρώ');
