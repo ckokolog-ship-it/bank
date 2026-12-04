@@ -615,14 +615,14 @@ order by v.entry_id, a.seq]]>
               </repeatingFrame>
             </frame>
             <line name="B_26" arrow="none">
-              <geometryInfo x="0.13513" y="6.87012" width="3.94487" height="0.00000"/>
+              <geometryInfo x="0.13513" y="6.87012" width="6.67737" height="0.00000"/>
               <advancedLayout printObjectOnPage="lastPage" basePrintingOn="anchoringObject">
                 <anchor parentObjectName="M_1_GRPFR" parentEdgePercent="23" childEdgePercent="39"/>
               </advancedLayout>
               <visualSettings linePattern="solid"/>
               <points>
                 <point x="0.13513" y="6.87012"/>
-                <point x="4.08000" y="6.87012"/>
+                <point x="6.81250" y="6.87012"/>
               </points>
             </line>
             <text name="B_9" minWidowLines="1">
