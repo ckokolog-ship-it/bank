@@ -15,6 +15,9 @@
 -- overtime (HOURS) + OVT_PCT (40%) up to OVT_LIMIT (150) hours of the year, + OVT_PCT2 (60%) over it
 -- (OVT_HOURS_YEAR: those before). ΕΦΚΑ on 210, the insured earnings: of a full time employee (HOURS_WEEK >=
 -- FULL_TIME_HOURS) less the increases (of the overtime 115, of the night, of the Sundays) -- exempt
+-- The annual leave (type 1, LEAVE_D the days of leave taken in the month: paid as days of work): the days of the
+-- year (610: LEAVE_DAYS by SERVICE_CY, x CY_MONTHS / 12 in its first two calendar years; LEAVE_SEN, LEAVE_TOTAL by
+-- its years of service), those taken (IN_Y), what is left -- what the payslip shows, no amount
 -- The maternity (type 1, MAT_D the days of 30 of its leave in the month, UNPAID_D days without pay -- the special
 -- leave of 9 months, paid by the ΔΥΠΑ): the days taken away (190, 189); the employer pays the days of MAT_LIMIT by
 -- SERVICE_DAYS less those of the 12 months before (IN_12M: 191) less the allowance of the e-ΕΦΚΑ for them (192:
@@ -86,6 +89,32 @@ select 1, 'MAT_LIMIT', 2026, 0, v.band_from, v.rate, v.descr from (values
   (365, 30, 'Από 1 έτος: ένας μήνας (30 ημέρες)')
 ) v (band_from, rate, descr)
 where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = 'MAT_LIMIT');
+
+-- the annual leave: its days (key: the days of a week, C('DAYS_WEEK', 5)) by its calendar year of service
+-- (LEAVE_DAYS on SERVICE_CY), by 10 years with the employer (LEAVE_SEN on SERVICE_YEARS), by its years in all
+-- (LEAVE_TOTAL on SERVICE_YEARS + C('PRIOR_YEARS', 0)): the most of them
+insert into py_scale (model_code, name, year, key1, band_from, rate, descr)
+select 1, v.name, 2026, v.k, v.band_from, v.rate, v.descr from (values
+  ('LEAVE_DAYS', 5, 0, 0, 'Πενθήμερο: πριν την πρόσληψη'),
+  ('LEAVE_DAYS', 5, 1, 20, 'Πενθήμερο, 1ο ημερολογιακό έτος: 20 (αναλογία των μηνών)'),
+  ('LEAVE_DAYS', 5, 2, 21, 'Πενθήμερο, 2ο ημερολογιακό έτος: 21 (αναλογία των μηνών)'),
+  ('LEAVE_DAYS', 5, 3, 22, 'Πενθήμερο, από το 3ο ημερολογιακό έτος: 22'),
+  ('LEAVE_DAYS', 6, 0, 0, 'Εξαήμερο: πριν την πρόσληψη'),
+  ('LEAVE_DAYS', 6, 1, 24, 'Εξαήμερο, 1ο ημερολογιακό έτος: 24 (αναλογία των μηνών)'),
+  ('LEAVE_DAYS', 6, 2, 25, 'Εξαήμερο, 2ο ημερολογιακό έτος: 25 (αναλογία των μηνών)'),
+  ('LEAVE_DAYS', 6, 3, 26, 'Εξαήμερο, από το 3ο ημερολογιακό έτος: 26'),
+  ('LEAVE_SEN', 5, 0, 0, 'Πενθήμερο: κάτω από 10 έτη στον εργοδότη'),
+  ('LEAVE_SEN', 5, 10, 25, 'Πενθήμερο: 10 έτη στον ίδιο εργοδότη'),
+  ('LEAVE_SEN', 6, 0, 0, 'Εξαήμερο: κάτω από 10 έτη στον εργοδότη'),
+  ('LEAVE_SEN', 6, 10, 30, 'Εξαήμερο: 10 έτη στον ίδιο εργοδότη'),
+  ('LEAVE_TOTAL', 5, 0, 0, 'Πενθήμερο: κάτω από 12 έτη συνολικά'),
+  ('LEAVE_TOTAL', 5, 12, 25, 'Πενθήμερο: 12 έτη συνολικά'),
+  ('LEAVE_TOTAL', 5, 25, 26, 'Πενθήμερο: 25 έτη συνολικά'),
+  ('LEAVE_TOTAL', 6, 0, 0, 'Εξαήμερο: κάτω από 12 έτη συνολικά'),
+  ('LEAVE_TOTAL', 6, 12, 30, 'Εξαήμερο: 12 έτη συνολικά'),
+  ('LEAVE_TOTAL', 6, 25, 31, 'Εξαήμερο: 25 έτη συνολικά')
+) v (name, k, band_from, rate, descr)
+where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = v.name);
 
 -- the severance pay (type 7): its months by the whole years of service (SEV_MONTHS), the months of the notice
 -- (SEV_NOTICE_MONTHS: what the payslip shows), its tax (SEV_TAX, by bands on the amount)
@@ -180,6 +209,9 @@ select v.code, v.descr, v.kind from (values
   (193, 'Μητρότητα: e-ΕΦΚΑ των ημερών εργοδότη (αφαιρείται)', 'I'),
   (195, 'Αποδοχές μητρότητας (εργοδότης)', 'E'),
   (197, 'Μητρότητα: συμπληρωματική ΔΥΠΑ (εκτίμηση)', 'I'),
+  (610, 'Άδεια: ημέρες του έτους', 'I'),
+  (611, 'Άδεια: ημέρες που πάρθηκαν στο έτος', 'I'),
+  (615, 'Άδεια: υπόλοιπο ημερών', 'I'),
   (500, 'Αποζημίωση απόλυσης', 'E'),
   (501, 'Αποζημίωση: μηνιαίες αποδοχές (× 14/12)', 'I'),
   (505, 'Αποζημίωση: μισθοί της κλίμακας', 'I'),
@@ -229,6 +261,9 @@ select v.t, v.i, v.f from (values
   (1, 193, q'[ROUND([191] * [192], 2)]'),
   (1, 195, q'[GREATEST(0, ROUND(SALARY / 30 * [191], 2) - [193])]'),
   (1, 197, q'[GREATEST(0, -[190] - [195] - ROUND([192] * IN('MAT_D'), 2))]'),
+  (1, 610, q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY, C('DAYS_WEEK', 5)) * CASE WHEN SERVICE_CY < 3 THEN CY_MONTHS / 12 ELSE 1 END, BAND('LEAVE_SEN', SERVICE_YEARS, C('DAYS_WEEK', 5)), BAND('LEAVE_TOTAL', SERVICE_YEARS + C('PRIOR_YEARS', 0), C('DAYS_WEEK', 5))), 1)]'),
+  (1, 611, q'[IN_Y('LEAVE_D') + IN('LEAVE_D')]'),
+  (1, 615, q'[[610] - [611]]'),
   (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 210, q'[[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END]'),
   (1, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
