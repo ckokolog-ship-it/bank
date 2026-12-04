@@ -62,6 +62,21 @@ prompt == the assistant of the teller (BK_RAG: RAG with a local LLM)
 @BK_RAG.sql
 prompt == the words of the forms (BK_TEXT)
 @BK_TEXT.sql
+prompt == the payroll (PY_*: its tables, its package, its parameters of 2026, its types and their formulas)
+@PY_TABLES.sql
+whenever sqlerror continue
+@PY_CORE.sql
+whenever sqlerror exit failure rollback
+declare
+  n number;
+begin
+  select count(*) into n from user_errors where name = 'PY_CORE';
+  if n > 0 then
+    raise_application_error(-20002, 'PY_CORE: ' || n || ' errors (show errors package body py_core)');
+  end if;
+end;
+/
+@PY_BASE.sql
 set define on
 prompt == &auth_file
 whenever sqlerror continue
