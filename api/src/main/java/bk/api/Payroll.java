@@ -22,11 +22,16 @@ import java.util.Map;
  *   POST /api/payroll/models/{code}/params {name, year, value, descr, source}   (M)
  *   GET  /api/payroll/models/{code}/lookups?name=&year=   its tables of values (T of the formulas)
  *   POST /api/payroll/models/{code}/lookups {name, year, key1, key2, value, descr}   a value (none: taken away) (M)
+ *   GET  /api/payroll/models/{code}/scales?name=&year=   its scales (SCALE, BAND of the formulas)
+ *   POST /api/payroll/models/{code}/scales {name, year, key, band_from, rate, descr}   a band (no rate: taken away)
+ *                                                 (M)
  *   GET  /api/payroll/items                       the items (code, description, kind E D C I)
  *   POST /api/payroll/items {code, descr, kind}   a new one (M)
  *   GET  /api/payroll/types?model=                the types of payroll, each with its items and their formulas
  *   POST /api/payroll/types {code, descr, model, net_item}   a new one of a model (M)
- *   POST /api/payroll/types/{code}/items/{item} {formula}   a formula set: checked, the order again (M)
+ *   POST /api/payroll/types/{code}/items/{item} {formula, valid_from}   a formula from a day on (no day: its last
+ *                                                 one; no formula: the item out from the day, or out of the type):
+ *                                                 checked, the order again (M)
  *   GET  /api/payroll/params?year=                the parameters of a year (the last of each up to it), their source
  *   POST /api/payroll/params {name, year, value, descr, source}   a parameter of a year (M)
  *   GET  /api/payroll/employers                   POST /api/payroll/employers {name, afm, account, model} (M)
@@ -93,8 +98,8 @@ final class Payroll {
                 }
                 if (!get && p.length == 5 && "items".equals(p[3])) {
                     need(u);
-                    Db.exec(c, "begin py_core.set_formula(?, ?, ?); end;", Http.id(p[2]), Http.id(p[4]),
-                            Http.text(in, "formula", true));
+                    Db.exec(c, "begin py_core.set_formula(?, ?, ?, ?); end;", Http.id(p[2]), Http.id(p[4]),
+                            Http.text(in, "formula", false), Http.dateValue(in, "valid_from"));
                     return types(c, model);
                 }
             }
@@ -241,6 +246,22 @@ final class Payroll {
                     + "and (? is null or name = ?) and (? is null or year = ?) order by name, year, key1, key2",
                     m, vn, vn, vy, vy);
         }
+        if ("scales".equals(p[3])) {
+            if (!get) {
+                need(u);
+                Db.exec(c, "begin py_core.set_scale(?, ?, ?, ?, ?, ?, ?); end;", m, Http.text(in, "name", true),
+                        Http.decimal(in, "year", null), Http.decimal(in, "key", BigDecimal.ZERO),
+                        Http.decimal(in, "band_from", null), Http.decimal(in, "rate", null),
+                        Http.text(in, "descr", false));
+            }
+            String n = q.getOrDefault("name", "").trim();
+            String y = q.getOrDefault("year", "").trim();
+            Object vn = n.isEmpty() ? null : n.toUpperCase();
+            Object vy = y.isEmpty() ? null : Http.id(y);
+            return Db.rows(c, "select name, year, key1 key, band_from, rate, descr from py_scale where model_code = ? "
+                    + "and (? is null or name = ?) and (? is null or year = ?) order by name, year, key1, band_from",
+                    m, vn, vn, vy, vy);
+        }
         throw new Http.Fail(404, "not_found", "Δεν υπάρχει αυτή η κλήση");
     }
 
@@ -248,9 +269,9 @@ final class Payroll {
         List<Map<String, Object>> types = Db.rows(c, "select code, descr, net_item, model_code from py_type "
                 + "where (? is null or model_code = ?) order by code", model, model);
         for (Map<String, Object> t : types) {
-            t.put("items", Db.rows(c, "select ti.item_code code, i.descr, i.kind, ti.formula, ti.seq "
+            t.put("items", Db.rows(c, "select ti.item_code code, i.descr, i.kind, ti.valid_from, ti.formula, ti.seq "
                     + "from py_type_item ti join py_item i on i.code = ti.item_code where ti.type_code = ? "
-                    + "order by ti.seq, ti.item_code", t.get("code")));
+                    + "order by ti.valid_from, ti.seq, ti.item_code", t.get("code")));
         }
         return types;
     }

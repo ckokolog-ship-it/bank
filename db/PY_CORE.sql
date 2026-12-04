@@ -16,6 +16,10 @@
 --                          formula itself: T('BASIC', C('CATEGORY'), C('MK')))
 --   IN('HOURS'), IN('RATIO', 1)
 --                          what the run gives the employee (PY_RUN_INPUT); not given: 0, or the number after it
+--   SCALE('X', x[, key])   a scale of the model (PY_SCALE) of the year of the run on x: each band its rate on the
+--                          part of x in it (a tax, a contribution by bands ...); its key (as the children): the last
+--                          one up to it
+--   BAND('X', x[, key])    the same scale: the rate (or the amount) of the band x is in
 --   FMY(x), FMY_AVG(x)     the tax of the year on x by the scale (less its reduction), its average rate
 --   numbers, + - * / ( ) , < > =, ROUND LEAST GREATEST ABS TRUNC NVL, CASE WHEN THEN ELSE END AND OR NOT
 -- nothing else (no quote, no comment, no name of a table): checked when it is saved, run with bind variables.
@@ -31,6 +35,16 @@ create or replace package py_core as
     return number;
   -- the models: a new one, its parameters, its tables, its types and its items (what a model needs, all of it as
   -- data: no code)
+  -- a scale of a model (PY_SCALE) of the year on an amount: S each band its rate on its part of it, B the rate of
+  -- its band (from SQL: SCALE and BAND of the formulas; the name after a _)
+  function scale(p_model number, p_year number, p_name varchar2, p_amount number, p_key number default 0,
+                 p_kind varchar2 default 'S') return number;
+  function scale_of(p_model number, p_year number, p_name varchar2, p_amount number, p_key number default 0)
+    return number;
+  function band_of(p_model number, p_year number, p_name varchar2, p_amount number, p_key number default 0)
+    return number;
+  procedure set_scale(p_model number, p_name varchar2, p_year number, p_key number, p_band_from number, p_rate number,
+                      p_descr varchar2 default null);
   procedure new_model(p_code number, p_descr varchar2);
   procedure set_model_param(p_model number, p_name varchar2, p_year number, p_value number, p_descr varchar2 default null,
                             p_source varchar2 default null);
@@ -47,7 +61,9 @@ create or replace package py_core as
   -- the formulas: checked (what they say), a type checked whole (each item after what it reads, no circle: SEQ)
   procedure check_formula(p_formula varchar2);
   procedure check_type(p_type_code number);
-  procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2);
+  procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2, p_valid_from date default null);
+  -- the items of a type on a day (those with a formula then)
+  function type_items(p_type_code number, p_day date) return number;
   -- the runs: opened (the employees of the employer with a contract in the month), what they are given,
   -- calculated (again while not paid), paid (the net of each into its account: bk_core.transfer)
   function new_run(p_employer_id number, p_year number, p_month number, p_type_code number) return number;
@@ -75,6 +91,8 @@ end py_core;
 /
 create or replace package body py_core as
   type t_num is table of number index by varchar2(40);
+  type t_formula is record (item_code number, formula varchar2(4000 char));
+  type t_formulas is table of t_formula index by pls_integer;
   -- (check_type tries each formula with 1s: a value missing of a table then 0, not an error)
   g_try boolean := false;
 
@@ -119,6 +137,51 @@ create or replace package body py_core as
     return number is
   begin
     return lookup(p_model, p_year, ltrim(p_name, '_'), p_key1, p_key2);
+  end;
+
+  function scale(p_model number, p_year number, p_name varchar2, p_amount number, p_key number default 0,
+                 p_kind varchar2 default 'S') return number is
+    y number;
+    k number;
+    r number := 0;
+    x number := nvl(p_amount, 0);
+  begin
+    select max(year) into y from py_scale where model_code = p_model and name = upper(p_name) and year <= p_year;
+    if y is not null then
+      select max(key1) into k from py_scale
+      where model_code = p_model and name = upper(p_name) and year = y and key1 <= nvl(p_key, 0);
+    end if;
+    if k is null then
+      if g_try then
+        return 0;
+      end if;
+      fail(6, 'Δεν υπάρχει κλίμακα ' || upper(p_name) || ' του μοντέλου ' || p_model || ' για το ' || p_year
+              || case when nvl(p_key, 0) <> 0 then ' (κλειδί ' || p_key || ')' end);
+    end if;
+    for b in (select band_from, rate, lead(band_from) over (order by band_from) band_to
+              from py_scale where model_code = p_model and name = upper(p_name) and year = y and key1 = k
+              order by band_from) loop
+      if upper(p_kind) = 'B' then
+        if x >= b.band_from then
+          r := b.rate;
+        end if;
+      elsif x > b.band_from then
+        r := r + b.rate * (least(x, nvl(b.band_to, x)) - b.band_from);
+      end if;
+    end loop;
+    return r;
+  end;
+
+  function scale_of(p_model number, p_year number, p_name varchar2, p_amount number, p_key number default 0)
+    return number is
+  begin
+    return scale(p_model, p_year, ltrim(p_name, '_'), p_amount, p_key, 'S');
+  end;
+
+  function band_of(p_model number, p_year number, p_name varchar2, p_amount number, p_key number default 0)
+    return number is
+  begin
+    return scale(p_model, p_year, ltrim(p_name, '_'), p_amount, p_key, 'B');
   end;
 
   function fmy_annual(p_amount number, p_year number, p_children number) return number is
@@ -189,6 +252,7 @@ create or replace package body py_core as
     f := regexp_replace(f, q'[(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', '\1 ');
     -- (T: its name and the comma after it; its keys and its ) the rest of the formula)
     f := regexp_replace(f, q'[(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,]', '\1 ');
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])(SCALE|BAND)\('[A-Z][A-Z0-9_]{0,29}'\s*,]', '\1 ');
     f := regexp_replace(f, '\[[0-9]{1,4}\]', ' ');
     -- (twice: two words one after the other share the character between them)
     for w in 1 .. 2 loop
@@ -220,6 +284,10 @@ create or replace package body py_core as
     -- SALARY ... below only after something that is not a letter, a digit, a _ or a :)
     f := regexp_replace(f, q'[(^|[^A-Z0-9_])T\('([A-Z][A-Z0-9_]{0,29})'\s*,]',
                         '\1py_core.lookup_of(:MODEL, :YEAR, ''_\2'',');
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])SCALE\('([A-Z][A-Z0-9_]{0,29})'\s*,]',
+                        '\1py_core.scale_of(:MODEL, :YEAR, ''_\2'',');
+    f := regexp_replace(f, q'[(^|[^A-Z0-9_])BAND\('([A-Z][A-Z0-9_]{0,29})'\s*,]',
+                        '\1py_core.band_of(:MODEL, :YEAR, ''_\2'',');
     f := regexp_replace(f, '\[([0-9]{1,4})\]', ':I_\1');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY_AVG\(', '\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY\(', '\1py_core.fmy_of(:YEAR, :CHILDREN, ');
@@ -276,12 +344,15 @@ create or replace package body py_core as
   end;
 
   -- a type whole: each formula checked and tried, the items it reads of the same type, its order after them
-  procedure check_type(p_type_code number) is
+  -- the formulas of a type on a day (of each item the last one from a day up to it; one with no formula: the item
+  -- out from then), in their order (each after all of those it reads; one left with nothing to move: a circle);
+  -- tried with all of it 1 when p_try (an error of SQL in one: now, not in a payroll)
+  function formulas_at(p_type_code number, p_day date, p_try boolean) return t_formulas is
     type t_items is table of varchar2(4000 char) index by pls_integer;
     f t_items;
+    r t_formulas;
     done t_num;
     v t_num;
-    s pls_integer := 0;
     moved boolean;
     ok boolean;
     k pls_integer;
@@ -297,38 +368,44 @@ create or replace package body py_core as
       when no_data_found then
         fail(16, 'Δεν υπάρχει τύπος μισθοδοσίας ' || p_type_code);
     end;
-    for x in (select item_code, formula from py_type_item where type_code = p_type_code) loop
-      f(x.item_code) := upper(x.formula);
-      sq := to_sql(x.formula);
-      -- tried with all of it 1, of the last year (an error of SQL in it: now, not in a payroll)
-      bl := binds(sq);
-      for i in 1 .. bl.count loop
-        v(bl(i)) := 1;
-      end loop;
-      v(':YEAR') := 9999;
-      v(':MODEL') := md;
-      begin
-        g_try := true;
-        v('X') := eval(sq, v);
-        g_try := false;
-      exception
-        when others then
+    for x in (select item_code, formula from (
+                select item_code, max(formula) keep (dense_rank last order by valid_from) formula
+                from py_type_item where type_code = p_type_code and valid_from <= p_day group by item_code)
+              where formula is not null) loop
+      f(x.item_code) := x.formula;
+    end loop;
+    k := f.first;
+    while k is not null loop
+      if p_try then
+        sq := to_sql(f(k));
+        bl := binds(sq);
+        for i in 1 .. bl.count loop
+          v(bl(i)) := 1;
+        end loop;
+        v(':YEAR') := 9999;
+        v(':MODEL') := md;
+        begin
+          g_try := true;
+          v('X') := eval(sq, v);
           g_try := false;
-          fail(13, 'Ο τύπος του ' || x.item_code || ' δεν τρέχει: ' || sqlerrm || ' -- ' || x.formula);
-      end;
+        exception
+          when others then
+            g_try := false;
+            fail(13, 'Ο τύπος του ' || k || ' δεν τρέχει: ' || sqlerrm || ' -- ' || f(k));
+        end;
+      end if;
       n := 1;
       loop
-        ref_ := regexp_substr(f(x.item_code), '\[([0-9]{1,4})\]', 1, n, null, 1);
+        ref_ := regexp_substr(f(k), '\[([0-9]{1,4})\]', 1, n, null, 1);
         exit when ref_ is null;
-        select count(*) into k from py_type_item where type_code = p_type_code and item_code = to_number(ref_);
-        if k = 0 then
-          fail(14, 'Ο τύπος του ' || x.item_code || ' διαβάζει το [' || ref_ || '], που δεν είναι στον τύπο '
-                   || p_type_code);
+        if not f.exists(to_number(ref_)) then
+          fail(14, 'Ο τύπος του ' || k || ' διαβάζει το [' || ref_ || '], που δεν είναι στον τύπο ' || p_type_code
+                   || ' στις ' || to_char(p_day, 'DD/MM/YYYY'));
         end if;
         n := n + 1;
       end loop;
+      k := f.next(k);
     end loop;
-    -- the order: an item after all of those it reads; one left with nothing to move: a circle
     loop
       moved := false;
       k := f.first;
@@ -345,9 +422,9 @@ create or replace package body py_core as
             n := n + 1;
           end loop;
           if ok then
-            s := s + 1;
-            done(to_char(k)) := s;
-            update py_type_item set seq = s where type_code = p_type_code and item_code = k;
+            r(r.count + 1).item_code := k;
+            r(r.count).formula := f(k);
+            done(to_char(k)) := r.count;
             moved := true;
           end if;
         end if;
@@ -355,24 +432,70 @@ create or replace package body py_core as
       end loop;
       exit when not moved;
     end loop;
-    k := f.first;
-    while k is not null loop
-      if not done.exists(to_char(k)) then
-        fail(15, 'Κύκλος στους τύπους του τύπου μισθοδοσίας ' || p_type_code || ': το ' || k
-                 || ' διαβάζει (μέσω άλλων) τον εαυτό του');
-      end if;
-      k := f.next(k);
+    if r.count < f.count then
+      k := f.first;
+      while k is not null loop
+        if not done.exists(to_char(k)) then
+          fail(15, 'Κύκλος στους τύπους του τύπου μισθοδοσίας ' || p_type_code || ': το ' || k
+                   || ' διαβάζει (μέσω άλλων) τον εαυτό του');
+        end if;
+        k := f.next(k);
+      end loop;
+    end if;
+    return r;
+  end;
+
+  function type_items(p_type_code number, p_day date) return number is
+    n number;
+  begin
+    select count(*) into n from (
+      select max(formula) keep (dense_rank last order by valid_from) formula
+      from py_type_item where type_code = p_type_code and valid_from <= p_day group by item_code)
+    where formula is not null;
+    return n;
+  end;
+
+  -- a type whole: on each day one of its formulas starts, its formulas then checked and tried; the order of each
+  -- (SEQ: in the formulas of its day)
+  procedure check_type(p_type_code number) is
+    r t_formulas;
+  begin
+    for d in (select distinct valid_from from py_type_item where type_code = p_type_code order by valid_from) loop
+      r := formulas_at(p_type_code, d.valid_from, true);
+      for i in 1 .. r.count loop
+        update py_type_item set seq = i
+        where type_code = p_type_code and item_code = r(i).item_code and valid_from = d.valid_from;
+      end loop;
     end loop;
   end;
 
-  procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2) is
+  -- a formula of an item of a type from a day on (no day: the last one of the item, or from always); no formula: the
+  -- item out of the type from that day (no day: out of it, all its formulas)
+  procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2, p_valid_from date default null) is
+    d date := trunc(p_valid_from);
+    n number;
   begin
-    check_formula(p_formula);
-    merge into py_type_item t
-    using (select p_type_code type_code, p_item_code item_code from dual) s
-    on (t.type_code = s.type_code and t.item_code = s.item_code)
-    when matched then update set t.formula = p_formula
-    when not matched then insert (type_code, item_code, formula) values (s.type_code, s.item_code, p_formula);
+    if p_formula is not null then
+      check_formula(p_formula);
+    end if;
+    select count(*) into n from py_item where code = p_item_code;
+    if n = 0 then
+      fail(17, 'Δεν υπάρχει το στοιχείο ' || p_item_code);
+    end if;
+    if p_formula is null and d is null then
+      delete from py_type_item where type_code = p_type_code and item_code = p_item_code;
+    else
+      if d is null then
+        select nvl(max(valid_from), date '2000-01-01') into d
+        from py_type_item where type_code = p_type_code and item_code = p_item_code;
+      end if;
+      merge into py_type_item t
+      using (select p_type_code type_code, p_item_code item_code, d valid_from from dual) s
+      on (t.type_code = s.type_code and t.item_code = s.item_code and t.valid_from = s.valid_from)
+      when matched then update set t.formula = p_formula
+      when not matched then insert (type_code, item_code, valid_from, formula)
+        values (s.type_code, s.item_code, s.valid_from, p_formula);
+    end if;
     check_type(p_type_code);
   end;
 
@@ -439,6 +562,28 @@ create or replace package body py_core as
     when matched then update set t.value = p_value, t.descr = nvl(p_descr, t.descr)
     when not matched then insert (model_code, name, year, key1, key2, value, descr)
       values (s.model_code, s.name, s.year, s.key1, s.key2, p_value, p_descr);
+  end;
+
+  procedure set_scale(p_model number, p_name varchar2, p_year number, p_key number, p_band_from number, p_rate number,
+                      p_descr varchar2 default null) is
+    nm varchar2(30) := name_ok(p_name);
+  begin
+    model_ok(p_model);
+    if p_year is null or p_band_from is null then
+      fail(59, 'Κλίμακα: έτος και αρχή κλιμακίου');
+    end if;
+    if p_rate is null then
+      delete from py_scale where model_code = p_model and name = nm and year = p_year and key1 = nvl(p_key, 0)
+                             and band_from = p_band_from;
+      return;
+    end if;
+    merge into py_scale t
+    using (select p_model model_code, nm name, p_year year, nvl(p_key, 0) key1, p_band_from band_from from dual) s
+    on (t.model_code = s.model_code and t.name = s.name and t.year = s.year and t.key1 = s.key1
+        and t.band_from = s.band_from)
+    when matched then update set t.rate = p_rate, t.descr = nvl(p_descr, t.descr)
+    when not matched then insert (model_code, name, year, key1, band_from, rate, descr)
+      values (s.model_code, s.name, s.year, s.key1, s.band_from, p_rate, p_descr);
   end;
 
   procedure new_type(p_code number, p_descr varchar2, p_model number, p_net_item number default 900) is
@@ -704,12 +849,15 @@ create or replace package body py_core as
     b sys.odcivarchar2list;
     a number;
     md number;
+    fs t_formulas;
   begin
     select model_code into md from py_type where code = r.type_code;
     if r.status = 'P' then
       fail(21, 'Η μισθοδοσία ' || p_run_id || ' έχει πληρωθεί');
     end if;
     check_type(r.type_code);
+    -- its formulas: those of the first day of its month
+    fs := formulas_at(r.type_code, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), false);
     delete from py_result where run_id = p_run_id;
     for e in (select re.employee_id, re.contract_id, c.salary, c.weekly_hours, emp.children
               from py_run_emp re join py_contract c on c.id = re.contract_id
@@ -742,14 +890,14 @@ create or replace package body py_core as
       for i in (select name, value from py_run_input where run_id = p_run_id and employee_id = e.employee_id) loop
         v(':N_' || i.name) := i.value;
       end loop;
-      for t in (select item_code, formula from py_type_item where type_code = r.type_code order by seq) loop
-        sq := to_sql(t.formula);
+      for j in 1 .. fs.count loop
+        sq := to_sql(fs(j).formula);
         b := binds(sq);
         for i in 1 .. b.count loop
           if b(i) like ':P\_%' escape '\' and not v.exists(b(i)) then
             v(b(i)) := param(substr(b(i), 4), r.year, md);
           elsif b(i) like ':C\_%' escape '\' and not v.exists(b(i)) then
-            fail(25, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || t.item_code
+            fail(25, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || fs(j).item_code
                      || ': η σύμβαση ' || e.contract_id || ' δεν έχει τιμή ' || substr(b(i), 4));
           end if;
         end loop;
@@ -757,12 +905,12 @@ create or replace package body py_core as
           a := round(nvl(eval(sq, v), 0), 2);
         exception
           when others then
-            fail(23, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || t.item_code
+            fail(23, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || fs(j).item_code
                      || ': ' || sqlerrm);
         end;
-        v(':I_' || t.item_code) := a;
-        insert into py_result (run_id, employee_id, item_code, amount, formula)
-        values (p_run_id, e.employee_id, t.item_code, a, t.formula);
+        v(':I_' || fs(j).item_code) := a;
+        insert into py_result (run_id, employee_id, item_code, amount, formula, seq)
+        values (p_run_id, e.employee_id, fs(j).item_code, a, fs(j).formula, j);
       end loop;
     end loop;
     update py_run set status = 'C' where id = p_run_id;
@@ -802,12 +950,12 @@ end py_core;
 -- two hours of an employee at once
 create or replace view py_check as
 select 'ITEMS' what, re.run_id || '/' || re.employee_id ref, 'items ' || count(res.item_code) || ', of its type '
-       || (select count(*) from py_type_item ti where ti.type_code = r.type_code) detail
+       || py_core.type_items(r.type_code, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD')) detail
 from py_run r join py_run_emp re on re.run_id = r.id
 left join py_result res on res.run_id = re.run_id and res.employee_id = re.employee_id
 where r.status = 'C'
-group by re.run_id, re.employee_id, r.type_code
-having count(res.item_code) <> (select count(*) from py_type_item ti where ti.type_code = r.type_code)
+group by re.run_id, re.employee_id, r.type_code, r.year, r.month
+having count(res.item_code) <> py_core.type_items(r.type_code, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'))
 union all
 select 'NET', re.run_id || '/' || re.employee_id,
        'net ' || n.amount || ', earnings ' || nvl(sum(case when i.kind = 'E' then res.amount end), 0)
@@ -834,7 +982,7 @@ group by re.run_id, re.employee_id, n.amount
 having n.amount <> nvl(sum(l.credit), 0)
 union all
 select 'TYPE', to_char(ti.type_code) || '/' || ti.item_code, 'not checked (py_core.check_type)'
-from py_type_item ti where ti.seq is null
+from py_type_item ti where ti.seq is null and ti.formula is not null
 union all
 select 'TIME', to_char(a.id) || '/' || b.id, 'employee ' || a.employee_id || ': in at the same time, '
        || to_char(a.time_in, 'YYYY-MM-DD HH24:MI') || ' and ' || to_char(b.time_in, 'YYYY-MM-DD HH24:MI')
@@ -849,13 +997,15 @@ join py_employee e on e.id = re.employee_id
 join py_employer er on er.id = e.employer_id
 where r.status <> 'P' and nvl(e.model_code, er.model_code) <> t.model_code;
 
--- the payslip: each item of an employee in a run, in the order of its type
+-- the payslip: each item of an employee in a run, in the order of its calculation
 create or replace view py_payslip_v as
 select r.id run_id, r.year, r.month, r.type_code, t.descr type_descr, er.name employer, emp.id employee_id,
-       emp.name employee, emp.afm, res.item_code, i.descr item_descr, i.kind, res.amount, ti.seq, res.formula
+       emp.name employee, emp.afm, res.item_code, i.descr item_descr, i.kind, res.amount,
+       -- (its order in its calculation; of before it: that of the item in its type)
+       nvl(res.seq, (select max(ti.seq) from py_type_item ti
+                     where ti.type_code = r.type_code and ti.item_code = res.item_code)) seq, res.formula
 from py_run r join py_type t on t.code = r.type_code
 join py_employer er on er.id = r.employer_id
 join py_result res on res.run_id = r.id
 join py_employee emp on emp.id = res.employee_id
-join py_item i on i.code = res.item_code
-left join py_type_item ti on ti.type_code = r.type_code and ti.item_code = res.item_code;
+join py_item i on i.code = res.item_code;
