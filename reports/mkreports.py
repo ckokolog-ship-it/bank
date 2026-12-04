@@ -780,6 +780,10 @@ def build_voucher():
                   on=LAST, anchor=A(84, 46), bold=True)
     out += vfield('F_TOTAL_CR', 'TOTAL', X_CRE, 6.97913, VW, 0.13843, p2, align='end', mask=VMONEY,
                   on=LAST, anchor=A(96, 91), bold=True)
+    # (and over it the same, from «!» to the end of the credit: the total between two rows of dashes, as in PAY_40;
+    # anchored as those under it -- they print where they are -- under the rule B_26, apart from it: no step)
+    out += vdashes('B_8', X_XP - 0.42000, 6.93500, X_CRE + VW - (X_XP - 0.42000), p2, on=LAST,
+                   anchor=A(57, 53, 'left'))
     out += vdashes('B_10', X_XP - 0.42000, 7.12524 + 0.15625 / 2, X_CRE + VW - (X_XP - 0.42000), p2, on=LAST,
                    anchor=A(57, 53, 'left'))
     out += t('F_WORDS_EUR', 'WORDS_EUR', 0.32288, 7.35278, 6.43750, 0.51184, on=LAST, anchor=A(28, 35))

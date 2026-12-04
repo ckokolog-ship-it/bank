@@ -673,7 +673,8 @@ def test_the_dashes_of_the_total_fill_their_width():
     assert 'dashStyle' not in xml and 'M_DASH' not in xml
     root = ET.fromstring(xml)
     # (over the total of the debit and the credit; under it from «! ΣΥΝΟΛΟ» to the end of the credit)
-    for name, x, w in (('B_10', mkreports.X_XP - 0.42, mkreports.X_CRE + mkreports.VW - (mkreports.X_XP - 0.42)),):
+    for name, x, w in (('B_8', mkreports.X_XP - 0.42, mkreports.X_CRE + mkreports.VW - (mkreports.X_XP - 0.42)),
+                       ('B_10', mkreports.X_XP - 0.42, mkreports.X_CRE + mkreports.VW - (mkreports.X_XP - 0.42))):
         segs = [ln for ln in root.iter('line') if ln.get('name').startswith(name + '_')]
         assert len(segs) > 20, name
         for ln in segs:
@@ -683,9 +684,14 @@ def test_the_dashes_of_the_total_fill_their_width():
         assert abs(float(g[0].get('x')) - x) < 1e-5
         last = float(g[-1].get('x')) + float(g[-1].get('width'))
         assert x + w - 0.08 < last <= x + w + 1e-5, name
-    # (over the total no dashes: one solid rule, B_26 -- the dashes as rules of their own
-    # were a step lower than it in the PDF)
-    assert not [ln for ln in root.iter('line') if ln.get('name').startswith('B_8_')]
+    # (the total between two rows of dashes, the same, anchored the same; over them the rule B_26, apart: no step)
+    y8 = {ln.find('geometryInfo').get('y') for ln in root.iter('line') if ln.get('name').startswith('B_8_')}
+    y10 = {ln.find('geometryInfo').get('y') for ln in root.iter('line') if ln.get('name').startswith('B_10_')}
+    tot = root.find('.//field[@name="F_TOTAL_EUR"]/geometryInfo')
+    b26y = float(root.find('.//line[@name="B_26"]/geometryInfo').get('y'))
+    assert len(y8) == len(y10) == 1 and b26y + 0.04 < float(y8.pop()) < float(tot.get('y')) < float(y10.pop())
+    anc = lambda n: root.find('.//line[@name="%s"]/advancedLayout/anchor' % n).attrib  # noqa: E731
+    assert anc('B_8_1') == anc('B_10_1')
     b26 = root.find('.//line[@name="B_26"]/geometryInfo')
     # (from side to side of the box: it closes the lines)
     assert abs(float(b26.get('x')) - mkreports.M1_X) < 1e-5
