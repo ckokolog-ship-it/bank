@@ -9,6 +9,9 @@
 --                          its hours of the month of the run (PY_TIME): all, of the night, of Sundays
 --   OVT_HOURS_YEAR         its hours of overtime of the year before this run (input HOURS of its runs of the year
 --                          calculated or paid before it: the limit of the year, P('OVT_LIMIT'))
+--   SERVICE_DAYS           its days of service at the end of the month of the run (from its first contract)
+--   IN_WY('SICK_D')        an input of its runs of its working year (from the last anniversary of its first
+--                          contract) calculated or paid before this run: the days of the year already taken
 --   P('EFKA_ERG')          a parameter of the year of the run (of its model, PY_MODEL_PARAM; else PY_PARAM)
 --   C('MK'), C('MK', 1)    a value of the contract of the employee (PY_CONTRACT_VAR); missing: an error, or the
 --                          number after it
@@ -253,6 +256,7 @@ create or replace package body py_core as
       fail(11, 'Ο τύπος δεν δέχεται σχόλια ή ;: ' || p_formula);
     end if;
     f := regexp_replace(f, q'[P\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
+    f := regexp_replace(f, q'[IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
     f := regexp_replace(f, q'[IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', ' ');
     f := regexp_replace(f, q'[(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', '\1 ');
     -- (T: its name and the comma after it; its keys and its ) the rest of the formula)
@@ -262,7 +266,8 @@ create or replace package body py_core as
     -- (twice: two words one after the other share the character between them)
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-                             || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY)'
+                             || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
+                             || '|SERVICE_DAYS|FMY_AVG|FMY)'
                              || '([^A-Z0-9_]|$)', '\1 \3');
     end loop;
     f := regexp_replace(f, '[0-9]+(\.[0-9]+)?', ' ');
@@ -279,6 +284,7 @@ create or replace package body py_core as
   begin
     check_formula(p_formula);
     f := regexp_replace(f, q'[P\('([A-Z][A-Z0-9_]{0,29})'\)]', ':P_\1');
+    f := regexp_replace(f, q'[IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)]', ':W_\1');
     f := regexp_replace(f, q'[IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)]', 'nvl(:N_\1, \2)');
     f := regexp_replace(f, q'[IN\('([A-Z][A-Z0-9_]{0,29})'\)]', 'nvl(:N_\1, 0)');
     -- C('X', d): nvl(:CD_X, d) (missing: d); C('X'): :C_X (missing: an error, in calculate)
@@ -298,7 +304,7 @@ create or replace package body py_core as
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY\(', '\1py_core.fmy_of(:YEAR, :CHILDREN, ');
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS'
-                             || '|OVT_HOURS_YEAR)'
+                             || '|OVT_HOURS_YEAR|SERVICE_DAYS)'
                              || '([^A-Z0-9_]|$)', '\1:\2\3');
     end loop;
     return f;
@@ -887,6 +893,9 @@ create or replace package body py_core as
     a number;
     md number;
     fs t_formulas;
+    m1 date := to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD');
+    s1 date;
+    wy date;
   begin
     select model_code into md from py_type where code = r.type_code;
     if r.status = 'P' then
@@ -924,6 +933,10 @@ create or replace package body py_core as
       where i.employee_id = e.employee_id and i.name = 'HOURS' and x.year = r.year and x.id <> p_run_id
         and x.status in ('C', 'P') and (x.month < r.month or (x.month = r.month and x.id < p_run_id));
       v(':OVT_HOURS_YEAR') := a;
+      -- its service: from its first contract to the end of the month; its working year from the last anniversary
+      select min(valid_from) into s1 from py_contract where employee_id = e.employee_id;
+      v(':SERVICE_DAYS') := greatest(0, add_months(m1, 1) - s1);
+      wy := add_months(s1, 12 * trunc(months_between(add_months(m1, 1) - 1, s1) / 12));
       for i in (select name, value from py_run_input where run_id = p_run_id and employee_id = e.employee_id) loop
         v(':N_' || i.name) := i.value;
       end loop;
@@ -933,6 +946,16 @@ create or replace package body py_core as
         for i in 1 .. b.count loop
           if b(i) like ':P\_%' escape '\' and not v.exists(b(i)) then
             v(b(i)) := param(substr(b(i), 4), r.year, md);
+          elsif b(i) like ':W\_%' escape '\' and not v.exists(b(i)) then
+            -- IN_WY('X'): the input X of its runs of its working year before this one (calculated or paid)
+            select nvl(sum(i.value), 0) into a
+            from py_run_input i join py_run x on x.id = i.run_id
+            where i.employee_id = e.employee_id and i.name = substr(b(i), 4) and x.id <> p_run_id
+              and x.status in ('C', 'P')
+              and to_date(x.year || '-' || x.month || '-01', 'YYYY-MM-DD') >= trunc(wy, 'MM')
+              and (to_date(x.year || '-' || x.month || '-01', 'YYYY-MM-DD') < m1
+                   or (x.year = r.year and x.month = r.month and x.id < p_run_id));
+            v(b(i)) := a;
           elsif b(i) like ':C\_%' escape '\' and not v.exists(b(i)) then
             fail(25, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || fs(j).item_code
                      || ': η σύμβαση ' || e.contract_id || ' δεν έχει τιμή ' || substr(b(i), 4));

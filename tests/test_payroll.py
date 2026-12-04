@@ -16,7 +16,7 @@ def read(name):
 
 
 WORDS = ('ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY')
+         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|FMY_AVG|FMY')
 
 
 def allowed(formula):
@@ -25,6 +25,7 @@ def allowed(formula):
     if '--' in f or '/*' in f or ';' in f:
         return False
     f = re.sub(r"P\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
+    f = re.sub(r"IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", ' ', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", r'\1 ', f)
     f = re.sub(r"(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,", r'\1 ', f)
@@ -48,9 +49,13 @@ def test_the_steps_of_the_check_are_those_of_the_package():
               r"q'[(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,]', '\1 '"):
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
-    assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|FMY_AVG|FMY)'" in body
+    assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'\n" \
+           "                             || '|SERVICE_DAYS|FMY_AVG|FMY)'" in body
+    assert r"q'[IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)]', ' '" in body
     sq = s[s.rindex('  function to_sql('):]
-    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR)'" in sq[:sq.index('\n  end;')]
+    sq = sq[:sq.index('\n  end;')]
+    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR|SERVICE_DAYS)'" in sq
+    assert r"q'[IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)]', ':W_\1'" in sq
     assert "'([^A-Z0-9_]|$)', '\\1 \\3'" in body
     # (no lookahead: Oracle has none)
     assert '(?=' not in s
@@ -135,8 +140,8 @@ def base_formulas():
 
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
-    # the regular 13 items, the overtime 10, the rest 9
-    assert [len(by_type[t]) for t in range(1, 7)] == [13, 10, 9, 9, 9, 9]
+    # the regular 20 items (7 of the sickness), the overtime 10, the rest 9
+    assert [len(by_type[t]) for t in range(1, 7)] == [20, 10, 9, 9, 9, 9]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -155,7 +160,7 @@ def test_the_formulas_of_the_base():
         ded = [i for i in items if kinds[i] == 'D']
         assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
         assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
-        assert len(earn) == (4 if t == 1 else 1)
+        assert len(earn) == (6 if t == 1 else 1)
         assert '[210]' in items[310] and '[210]' in items[320]
     # the tax of each type: by the scale (1), 20% apart (overtime), 25% (bonus), the gifts on the income of the year
     assert by_type[1][400] == "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)"
@@ -347,6 +352,7 @@ def to_sql(formula):
     """py_core.to_sql, the same steps"""
     f = formula.upper()
     f = re.sub(r"P\('([A-Z][A-Z0-9_]{0,29})'\)", r':P_\1', f)
+    f = re.sub(r"IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)", r':W_\1', f)
     f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'nvl(:N_\1, \2)', f)
     f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\)", r'nvl(:N_\1, 0)', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'\1nvl(:CD_\2, \3)', f)
@@ -358,8 +364,8 @@ def to_sql(formula):
     f = re.sub(r'(^|[^A-Z0-9_:])FMY_AVG\(', r'\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ', f)
     f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
     for _ in range(2):
-        f = re.sub(r'(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR)'
-                   r'([^A-Z0-9_]|$)', r'\1:\2\3', f)
+        f = re.sub(r'(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
+                   r'|SERVICE_DAYS)([^A-Z0-9_]|$)', r'\1:\2\3', f)
     return f
 
 
@@ -538,3 +544,42 @@ def test_the_hours_to_try():
     assert 'py_core.add_time(e.id, d + 22 / 24, d + 1 + 6 / 24)' in s and 'd + 1 < d2' in s
     assert 'and not exists (select 1 from py_time x where x.employee_id = emp.id' in s
     assert 'insert into py_time' not in s and 'commit;' in s
+
+
+def sick(salary, d3, d, d16, service_days, taken=0, efka=1, limits=((0, 0), (11, 12.5), (366, 25)),
+         wait=0.5, e1=18.61, e2=34.20):
+    """the items 180 - 187 of type 1 (PY_BASE), by hand"""
+    left = max(0, scale(list(limits), service_days, 'B') - taken)
+    w = min(d3, left)
+    r1 = min(d, left - w)
+    r2 = min(d16, left - w - r1)
+    ef = round((r1 * e1 + r2 * e2) * efka, 2)
+    return (-round(salary / 25 * (d3 + d + d16), 2), max(0, round(salary / 25 * (w * wait + r1 + r2), 2) - ef), ef)
+
+
+def test_the_sickness():
+    """1000 a month, 6 days (3 + 3): the employer 60 for the days 1-3 (half of 40) and 120 - 55.83 for the rest;
+    the e-ΕΦΚΑ 3 x 18.61 on its own; the 240 of the 6 days taken away"""
+    cut, pay, efka = sick(1000, 3, 3, 0, 800)
+    assert (cut, round(pay, 2), efka) == (-240, 124.17, 55.83)
+    assert round(pay - 60, 2) == 64.17
+    # up to 10 days of service: nothing; the first year half a month; the days of the year taken before
+    assert sick(1000, 3, 0, 0, 10)[1] == 0
+    assert sick(1000, 0, 20, 0, 200)[1] == round(12.5 * (40 - 18.61), 2)
+    assert sick(1000, 0, 10, 0, 800, taken=20)[1] == round(5 * (40 - 18.61), 2)
+    # no allowance of the e-ΕΦΚΑ (C('SICK_EFKA') 0): the employer all of it
+    assert sick(1000, 0, 5, 0, 800, efka=0)[1:] == (200, 0)
+    # the days from the 16th: the second allowance
+    assert sick(1000, 0, 0, 2, 800)[2] == round(2 * 34.20, 2)
+    assert to_sql("BAND('SICK_LIMIT', SERVICE_DAYS) - IN_WY('SICK_D')") == \
+        "py_core.band_of(:MODEL, :YEAR, '_SICK_LIMIT', :SERVICE_DAYS) - :W_SICK_D"
+    assert allowed("GREATEST(0, BAND('SICK_LIMIT', SERVICE_DAYS) - IN_WY('SICK_D3'))")
+    assert not allowed("IN_WY('SICK_D', 1)")
+    b = read('PY_BASE.sql')
+    for x in ("(1, 181, q'[GREATEST(0, BAND('SICK_LIMIT', SERVICE_DAYS) - IN_WY('SICK_D3') - IN_WY('SICK_D')",
+              "(1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185]]'),", "('SICK_EFKA_DAY1', 18.61,",
+              "(366, 25, ", "py_core.calculate(x.id);"):
+        assert x in b, x
+    c = read('PY_CORE.sql')
+    assert "v(':SERVICE_DAYS') := greatest(0, add_months(m1, 1) - s1);" in c
+    assert "elsif b(i) like ':W\\_%' escape '\\' and not v.exists(b(i)) then" in c

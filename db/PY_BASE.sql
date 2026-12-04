@@ -15,6 +15,10 @@
 -- overtime (HOURS) + OVT_PCT (40%) up to OVT_LIMIT (150) hours of the year, + OVT_PCT2 (60%) over it
 -- (OVT_HOURS_YEAR: those before). ΕΦΚΑ on 210, the insured earnings: of a full time employee (HOURS_WEEK >=
 -- FULL_TIME_HOURS) less the increases (of the overtime 115, of the night, of the Sundays) -- exempt
+-- The sickness (type 1, inputs SICK_D3 the days 1-3 of an illness, SICK_D the days 4-15, SICK_D16 those from the
+-- 16th): their days of 1/25 of the salary taken away (180); the employer pays SICK_WAIT_PCT (half) of the days 1-3
+-- and of the rest the difference to the e-ΕΦΚΑ allowance (SICK_EFKA_DAY1, 2: 187; none when the contract says
+-- C('SICK_EFKA') 0), up to the days of SICK_LIMIT of the working year less those taken (IN_WY: 181) -- 185
 -- (the scale of 2026 here for 0 - 3 children; more: that of 3 -- the rows of 4 and more to be added)
 
 insert into py_param (name, year, value, descr, source)
@@ -38,10 +42,23 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('NIGHT_FROM', 22, 'Νυχτερινή εργασία: από την ώρα', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
   ('NIGHT_TO', 6, 'Νυχτερινή εργασία: έως την ώρα (της επόμενης ημέρας)', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
   ('NIGHT_PCT', 0.25, 'Προσαύξηση νυχτερινής εργασίας', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
-  ('SUNDAY_PCT', 0.75, 'Προσαύξηση εργασίας Κυριακής', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί')
+  ('SUNDAY_PCT', 0.75, 'Προσαύξηση εργασίας Κυριακής', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
+  ('SICK_WAIT_PCT', 0.5, 'Ασθένεια, 1η-3η ημέρα (αναμονή): ποσοστό του ημερομισθίου που πληρώνει ο εργοδότης', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί'),
+  ('SICK_EFKA_DAY1', 18.61, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, 4η-15η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί'),
+  ('SICK_EFKA_DAY2', 34.20, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, από τη 16η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί')
 ) v (name, value, descr, source)
 where not exists (select 1 from py_param p where p.name = v.name and p.year = 2026);
--- (the night and the Sundays of 2026: after the first run of this file, added then)
+-- (the night and the Sundays of 2026, the sickness: after the first run of this file, added then)
+
+-- the sickness: the days the employer pays in a working year by the days of service (BAND on SERVICE_DAYS): up to
+-- 10 days none, the first year half a month (12.5 days of 1/25), then a month (25) -- rows to be added for more
+insert into py_scale (model_code, name, year, key1, band_from, rate, descr)
+select 1, 'SICK_LIMIT', 2026, 0, v.band_from, v.rate, v.descr from (values
+  (0, 0, 'Έως 10 ημέρες υπηρεσίας: καμία'),
+  (11, 12.5, '1ο εργασιακό έτος: μισός μισθός (12,5 ημερομίσθια)'),
+  (366, 25, 'Από το 2ο εργασιακό έτος: ένας μισθός (25 ημερομίσθια)')
+) v (band_from, rate, descr)
+where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = 'SICK_LIMIT');
 
 insert into py_tax_scale (year, children, band_from, rate)
 select 2026, v.children, v.band_from, v.rate from (values
@@ -94,6 +111,13 @@ select v.code, v.descr, v.kind from (values
   (140, 'Δώρο Χριστουγέννων', 'E'),
   (150, 'Δώρο Πάσχα', 'E'),
   (160, 'Επίδομα αδείας', 'E'),
+  (180, 'Αφαίρεση ημερών ασθένειας', 'E'),
+  (181, 'Ασθένεια: ημέρες εργοδότη, υπόλοιπο έτους', 'I'),
+  (182, 'Ασθένεια: ημέρες αναμονής (1η-3η)', 'I'),
+  (183, 'Ασθένεια: ημέρες 4η-15η', 'I'),
+  (184, 'Ασθένεια: ημέρες από 16η', 'I'),
+  (185, 'Αποδοχές ασθένειας (εργοδότης)', 'E'),
+  (187, 'Επίδομα ασθένειας e-ΕΦΚΑ (αφαιρείται)', 'I'),
   (200, 'Ακαθάριστες αποδοχές', 'I'),
   (210, 'Ασφαλιστέες αποδοχές', 'I'),
   (310, 'ΕΦΚΑ εργαζομένου', 'D'),
@@ -123,7 +147,14 @@ select v.t, v.i, v.f from (values
   (1, 115, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * (IN('HOURS_UE') * P('UE_PCT') + LEAST(IN('HOURS'), GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * P('OVT_PCT') + GREATEST(0, IN('HOURS') - GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * P('OVT_PCT2')), 2)]'),
   (1, 120, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * NIGHT_HOURS * P('NIGHT_PCT'), 2)]'),
   (1, 125, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * SUNDAY_HOURS * P('SUNDAY_PCT'), 2)]'),
-  (1, 200, q'[[100] + [110] + [120] + [125]]'),
+  (1, 180, q'[-ROUND(SALARY / 25 * (IN('SICK_D3') + IN('SICK_D') + IN('SICK_D16')), 2)]'),
+  (1, 181, q'[GREATEST(0, BAND('SICK_LIMIT', SERVICE_DAYS) - IN_WY('SICK_D3') - IN_WY('SICK_D') - IN_WY('SICK_D16'))]'),
+  (1, 182, q'[LEAST(IN('SICK_D3'), [181])]'),
+  (1, 183, q'[LEAST(IN('SICK_D'), [181] - [182])]'),
+  (1, 184, q'[LEAST(IN('SICK_D16'), [181] - [182] - [183])]'),
+  (1, 187, q'[ROUND(([183] * P('SICK_EFKA_DAY1') + [184] * P('SICK_EFKA_DAY2')) * C('SICK_EFKA', 1), 2)]'),
+  (1, 185, q'[GREATEST(0, ROUND(SALARY / 25 * ([182] * P('SICK_WAIT_PCT') + [183] + [184]), 2) - [187])]'),
+  (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
   (1, 210, q'[[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END]'),
   (1, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (1, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
@@ -200,8 +231,9 @@ begin
   (4, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (5, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (6, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
-  (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125]]'),
-  (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125]]'),
+  (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
+  (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
+  (1, 200, q'[[100] + [110] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
   (2, 110, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * P('OVT_RATE') * IN('HOURS'), 2)]', q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * (IN('HOURS_UE') * (1 + P('UE_PCT')) + LEAST(IN('HOURS'), GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT')) + GREATEST(0, IN('HOURS') - GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT2'))), 2)]')
             ) v (t, i, old_f, new_f)) loop
     update py_type_item set formula = u.new_f where type_code = u.t and item_code = u.i and formula = u.old_f;
@@ -212,6 +244,18 @@ end;
 begin
   for t in (select code from py_type order by code) loop
     py_core.check_type(t.code);
+  end loop;
+end;
+/
+-- the runs calculated, not paid, with fewer items than their type now (new items of this file): calculated again
+begin
+  for x in (select distinct to_number(substr(ref, 1, instr(ref, '/') - 1)) id from py_check where what = 'ITEMS') loop
+    begin
+      py_core.calculate(x.id);
+    exception
+      when others then
+        dbms_output.put_line('Μισθοδοσία ' || x.id || ': να υπολογιστεί ξανά -- ' || sqlerrm);
+    end;
   end loop;
 end;
 /
