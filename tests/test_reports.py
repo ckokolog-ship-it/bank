@@ -550,6 +550,50 @@ def test_the_fix_of_the_demo_of_a_long_compensation():
     assert 'commit;' in s and 'from bk_check' in s
 
 
+def test_the_dummy_entries_agree():
+    """db/DEMO_DUMMY.sql: the dummy entries in fours (A -> B, B -> A, a deposit into A, the same out of A) on the same
+    day: each entry balanced, each account and the cash at the end of each day as before -- the same formulas here"""
+    s = open(os.path.join(HERE, '..', 'db', 'DEMO_DUMMY.sql'), encoding='utf-8').read()
+    assert "not like '%.AL32UTF8'" in s and s.index("not like '%.AL32UTF8'") < s.index('insert into bk_entry')
+    for f in ("p.kind in ('CUR', 'SAV')", "a.status = 'O' and a.currency = 'EUR'",
+              "d_to := trunc(bk_core.open_day, 'MM') - 1;",
+              'round(10 + mod(q * 7919, 99990) / 10, 2) x, round(20 + mod(q * 104729, 49990) / 10, 2) z',
+              'mod(q * 7919, :cnt) ia', 'join bk_dummy_acc b on b.n = mod(g.ia + 1 + mod(g.q, :cnt1), :cnt) + 1',
+              "update bk_voucher_no set last_no = last_no + case grp when 'S' then m / 2 else m / 4 end",
+              'start with limit value', 'from bk_check', 'rollback;', '-1653', '-1536'):
+        assert f in s, f
+    # (the batches of a multiple of 4: a four never split)
+    assert 'c_batch   constant pls_integer := 100000;' in s and 'n_req := n_req - mod(n_req, 4);' in s
+    # the same, here: for some accounts, days, fours
+    from collections import defaultdict
+    for cnt in (2, 3, 7, 50):
+        for nd in (1, 5, 31):
+            net = defaultdict(int)
+            seen = set()
+            vs = vr = vp = 0
+            for q in range(1, 400):
+                ia = (q * 7919) % cnt
+                ib = (ia + 1 + q % (cnt - 1)) % cnt
+                assert ia != ib
+                d = q % nd
+                x = round(10 + ((q * 7919) % 99990) / 10, 2)
+                z = round(20 + ((q * 104729) % 49990) / 10, 2)
+                assert x > 0 and z > 0
+                entries = [((ia, x), (ib, -x)), ((ib, x), (ia, -x)), (('CASH', z), (ia, -z)), ((ia, z), ('CASH', -z))]
+                for (dacc, damt), (cacc, camt) in entries:
+                    assert damt + camt == 0
+                    net[(dacc, d)] += round(damt * 100)
+                    net[(cacc, d)] += round(camt * 100)
+                k = q
+                for v in (('S', vs + 2 * k - 1), ('S', vs + 2 * k), ('R', vr + k), ('P', vp + k)):
+                    assert v not in seen
+                    seen.add(v)
+            assert all(v == 0 for v in net.values())
+    d = open(os.path.join(HERE, '..', 'db', 'DEMO_DUMMY_DROP.sql'), encoding='utf-8').read()
+    assert "descr like '%(dummy)'" in d and 'from bk_check' in d
+    assert s.count("(dummy)'") == 4
+
+
 def test_the_words_of_the_voucher_fit_the_client():
     """bk_report.voucher_text: its words in the character set of the client (Report Builder on Windows: a letter it
     has not was ORA-12713 in cf_v_line6formula); the branch of the account when the entry has none (e-banking)"""
