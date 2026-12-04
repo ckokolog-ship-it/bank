@@ -17,7 +17,9 @@
 -- FULL_TIME_HOURS) less the increases (of the overtime 115, of the night, of the Sundays) -- exempt
 -- The annual leave (type 1, LEAVE_D the days of leave taken in the month: paid as days of work): the days of the
 -- year (610: LEAVE_DAYS by SERVICE_CY, x CY_MONTHS / 12 in its first two calendar years; LEAVE_SEN, LEAVE_TOTAL by
--- its years of service), those taken (IN_Y), what is left -- what the payslip shows, no amount
+-- its years of service), those taken (IN_Y), what is left -- what the payslip shows, no amount; what was left of
+-- the year before (LAST_Y(615): 612) taken first up to 31/3 (the leave taken in the months 1 - 3: 613), its rest
+-- (614) lost after it; the days of the year left (615), all the days (616)
 -- The maternity (type 1, MAT_D the days of 30 of its leave in the month, UNPAID_D days without pay -- the special
 -- leave of 9 months, paid by the ΔΥΠΑ): the days taken away (190, 189); the employer pays the days of MAT_LIMIT by
 -- SERVICE_DAYS less those of the 12 months before (IN_12M: 191) less the allowance of the e-ΕΦΚΑ for them (192:
@@ -211,7 +213,11 @@ select v.code, v.descr, v.kind from (values
   (197, 'Μητρότητα: συμπληρωματική ΔΥΠΑ (εκτίμηση)', 'I'),
   (610, 'Άδεια: ημέρες του έτους', 'I'),
   (611, 'Άδεια: ημέρες που πάρθηκαν στο έτος', 'I'),
-  (615, 'Άδεια: υπόλοιπο ημερών', 'I'),
+  (612, 'Άδεια: μεταφορά από το προηγούμενο έτος', 'I'),
+  (613, 'Άδεια: ημέρες από τη μεταφορά', 'I'),
+  (614, 'Άδεια: μεταφορά που μένει (έως 31/3)', 'I'),
+  (615, 'Άδεια: υπόλοιπο ημερών του έτους', 'I'),
+  (616, 'Άδεια: διαθέσιμες ημέρες', 'I'),
   (500, 'Αποζημίωση απόλυσης', 'E'),
   (501, 'Αποζημίωση: μηνιαίες αποδοχές (× 14/12)', 'I'),
   (505, 'Αποζημίωση: μισθοί της κλίμακας', 'I'),
@@ -263,7 +269,11 @@ select v.t, v.i, v.f from (values
   (1, 197, q'[GREATEST(0, -[190] - [195] - ROUND([192] * IN('MAT_D'), 2))]'),
   (1, 610, q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY, C('DAYS_WEEK', 5)) * CASE WHEN SERVICE_CY < 3 THEN CY_MONTHS / 12 ELSE 1 END, BAND('LEAVE_SEN', SERVICE_YEARS, C('DAYS_WEEK', 5)), BAND('LEAVE_TOTAL', SERVICE_YEARS + C('PRIOR_YEARS', 0), C('DAYS_WEEK', 5))), 1)]'),
   (1, 611, q'[IN_Y('LEAVE_D') + IN('LEAVE_D')]'),
-  (1, 615, q'[[610] - [611]]'),
+  (1, 612, q'[GREATEST(0, LAST_Y(615))]'),
+  (1, 613, q'[LEAST([612], IN_Y('LEAVE_D', 3) + CASE WHEN MONTH <= 3 THEN IN('LEAVE_D') ELSE 0 END)]'),
+  (1, 614, q'[CASE WHEN MONTH <= 3 THEN [612] - [613] ELSE 0 END]'),
+  (1, 615, q'[[610] - ([611] - [613])]'),
+  (1, 616, q'[[614] + [615]]'),
   (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 210, q'[[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END]'),
   (1, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
@@ -353,6 +363,7 @@ begin
   (4, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (5, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (6, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
+  (1, 615, q'[[610] - [611]]', q'[[610] - ([611] - [613])]'),
   (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 200, q'[[100] + [110] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
