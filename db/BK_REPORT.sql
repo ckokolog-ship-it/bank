@@ -614,14 +614,17 @@ create or replace package body bk_report as
       when 'BANK_ID' then return 'ΑΦΜ 000000000 ΓΕΜΗ 000000000';
       when 'L_STORE' then return 'ΚΑΤΑΣΤΗΜΑ:';
       when 'L_DEPT' then return 'ΤΜΗΜΑ:';
-      when 'H_ACC' then return 'ΚΩΔΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΥ';
+      when 'H_ACC' then return 'ΛΟΓΑΡΙΑΣΜΟΣ';
       when 'H_DESCR' then return 'ΠΕΡΙΓΡΑΦΗ';
-      when 'H_AXIA' then return 'ΑΞΙΑ';
-      when 'H_EUR' then return 'ΕΥΡΩ';
-      when 'H_DRX' then return 'ΔΡΑΧΜΕΣ';
-      -- (the 2nd row of the headings: the running totals of each line, under ΕΥΡΩ and ΔΡΑΧΜΕΣ)
-      when 'H_RUN_D' then return 'ΠΡΟΟΔ. ΧΡΕΩΣΗ';
-      when 'H_RUN_C' then return 'ΠΡΟΟΔ.ΠΙΣΤΩΣΗ';
+      when 'H_AXIA' then return 'Χ/Π';
+      -- the columns of a line (no drachmas): ΧΡΕΩΣΗ, ΠΙΣΤΩΣΗ, ΠΡΟΟΔ. over ΧΡΕΩΣΗ and ΠΙΣΤΩΣΗ, ΥΠΟΛΟΙΠΟ
+      when 'H_DEBIT' then return 'ΧΡΕΩΣΗ';
+      when 'H_CREDIT' then return 'ΠΙΣΤΩΣΗ';
+      when 'H_PROOD' then return 'ΠΡΟΟΔ.';
+      when 'H_BAL' then return 'ΥΠΟΛΟΙΠΟ';
+      -- (the 2nd row of the headings: under ΠΡΟΟΔ., the running totals of each line)
+      when 'H_RUN_D' then return 'ΧΡΕΩΣΗ';
+      when 'H_RUN_C' then return 'ΠΙΣΤΩΣΗ';
       -- (their debit under ΠΡΟΟΔ. ΧΡΕΩΣΗ, their credit under ΠΡΟΟΔ. ΠΙΣΤΩΣΗ)
       -- (short: in a PDF of a font of 10 a inch, «(ΧΡΕΩΣΗ / ΠΙΣΤΩΣΗ)» after them was REP-1814 in F_RUN_SUMS; debit
       -- and credit are said by the headings of their columns)
