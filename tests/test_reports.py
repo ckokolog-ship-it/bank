@@ -630,7 +630,15 @@ def test_the_words_of_the_voucher_fit_the_client():
     assert "sys_context('userenv', 'language')" in body and 'convert(convert(t, cs, db), db, cs)' in body
     assert 'voucher_text0(p_key, p_entry_id)' in body
     # (a letter of 4 bytes, an emoji, «?» always: even with AL32UTF8 on both sides, ORA-12713 in Report Builder)
-    assert "case when lengthb(c) > 3 then '?' else c end" in body
+    assert "o := o || case when lengthb(c) > 3 then '?'" in body
+    # (a letter the Greek of Windows has not, «?»: the «×» of the line 4 was ORA-12713 in cf_v_line4formula)
+    assert "convert(convert(c, 'EL8MSWIN1253', db), db, 'EL8MSWIN1253')" in body
+    import re
+    vl = s[s.index('  function voucher_line('):]
+    vl = vl[:vl.index('\n  end;')]
+    for lit in re.findall(r"'([^']*)'", vl):
+        for c in lit:
+            assert ord(c) < 128 or c.encode('cp1253', 'ignore'), (lit, c)
     assert body.index('lengthb(c) > 3') < body.index('if cs is null or cs = db then')
     t0 = s[s.index('  function voucher_text0('):]
     assert 'acc := voucher_account(e.id);' in t0[:t0.index('g := case')]
