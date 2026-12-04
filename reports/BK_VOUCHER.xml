@@ -8,7 +8,7 @@
     <userParameter name="P_TO" datatype="number" width="12"/>
     <dataSource name="Q_1">
       <select>
-      <![CDATA[select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, substr(r.axia, 1, 1) axia, r.amount, r.cur, r.debit_cur, r.credit_cur, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.debit debit_v, r.credit credit_v, r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit, r.cum_debit - r.cum_credit bal, r.prior_debit - r.prior_credit prior_bal
+      <![CDATA[select v.entry_id, v.book_date, v.total, r.seq, r.code, r.descr, substr(r.axia, 1, 1) axia, r.amount, r.cur, r.debit_cur, r.credit_cur, r.rate, r.is_cash, nvl(r.debit, 0) debit, nvl(r.credit, 0) credit, r.debit debit_v, r.credit credit_v, r.cum_debit, r.cum_credit, r.prior_debit, r.prior_credit, r.cum_debit - r.cum_credit bal, r.prior_debit - r.prior_credit prior_bal
 from table(bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)) v, table(bk_report.voucher_rows(v.entry_id)) r
 order by v.entry_id, r.seq]]>
       </select>
@@ -90,38 +90,41 @@ order by v.entry_id, r.seq]]>
         <dataItem name="CREDIT_CUR" datatype="number" columnOrder="21" width="22" defaultLabel="Credit_Cur">
           <dataDescriptor expression="r.credit_cur" descriptiveExpression="CREDIT_CUR" order="11" width="22"/>
         </dataItem>
-        <dataItem name="IS_CASH" datatype="vchar2" columnOrder="22" width="1" defaultLabel="Is_Cash">
-          <dataDescriptor expression="r.is_cash" descriptiveExpression="IS_CASH" order="12" width="1"/>
+        <dataItem name="RATE" datatype="vchar2" columnOrder="22" width="30" defaultLabel="Rate">
+          <dataDescriptor expression="r.rate" descriptiveExpression="RATE" order="12" width="30"/>
         </dataItem>
-        <dataItem name="DEBIT" datatype="number" columnOrder="23" width="22" defaultLabel="Debit">
-          <dataDescriptor expression="nvl(r.debit, 0)" descriptiveExpression="DEBIT" order="13" width="22"/>
+        <dataItem name="IS_CASH" datatype="vchar2" columnOrder="23" width="1" defaultLabel="Is_Cash">
+          <dataDescriptor expression="r.is_cash" descriptiveExpression="IS_CASH" order="13" width="1"/>
         </dataItem>
-        <dataItem name="CREDIT" datatype="number" columnOrder="24" width="22" defaultLabel="Credit">
-          <dataDescriptor expression="nvl(r.credit, 0)" descriptiveExpression="CREDIT" order="14" width="22"/>
+        <dataItem name="DEBIT" datatype="number" columnOrder="24" width="22" defaultLabel="Debit">
+          <dataDescriptor expression="nvl(r.debit, 0)" descriptiveExpression="DEBIT" order="14" width="22"/>
         </dataItem>
-        <dataItem name="DEBIT_V" datatype="number" columnOrder="25" width="22" defaultLabel="Debit_V">
-          <dataDescriptor expression="r.debit" descriptiveExpression="DEBIT_V" order="15" width="22"/>
+        <dataItem name="CREDIT" datatype="number" columnOrder="25" width="22" defaultLabel="Credit">
+          <dataDescriptor expression="nvl(r.credit, 0)" descriptiveExpression="CREDIT" order="15" width="22"/>
         </dataItem>
-        <dataItem name="CREDIT_V" datatype="number" columnOrder="26" width="22" defaultLabel="Credit_V">
-          <dataDescriptor expression="r.credit" descriptiveExpression="CREDIT_V" order="16" width="22"/>
+        <dataItem name="DEBIT_V" datatype="number" columnOrder="26" width="22" defaultLabel="Debit_V">
+          <dataDescriptor expression="r.debit" descriptiveExpression="DEBIT_V" order="16" width="22"/>
         </dataItem>
-        <dataItem name="CUM_DEBIT" datatype="number" columnOrder="27" width="22" defaultLabel="Cum_Debit">
-          <dataDescriptor expression="r.cum_debit" descriptiveExpression="CUM_DEBIT" order="17" width="22"/>
+        <dataItem name="CREDIT_V" datatype="number" columnOrder="27" width="22" defaultLabel="Credit_V">
+          <dataDescriptor expression="r.credit" descriptiveExpression="CREDIT_V" order="17" width="22"/>
         </dataItem>
-        <dataItem name="CUM_CREDIT" datatype="number" columnOrder="28" width="22" defaultLabel="Cum_Credit">
-          <dataDescriptor expression="r.cum_credit" descriptiveExpression="CUM_CREDIT" order="18" width="22"/>
+        <dataItem name="CUM_DEBIT" datatype="number" columnOrder="28" width="22" defaultLabel="Cum_Debit">
+          <dataDescriptor expression="r.cum_debit" descriptiveExpression="CUM_DEBIT" order="18" width="22"/>
         </dataItem>
-        <dataItem name="PRIOR_DEBIT" datatype="number" columnOrder="29" width="22" defaultLabel="Prior_Debit">
-          <dataDescriptor expression="r.prior_debit" descriptiveExpression="PRIOR_DEBIT" order="19" width="22"/>
+        <dataItem name="CUM_CREDIT" datatype="number" columnOrder="29" width="22" defaultLabel="Cum_Credit">
+          <dataDescriptor expression="r.cum_credit" descriptiveExpression="CUM_CREDIT" order="19" width="22"/>
         </dataItem>
-        <dataItem name="PRIOR_CREDIT" datatype="number" columnOrder="30" width="22" defaultLabel="Prior_Credit">
-          <dataDescriptor expression="r.prior_credit" descriptiveExpression="PRIOR_CREDIT" order="20" width="22"/>
+        <dataItem name="PRIOR_DEBIT" datatype="number" columnOrder="30" width="22" defaultLabel="Prior_Debit">
+          <dataDescriptor expression="r.prior_debit" descriptiveExpression="PRIOR_DEBIT" order="20" width="22"/>
         </dataItem>
-        <dataItem name="BAL" datatype="number" columnOrder="31" width="22" defaultLabel="Bal">
-          <dataDescriptor expression="r.cum_debit - r.cum_credit" descriptiveExpression="BAL" order="21" width="22"/>
+        <dataItem name="PRIOR_CREDIT" datatype="number" columnOrder="31" width="22" defaultLabel="Prior_Credit">
+          <dataDescriptor expression="r.prior_credit" descriptiveExpression="PRIOR_CREDIT" order="21" width="22"/>
         </dataItem>
-        <dataItem name="PRIOR_BAL" datatype="number" columnOrder="32" width="22" defaultLabel="Prior_Bal">
-          <dataDescriptor expression="r.prior_debit - r.prior_credit" descriptiveExpression="PRIOR_BAL" order="22" width="22"/>
+        <dataItem name="BAL" datatype="number" columnOrder="32" width="22" defaultLabel="Bal">
+          <dataDescriptor expression="r.cum_debit - r.cum_credit" descriptiveExpression="BAL" order="22" width="22"/>
+        </dataItem>
+        <dataItem name="PRIOR_BAL" datatype="number" columnOrder="33" width="22" defaultLabel="Prior_Bal">
+          <dataDescriptor expression="r.prior_debit - r.prior_credit" descriptiveExpression="PRIOR_BAL" order="23" width="22"/>
         </dataItem>
       </group>
     </dataSource>
@@ -588,6 +591,10 @@ order by v.entry_id, a.seq]]>
                 <field name="F_CREDIT_CUR" source="CREDIT_CUR" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00">
                   <font face="Courier New" size="7"/>
                   <geometryInfo x="3.20000" y="4.50100" width="0.88000" height="0.12500"/>
+                </field>
+                <field name="F_RATE" source="RATE" minWidowLines="1" spacing="0" alignment="end">
+                  <font face="Courier New" size="7"/>
+                  <geometryInfo x="4.08000" y="4.50100" width="1.76000" height="0.12500"/>
                 </field>
                 <line name="B_24" arrow="none">
                   <geometryInfo x="0.13513" y="4.24140" width="6.67737" height="0.00000"/>

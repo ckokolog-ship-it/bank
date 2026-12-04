@@ -61,6 +61,7 @@ create or replace package bk_report as
     cur            varchar2(3 char),      -- the currency of the line, when not the base one
     debit_cur      number,                -- ... its amounts in it
     credit_cur     number,
+    rate           varchar2(30 char),     -- ... and the rate of the day of it (of 1 in the base currency: as FX_RATE)
     debit          number,                -- in euro (the base amounts of the line)
     credit         number,
     is_cash        varchar2(1 char),      -- Y: the cash of the bank (not printed: the format trigger of the row)
@@ -469,12 +470,15 @@ create or replace package body bk_report as
     n pls_integer := 0;
     a number;
     base varchar2(3 char);
+    bd date;
+    rt number;
   begin
     select count(*) into a from bk_entry where id = p_entry_id;
     if a = 0 then
       raise_application_error(-20177, 'BK-177: Δεν υπάρχει εγγραφή ' || p_entry_id);
     end if;
     select nvl(max(value), 'EUR') into base from bk_setting where name = 'BASE_CURRENCY';
+    select book_date into bd from bk_entry where id = p_entry_id;
     r.cum_debit := 0;
     r.cum_credit := 0;
     -- (only columns in the select: the words in PL/SQL -- a function of the body only is not seen by SQL, PLS-00231)
@@ -495,6 +499,18 @@ create or replace package body bk_report as
       r.cur := case when x.currency <> base then x.currency end;
       r.debit_cur := case when x.currency <> base then nullif(x.debit, 0) end;
       r.credit_cur := case when x.currency <> base then nullif(x.credit, 0) end;
+      -- (the mid rate of its day, as the line was written with; none: of its amounts)
+      r.rate := null;
+      if x.currency <> base then
+        begin
+          rt := bk_core.fx_rate(x.currency, bd);
+        exception
+          when others then
+            rt := case when x.base_debit + x.base_credit > 0
+                       then round((x.debit + x.credit) / (x.base_debit + x.base_credit), 6) end;
+        end;
+        r.rate := case when rt is not null then 'ΙΣΟΤ. ' || rtrim(rtrim(money(rt, 6), '0'), ',') end;
+      end if;
       r.debit := nullif(x.base_debit, 0);
       r.credit := nullif(x.base_credit, 0);
       r.is_cash := case when x.gl_code = 'CASH' then 'Y' else 'N' end;

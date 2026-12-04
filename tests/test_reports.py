@@ -758,7 +758,11 @@ def test_the_running_totals_in_the_columns_of_the_amounts():
     assert x('F_CUR') == x('F_AXIA') and x('F_DEBIT_CUR') == x('F_DEBIT') and x('F_CREDIT_CUR') == x('F_CREDIT')
     assert x('F_DESCR')[0] + x('F_DESCR')[1] <= x('F_CUR')[0]
     assert (src['F_CUR'], src['F_DEBIT_CUR'], src['F_CREDIT_CUR']) == ('CUR', 'DEBIT_CUR', 'CREDIT_CUR')
-    assert 'r.cur, r.debit_cur, r.credit_cur' in root.find('.//dataSource[@name="Q_1"]/select').text
+    assert 'r.cur, r.debit_cur, r.credit_cur, r.rate' in root.find('.//dataSource[@name="Q_1"]/select').text
+    # ... and its rate of the day under the running debit and credit (of euro only: empty on the 2nd row)
+    assert src['F_RATE'] == 'RATE' and y('F_RATE') == y('F_CUR') and x('F_RATE')[0] == x('F_CUM_DEBIT')[0]
+    assert x('F_RATE')[0] + x('F_RATE')[1] <= x('F_CUM_CREDIT')[0] + x('F_CUM_CREDIT')[1] + 1e-6
+    assert x('F_RATE')[1] >= len('ΙΣΟΤ. 162,345678') * 0.1
     assert 'substr(r.axia, 1, 1) axia' in root.find('.//dataSource[@name="Q_1"]/select').text
     # debit and credit of the line empty where it has none (not 0,00); the balance with its minus after it
     assert (src['F_DEBIT'], src['F_CREDIT'], src['F_BAL']) == ('DEBIT_V', 'CREDIT_V', 'BAL')
