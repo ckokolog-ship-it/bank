@@ -17,7 +17,11 @@
 --   SERVICE_CY             the calendar year of its service the run is in (1 that of its first contract, 2 the next ...)
 --   CY_MONTHS              its months of service in the calendar year of the run (to its end, or to the end of its
 --                          contract): 12 but in the year it came and the year it left
---   IN_Y('LEAVE_D')        an input of its runs of the calendar year before this one (calculated or paid)
+--   IN_Y('LEAVE_D'), IN_Y('LEAVE_D', 3)
+--                          an input of its runs of the calendar year before this one (calculated or paid); with a
+--                          month: of its runs of the months up to it
+--   LAST_Y(615)            the amount of the item 615 in its last run of the same type of the year before (0: none)
+--   MONTH                  the month of the run
 --   IN_12M('MAT_D')        the same of its runs of the 12 months before the month of this run (and of this month,
 --                          before it)
 --   P('EFKA_ERG')          a parameter of the year of the run (of its model, PY_MODEL_PARAM; else PY_PARAM)
@@ -266,7 +270,8 @@ create or replace package body py_core as
     f := regexp_replace(f, q'[P\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
     f := regexp_replace(f, q'[IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
     f := regexp_replace(f, q'[IN_12M\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
-    f := regexp_replace(f, q'[IN_Y\('[A-Z][A-Z0-9_]{0,29}'\)]', ' ');
+    f := regexp_replace(f, q'[IN_Y\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]{1,2})?\)]', ' ');
+    f := regexp_replace(f, '(^|[^A-Z0-9_])LAST_Y\([0-9]{1,4}\)', '\1 ');
     f := regexp_replace(f, q'[IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', ' ');
     f := regexp_replace(f, q'[(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)]', '\1 ');
     -- (T: its name and the comma after it; its keys and its ) the rest of the formula)
@@ -277,7 +282,7 @@ create or replace package body py_core as
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
                              || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
-                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|FMY_AVG|FMY)'
+                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|FMY_AVG|FMY)'
                              || '([^A-Z0-9_]|$)', '\1 \3');
     end loop;
     f := regexp_replace(f, '[0-9]+(\.[0-9]+)?', ' ');
@@ -296,7 +301,9 @@ create or replace package body py_core as
     f := regexp_replace(f, q'[P\('([A-Z][A-Z0-9_]{0,29})'\)]', ':P_\1');
     f := regexp_replace(f, q'[IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)]', ':W_\1');
     f := regexp_replace(f, q'[IN_12M\('([A-Z][A-Z0-9_]{0,29})'\)]', ':Y_\1');
+    f := regexp_replace(f, q'[IN_Y\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]{1,2})\)]', ':K\2_\1');
     f := regexp_replace(f, q'[IN_Y\('([A-Z][A-Z0-9_]{0,29})'\)]', ':K_\1');
+    f := regexp_replace(f, '(^|[^A-Z0-9_])LAST_Y\(([0-9]{1,4})\)', '\1:L_\2');
     f := regexp_replace(f, q'[IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)]', 'nvl(:N_\1, \2)');
     f := regexp_replace(f, q'[IN\('([A-Z][A-Z0-9_]{0,29})'\)]', 'nvl(:N_\1, 0)');
     -- C('X', d): nvl(:CD_X, d) (missing: d); C('X'): :C_X (missing: an error, in calculate)
@@ -317,7 +324,7 @@ create or replace package body py_core as
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS'
                              || '|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS'
-                             || '|SERVICE_CY|CY_MONTHS)'
+                             || '|SERVICE_CY|CY_MONTHS|MONTH)'
                              || '([^A-Z0-9_]|$)', '\1:\2\3');
     end loop;
     return f;
@@ -928,6 +935,7 @@ create or replace package body py_core as
       v(':SALARY') := e.salary;
       v(':HOURS_WEEK') := e.weekly_hours;
       v(':CHILDREN') := e.children;
+      v(':MONTH') := r.month;
       v(':YEAR') := r.year;
       v(':MODEL') := md;
       -- the values of its contract: C('X'), C('X', d)
@@ -978,13 +986,22 @@ create or replace package body py_core as
               and (to_date(x.year || '-' || x.month || '-01', 'YYYY-MM-DD') < m1
                    or (x.year = r.year and x.month = r.month and x.id < p_run_id));
             v(b(i)) := a;
-          elsif b(i) like ':K\_%' escape '\' and not v.exists(b(i)) then
-            -- IN_Y('X'): the input X of its runs of the calendar year before this one (calculated or paid)
+          elsif regexp_like(b(i), '^:K[0-9]*_') and not v.exists(b(i)) then
+            -- IN_Y('X'[, m]): the input X of its runs of the calendar year before this one (calculated or paid), of
+            -- the months up to m (none: 12)
             select nvl(sum(i.value), 0) into a
             from py_run_input i join py_run x on x.id = i.run_id
-            where i.employee_id = e.employee_id and i.name = substr(b(i), 4) and x.id <> p_run_id
+            where i.employee_id = e.employee_id and i.name = substr(b(i), instr(b(i), '_') + 1) and x.id <> p_run_id
               and x.status in ('C', 'P') and x.year = r.year
+              and x.month <= nvl(to_number(regexp_substr(b(i), '^:K([0-9]+)_', 1, 1, null, 1)), 12)
               and (x.month < r.month or (x.month = r.month and x.id < p_run_id));
+            v(b(i)) := a;
+          elsif regexp_like(b(i), '^:L_[0-9]+$') and not v.exists(b(i)) then
+            -- LAST_Y(n): the item n of its last run of the same type of the year before (calculated or paid)
+            select nvl(max(res.amount) keep (dense_rank last order by x.month, x.id), 0) into a
+            from py_run x join py_result res on res.run_id = x.id
+            where x.type_code = r.type_code and x.year = r.year - 1 and x.status in ('C', 'P')
+              and res.employee_id = e.employee_id and res.item_code = to_number(substr(b(i), 4));
             v(b(i)) := a;
           elsif b(i) like ':Y\_%' escape '\' and not v.exists(b(i)) then
             -- IN_12M('X'): the input X of its runs of the 12 months before (calculated or paid)
