@@ -545,7 +545,6 @@ order by v.entry_id, a.seq]]>
               </field>
               <repeatingFrame name="R_1" source="G_LINES" printDirection="down" minWidowRecords="1" columnMode="no">
                 <geometryInfo x="0.13513" y="4.22016" width="6.67737" height="0.45789"/>
-                <advancedLayout formatTrigger="f_rowformattrigger"/>
                 <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
                   <font face="Courier New" size="7"/>
                   <geometryInfo x="0.32000" y="4.34000" width="1.60000" height="0.14000"/>
@@ -1552,14 +1551,6 @@ end;]]>
       <![CDATA[function cf_v_to_carryformula return Char is
 begin
   return bk_report.voucher_text('TO_CARRY', :ENTRY_ID);
-end;]]>
-      </textSource>
-    </function>
-    <function name="f_rowformattrigger">
-      <textSource>
-      <![CDATA[function f_rowformattrigger return boolean is
-begin
-  return nvl(:IS_CASH, 'N') <> 'Y';
 end;]]>
       </textSource>
     </function>

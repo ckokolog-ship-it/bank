@@ -464,7 +464,9 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert on('M_2_HDR1') == ('allPage', None) and root.find('.//frame[@name="M_2_FTR1"]/advancedLayout') is None
     r4 = root.find('.//repeatingFrame[@name="R_4"]')
     assert (r4.get('source'), r4.get('maxRecordsPerPage')) == ('G_ATT_E', '1')
-    assert root.find('.//repeatingFrame[@name="R_1"]/advancedLayout').get('formatTrigger') == 'f_rowformattrigger'
+    # (every line printed, the cash too: hidden, its debit was in the running totals and the balance with no line)
+    r1a = root.find('.//repeatingFrame[@name="R_1"]/advancedLayout')
+    assert r1a is None or r1a.get('formatTrigger') is None
     assert root.find('.//frame[@name="M_2_GRPFR2"]/advancedLayout') is None
     # each object inside its frame, as Report Builder places it by its geometry (a field out of its repeating
     # frame: REP-1213); the places of PAY_40 (it has some of 0.00001 over the edge, by itself)
@@ -493,8 +495,7 @@ def test_the_voucher_is_the_tree_of_pay_40():
     assert abs(box(root.find('.//line[@name="B_26"]'))[0] - m1[0]) < 1e-5
     # no format trigger reads a column of the page (REP-1275)
     funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
-    assert set(f for f in funcs if 'formattrigger' in f) == {'f_rowformattrigger'}
-    assert ':IS_CASH' in funcs['f_rowformattrigger']
+    assert not [f for f in funcs if 'formattrigger' in f]
     # the words of the attached: formulas of G_ATT_E, of its voucher (:ATT_OF), not of G_ENT (out of it there)
     ge = root.find('.//group[@name="G_ATT_E"]')
     for f in root.find('layout/section[@name="trailer"]').iter('field'):

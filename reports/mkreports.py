@@ -742,7 +742,9 @@ def build_voucher():
                   mask=VMONEY, on=NOTFIRST, bold=True)
     out += vfield('F_CARRY_BAL', 'CS_CARRY_BAL', X_BAL, 4.04500, VW, 0.15625, p3, align='end',
                   mask=VBAL, on=NOTFIRST, bold=True)
-    out += rframe('R_1', 'G_LINES', 0.14905, 4.04016, 6.59399, 0.45789, p3, trigger='f_rowformattrigger')
+    # (every line printed, the cash too: hidden, as the accounts 38 of PAY_40, its debit was in the running totals
+    # and the balance of the lines with no line of it -- a debit from nowhere, a balance 0,00 after a credit)
+    out += rframe('R_1', 'G_LINES', 0.14905, 4.04016, 6.59399, 0.45789, p3)
     # its 1st row: the account, Χ/Π, its debit, its credit (each in its column, the other empty), the running debit
     # and credit up to it, their balance; the totals of the page and the running ones (M_6) in the same columns
     out += vfield('F_CODE', 'CODE', X_CODE, 4.16000, W_CODE, 0.14000, p4, on=ALL)
@@ -886,14 +888,6 @@ def build_voucher():
                     '      <textSource>',
                     "      <![CDATA[function %sformula return Char is\nbegin\n  return bk_report.voucher_text('%s', "
                     ":ENTRY_ID);\nend;]]>" % (vtext(k).lower(), k),
-                    '      </textSource>',
-                    '    </function>'])
-    # the format trigger: the cash not printed (as the accounts 38 of R_1FormatTrigger); the attached need none: in
-    # Q_2 only the vouchers that have
-    for n, body in (('f_rowformattrigger', "begin\n  return nvl(:IS_CASH, 'N') <> 'Y';"),):
-        out.extend(['    <function name="%s">' % n,
-                    '      <textSource>',
-                    '      <![CDATA[function %s return boolean is\n%s\nend;]]>' % (n, body),
                     '      </textSource>',
                     '    </function>'])
     out += ['  </programUnits>',
