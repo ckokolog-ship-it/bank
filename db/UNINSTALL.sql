@@ -6,6 +6,7 @@ whenever sqlerror continue
 drop view if exists py_payslip_v;
 drop view if exists py_check;
 drop package if exists py_core;
+drop table if exists py_time purge;
 drop table if exists py_result purge;
 drop table if exists py_run_emp purge;
 drop table if exists py_run_input purge;
