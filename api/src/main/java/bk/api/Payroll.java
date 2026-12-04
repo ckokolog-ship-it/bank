@@ -538,7 +538,7 @@ final class Payroll {
 
     private static Object runs(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,
                                Map<String, Object> in) throws SQLException {
-        String cols = "select r.id, r.employer_id, er.name employer, r.year, r.month, r.type_code, t.descr type, "
+        String cols = "select r.id, r.employer_id, er.name employer, r.year, r.month, r.type_code, t.descr type, t.net_item, "
                 + "r.status, r.created_at, (select count(*) from py_run_emp x where x.run_id = r.id) employees, "
                 + "(select sum(res.amount) from py_result res where res.run_id = r.id and res.item_code = t.net_item) net "
                 + "from py_run r join py_type t on t.code = r.type_code join py_employer er on er.id = r.employer_id";

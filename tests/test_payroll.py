@@ -495,3 +495,23 @@ def test_a_model_copied_exported_imported_and_a_formula_tried():
     assert 'java.sql.Savepoint sp = c.setSavepoint();' in t and 'finally {\n            c.rollback(sp);' in t
     assert t.index('setSavepoint') < t.index('py_core.set_formula') < t.index('py_core.calculate')
     assert 'py_core.pay' not in t
+
+
+def test_the_pages_of_the_payroll():
+    """/payroll/: payroll.html, payroll.js (the style of the bank, /web/app.css), the login of the bank; only through
+    /api/payroll/; no style or script inline (the Content-Security-Policy of the server); each page its own folder"""
+    src = os.path.join(HERE, '..', 'api', 'src', 'main')
+    w = open(os.path.join(src, 'java', 'bk', 'api', 'Web.java'), encoding='utf-8').read()
+    assert '"payroll.html", "text/html; charset=utf-8"' in w and '"payroll.js", "text/javascript; charset=utf-8"' in w
+    assert 'path.startsWith("/payroll/") ? "payroll"' in w
+    assert '? !name.startsWith("atm.") && !name.startsWith("payroll.") : name.startsWith(folder + ".")' in w
+    res = os.path.join(src, 'resources', 'web')
+    html = open(os.path.join(res, 'payroll.html'), encoding='utf-8').read()
+    js = open(os.path.join(res, 'payroll.js'), encoding='utf-8').read()
+    assert '<link rel="stylesheet" href="/web/app.css">' in html and '<script src="payroll.js" defer></script>' in html
+    assert '<script>' not in html and 'style=' not in html and 'style:' not in js
+    assert "const py = (path, body) => api('payroll/' + path, body);" in js
+    for call in ("py('employers'", "py('employees'", "py('runs'", "py('check')", "'/contracts'", "'/vars'",
+                 "'/time'", "'/inputs'", "act('calculate'", "act('pay'"):
+        assert call in js, call
+    assert 'href="/payroll/"' in open(os.path.join(res, 'index.html'), encoding='utf-8').read()
