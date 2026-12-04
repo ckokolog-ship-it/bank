@@ -603,6 +603,8 @@ def test_the_time_of_a_voucher():
               'destype=cache&desformat=PDF'):
         assert s in t, s
     assert os.access(os.path.join(HERE, '..', 'reports', 'time_voucher.sh'), os.X_OK)
+    # what it got: a PDF, or the page of an error of Reports (http 200 too; 5484 bytes in 0.005 s was no run)
+    assert '"%PDF"' in t and 'NOT a PDF' in t
     tables = open(os.path.join(HERE, '..', 'db', 'BK_TABLES.sql'), encoding='utf-8').read()
     assert 'create index if not exists bk_entry_book_kind_ix on bk_entry (book_date, kind, id);' in tables
 

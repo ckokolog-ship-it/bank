@@ -84,6 +84,15 @@ SQL
   done
   printf '   BK_VOUCHER %s HTML         %s\n' "$E" \
     "$(curl -s -o /dev/null -w '%{time_total}' "$URL&report=BK_VOUCHER.rdf&destype=cache&desformat=HTML&P_ENTRY=$E")"
+  # (5484 bytes in 0.005 s: no run of an engine is that fast -- a page of an error of Reports, http 200 too. What it is)
+  if [ "$(head -c 4 /tmp/time_voucher.pdf 2> /dev/null)" = "%PDF" ]; then
+    echo "   (a PDF: $(grep -ac '/Type */Page[^s]' /tmp/time_voucher.pdf) pages)"
+  else
+    echo "   NOT a PDF -- what the Reports Server sent:"
+    sed -e 's/<[^>]*>/ /g' -e 's/&nbsp;/ /g' /tmp/time_voucher.pdf | tr -s ' \t' ' ' | grep -v '^ *$' | head -15 \
+      | sed 's/^/     /'
+  fi
+  echo "   $URL&report=BK_VOUCHER.rdf&destype=cache&desformat=PDF&P_ENTRY=$E"
   rm -f /tmp/time_voucher.pdf
 fi
 
