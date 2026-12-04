@@ -15,6 +15,12 @@
 -- overtime (HOURS) + OVT_PCT (40%) up to OVT_LIMIT (150) hours of the year, + OVT_PCT2 (60%) over it
 -- (OVT_HOURS_YEAR: those before). ΕΦΚΑ on 210, the insured earnings: of a full time employee (HOURS_WEEK >=
 -- FULL_TIME_HOURS) less the increases (of the overtime 115, of the night, of the Sundays) -- exempt
+-- The maternity (type 1, MAT_D the days of 30 of its leave in the month, UNPAID_D days without pay -- the special
+-- leave of 9 months, paid by the ΔΥΠΑ): the days taken away (190, 189); the employer pays the days of MAT_LIMIT by
+-- SERVICE_DAYS less those of the 12 months before (IN_12M: 191) less the allowance of the e-ΕΦΚΑ for them (192:
+-- MAT_EFKA_PCT of the daily wage between MAT_EFKA_MIN and MAX, + MAT_EFKA_MEMBER each protected member (the
+-- children and C('MAT_MEMBERS') more), up to MAT_EFKA_MEMBER_MAX; none with C('MAT_EFKA') 0) -- 195; 197 what the ΔΥΠΑ pays
+-- (an estimate: the salary of the days less the employer, less the e-ΕΦΚΑ of all the days)
 -- The severance pay (type 7, inputs SEV 1: without notice, SEV_NOTICE 1: with a written notice, its part
 -- SEV_NOTICE_PCT; nothing for the rest of the employees of the run): the regular gross of the month (the salary,
 -- SEV_EXTRA its other regular earnings) x 14/12 (PAYS_YEAR / 12), x the salaries of SEV_MONTHS by SERVICE_YEARS;
@@ -52,6 +58,11 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('SICK_EFKA_DAY1', 18.61, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, 4η-15η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί'),
   ('SEV_NOTICE_PCT', 0.5, 'Αποζημίωση απόλυσης με έγγραφη προειδοποίηση: ποσοστό της κλίμακας', 'ν. 2112/1920, ν. 3198/1955, ν. 4093/2012, ν. 4808/2021 (gov.gr: πώς υπολογίζεται η αποζημίωση απόλυσης) -- να επιβεβαιωθεί'),
   ('SEV_OLD_CAP', 2000, 'Αποζημίωση απόλυσης: πλαφόν αποδοχών της πρόσθετης (προϋπηρεσία 17+ ετών στις 12/11/2012)', 'ν. 2112/1920, ν. 3198/1955, ν. 4093/2012, ν. 4808/2021 (gov.gr: πώς υπολογίζεται η αποζημίωση απόλυσης) -- να επιβεβαιωθεί'),
+  ('MAT_EFKA_PCT', 0.5, 'Μητρότητα: επίδομα e-ΕΦΚΑ, ποσοστό του ημερομισθίου (1/25)', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
+  ('MAT_EFKA_MIN', 12.87, 'Μητρότητα: επίδομα e-ΕΦΚΑ ημέρας, κατώτατο', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
+  ('MAT_EFKA_MAX', 55.25, 'Μητρότητα: επίδομα e-ΕΦΚΑ ημέρας, ανώτατο (χωρίς προσαυξήσεις)', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
+  ('MAT_EFKA_MEMBER', 0.1, 'Μητρότητα: προσαύξηση επιδόματος ανά προστατευόμενο μέλος', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
+  ('MAT_EFKA_MEMBER_MAX', 0.4, 'Μητρότητα: ανώτατη προσαύξηση για προστατευόμενα μέλη', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
   ('SICK_EFKA_DAY2', 34.20, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, από τη 16η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί')
 ) v (name, value, descr, source)
 where not exists (select 1 from py_param p where p.name = v.name and p.year = 2026);
@@ -66,6 +77,15 @@ select 1, 'SICK_LIMIT', 2026, 0, v.band_from, v.rate, v.descr from (values
   (366, 25, 'Από το 2ο εργασιακό έτος: ένας μισθός (25 ημερομίσθια)')
 ) v (band_from, rate, descr)
 where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = 'SICK_LIMIT');
+
+-- the maternity: the days (of 30 a month) of its leave the employer pays (MAT_LIMIT by SERVICE_DAYS): half a
+-- month under a year of service, a month from it
+insert into py_scale (model_code, name, year, key1, band_from, rate, descr)
+select 1, 'MAT_LIMIT', 2026, 0, v.band_from, v.rate, v.descr from (values
+  (0, 15, 'Κάτω από 1 έτος: μισός μήνας (15 ημέρες)'),
+  (365, 30, 'Από 1 έτος: ένας μήνας (30 ημέρες)')
+) v (band_from, rate, descr)
+where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = 'MAT_LIMIT');
 
 -- the severance pay (type 7): its months by the whole years of service (SEV_MONTHS), the months of the notice
 -- (SEV_NOTICE_MONTHS: what the payslip shows), its tax (SEV_TAX, by bands on the amount)
@@ -153,6 +173,13 @@ select v.code, v.descr, v.kind from (values
   (184, 'Ασθένεια: ημέρες από 16η', 'I'),
   (185, 'Αποδοχές ασθένειας (εργοδότης)', 'E'),
   (187, 'Επίδομα ασθένειας e-ΕΦΚΑ (αφαιρείται)', 'I'),
+  (189, 'Αφαίρεση ημερών χωρίς αποδοχές', 'E'),
+  (190, 'Αφαίρεση ημερών άδειας μητρότητας', 'E'),
+  (191, 'Μητρότητα: ημέρες εργοδότη', 'I'),
+  (192, 'Μητρότητα: επίδομα e-ΕΦΚΑ ημέρας', 'I'),
+  (193, 'Μητρότητα: e-ΕΦΚΑ των ημερών εργοδότη (αφαιρείται)', 'I'),
+  (195, 'Αποδοχές μητρότητας (εργοδότης)', 'E'),
+  (197, 'Μητρότητα: συμπληρωματική ΔΥΠΑ (εκτίμηση)', 'I'),
   (500, 'Αποζημίωση απόλυσης', 'E'),
   (501, 'Αποζημίωση: μηνιαίες αποδοχές (× 14/12)', 'I'),
   (505, 'Αποζημίωση: μισθοί της κλίμακας', 'I'),
@@ -195,7 +222,14 @@ select v.t, v.i, v.f from (values
   (1, 184, q'[LEAST(IN('SICK_D16'), [181] - [182] - [183])]'),
   (1, 187, q'[ROUND(([183] * P('SICK_EFKA_DAY1') + [184] * P('SICK_EFKA_DAY2')) * C('SICK_EFKA', 1), 2)]'),
   (1, 185, q'[GREATEST(0, ROUND(SALARY / 25 * ([182] * P('SICK_WAIT_PCT') + [183] + [184]), 2) - [187])]'),
-  (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
+  (1, 189, q'[-ROUND(SALARY / 30 * LEAST(IN('UNPAID_D'), 30), 2)]'),
+  (1, 190, q'[-ROUND(SALARY / 30 * LEAST(IN('MAT_D'), 30), 2)]'),
+  (1, 191, q'[LEAST(IN('MAT_D'), GREATEST(0, BAND('MAT_LIMIT', SERVICE_DAYS) - IN_12M('MAT_D')))]'),
+  (1, 192, q'[CASE WHEN IN('MAT_D') > 0 THEN ROUND(LEAST(P('MAT_EFKA_MAX'), GREATEST(P('MAT_EFKA_MIN'), SALARY / 25 * P('MAT_EFKA_PCT'))) * (1 + LEAST((CHILDREN + C('MAT_MEMBERS', 0)) * P('MAT_EFKA_MEMBER'), P('MAT_EFKA_MEMBER_MAX'))) * C('MAT_EFKA', 1), 2) ELSE 0 END]'),
+  (1, 193, q'[ROUND([191] * [192], 2)]'),
+  (1, 195, q'[GREATEST(0, ROUND(SALARY / 30 * [191], 2) - [193])]'),
+  (1, 197, q'[GREATEST(0, -[190] - [195] - ROUND([192] * IN('MAT_D'), 2))]'),
+  (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 210, q'[[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END]'),
   (1, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (1, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
@@ -284,9 +318,10 @@ begin
   (4, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (5, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (6, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
-  (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
-  (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
-  (1, 200, q'[[100] + [110] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185]]'),
+  (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
+  (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
+  (1, 200, q'[[100] + [110] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
+  (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (2, 110, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * P('OVT_RATE') * IN('HOURS'), 2)]', q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * (IN('HOURS_UE') * (1 + P('UE_PCT')) + LEAST(IN('HOURS'), GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT')) + GREATEST(0, IN('HOURS') - GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT2'))), 2)]')
             ) v (t, i, old_f, new_f)) loop
     update py_type_item set formula = u.new_f where type_code = u.t and item_code = u.i and formula = u.old_f;

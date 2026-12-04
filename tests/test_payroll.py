@@ -26,6 +26,7 @@ def allowed(formula):
         return False
     f = re.sub(r"P\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
+    f = re.sub(r"IN_12M\('[A-Z][A-Z0-9_]{0,29}'\)", ' ', f)
     f = re.sub(r"IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", ' ', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", r'\1 ', f)
     f = re.sub(r"(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,", r'\1 ', f)
@@ -140,8 +141,8 @@ def base_formulas():
 
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
-    # the regular 20 items (7 of the sickness), the overtime 10, the rest 9, the severance pay 12
-    assert [len(by_type[t]) for t in range(1, 8)] == [20, 10, 9, 9, 9, 9, 12]
+    # the regular 27 items (7 of the sickness, 7 of the maternity), the overtime 10, the rest 9, the severance pay 12
+    assert [len(by_type[t]) for t in range(1, 8)] == [27, 10, 9, 9, 9, 9, 12]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -160,7 +161,7 @@ def test_the_formulas_of_the_base():
         ded = [i for i in items if kinds[i] == 'D']
         assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
         assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
-        assert len(earn) == (6 if t == 1 else 2 if t == 7 else 1)
+        assert len(earn) == (9 if t == 1 else 2 if t == 7 else 1)
         # (the severance pay: no ΕΦΚΑ)
         assert ('[210]' in items[310] and '[210]' in items[320]) if t != 7 else items[310] == items[320] == '0'
     # the tax of each type: by the scale (1), 20% apart (overtime), 25% (bonus), the gifts on the income of the year
@@ -354,6 +355,7 @@ def to_sql(formula):
     f = formula.upper()
     f = re.sub(r"P\('([A-Z][A-Z0-9_]{0,29})'\)", r':P_\1', f)
     f = re.sub(r"IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)", r':W_\1', f)
+    f = re.sub(r"IN_12M\('([A-Z][A-Z0-9_]{0,29})'\)", r':Y_\1', f)
     f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'nvl(:N_\1, \2)', f)
     f = re.sub(r"IN\('([A-Z][A-Z0-9_]{0,29})'\)", r'nvl(:N_\1, 0)', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'\1nvl(:CD_\2, \3)', f)
@@ -578,7 +580,7 @@ def test_the_sickness():
     assert not allowed("IN_WY('SICK_D', 1)")
     b = read('PY_BASE.sql')
     for x in ("(1, 181, q'[GREATEST(0, BAND('SICK_LIMIT', SERVICE_DAYS) - IN_WY('SICK_D3') - IN_WY('SICK_D')",
-              "(1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185]]'),", "('SICK_EFKA_DAY1', 18.61,",
+              "(1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),", "('SICK_EFKA_DAY1', 18.61,",
               "(366, 25, ", "py_core.calculate(x.id);"):
         assert x in b, x
     c = read('PY_CORE.sql')
@@ -615,3 +617,33 @@ def test_the_severance_pay():
     c = read('PY_CORE.sql')
     assert "se := least(add_months(m1, 1), nvl(e.valid_to + 1, add_months(m1, 1)));" in c
     assert "v(':SERVICE_YEARS') := greatest(0, trunc(months_between(se, s1) / 12));" in c
+
+
+def maternity(salary, days, service_days, before=0, children=0, members=0, efka=1):
+    """the items 190 - 197 of type 1 (PY_BASE), by hand: (cut, employer, its e-ΕΦΚΑ a day, ΔΥΠΑ)"""
+    cut = -round(salary / 30 * min(days, 30), 2)
+    own = min(days, max(0, scale([(0, 15), (365, 30)], service_days, 'B') - before))
+    day = round(min(55.25, max(12.87, salary / 25 * 0.5)) * (1 + min((children + members) * 0.1, 0.4)) * efka, 2) \
+        if days > 0 else 0
+    pay = max(0, round(salary / 30 * own, 2) - round(own * day, 2))
+    return cut, pay, day, max(0, round(-cut - pay - round(day * days, 2), 2))
+
+
+def test_the_maternity():
+    """1500 a month, 3 years, a month of the leave: the employer the month less 30 days of the e-ΕΦΚΑ (30 a day);
+    the next month nothing of the employer (its month taken); under a year half a month"""
+    cut, pay, day, dypa = maternity(1500, 30, 1100)
+    assert (cut, day, pay, dypa) == (-1500, 30, 600, 0)
+    assert maternity(1500, 30, 1100, before=30)[1] == 0
+    assert maternity(1500, 30, 1100, before=30)[3] == 600
+    assert maternity(1500, 30, 200)[1] == 750 - 450
+    # the allowance between its minimum and its maximum, + 10% a protected member up to 40%
+    assert maternity(500, 10, 1100)[2] == 12.87
+    assert maternity(6000, 10, 1100, children=5)[2] == round(55.25 * 1.4, 2)
+    assert maternity(1500, 0, 1100) == (0, 0, 0, 0)
+    assert allowed("LEAST(IN('MAT_D'), GREATEST(0, BAND('MAT_LIMIT', SERVICE_DAYS) - IN_12M('MAT_D')))")
+    assert to_sql("IN_12M('MAT_D')") == ':Y_MAT_D'
+    c = read('PY_CORE.sql')
+    assert r"q'[IN_12M\('([A-Z][A-Z0-9_]{0,29})'\)]', ':Y_\1'" in c
+    assert "elsif b(i) like ':Y\\_%' escape '\\' and not v.exists(b(i)) then" in c
+    assert "to_date(x.year || '-' || x.month || '-01', 'YYYY-MM-DD') >= add_months(m1, -12)" in c
