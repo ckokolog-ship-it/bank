@@ -15,6 +15,11 @@
 -- overtime (HOURS) + OVT_PCT (40%) up to OVT_LIMIT (150) hours of the year, + OVT_PCT2 (60%) over it
 -- (OVT_HOURS_YEAR: those before). ΕΦΚΑ on 210, the insured earnings: of a full time employee (HOURS_WEEK >=
 -- FULL_TIME_HOURS) less the increases (of the overtime 115, of the night, of the Sundays) -- exempt
+-- The severance pay (type 7, inputs SEV 1: without notice, SEV_NOTICE 1: with a written notice, its part
+-- SEV_NOTICE_PCT; nothing for the rest of the employees of the run): the regular gross of the month (the salary,
+-- SEV_EXTRA its other regular earnings) x 14/12 (PAYS_YEAR / 12), x the salaries of SEV_MONTHS by SERVICE_YEARS;
+-- the extra of a service of 17+ years on 12/11/2012 (SEV_OLD_MONTHS x the salary then, SEV_OLD_SALARY, up to
+-- SEV_OLD_CAP); no ΕΦΚΑ; its tax by SEV_TAX
 -- The sickness (type 1, inputs SICK_D3 the days 1-3 of an illness, SICK_D the days 4-15, SICK_D16 those from the
 -- 16th): their days of 1/25 of the salary taken away (180); the employer pays SICK_WAIT_PCT (half) of the days 1-3
 -- and of the rest the difference to the e-ΕΦΚΑ allowance (SICK_EFKA_DAY1, 2: 187; none when the contract says
@@ -45,6 +50,8 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('SUNDAY_PCT', 0.75, 'Προσαύξηση εργασίας Κυριακής', 'εργατική νομοθεσία (νυχτερινή εργασία 22:00-06:00 +25%, Κυριακή +75%) -- να επιβεβαιωθεί'),
   ('SICK_WAIT_PCT', 0.5, 'Ασθένεια, 1η-3η ημέρα (αναμονή): ποσοστό του ημερομισθίου που πληρώνει ο εργοδότης', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί'),
   ('SICK_EFKA_DAY1', 18.61, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, 4η-15η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί'),
+  ('SEV_NOTICE_PCT', 0.5, 'Αποζημίωση απόλυσης με έγγραφη προειδοποίηση: ποσοστό της κλίμακας', 'ν. 2112/1920, ν. 3198/1955, ν. 4093/2012, ν. 4808/2021 (gov.gr: πώς υπολογίζεται η αποζημίωση απόλυσης) -- να επιβεβαιωθεί'),
+  ('SEV_OLD_CAP', 2000, 'Αποζημίωση απόλυσης: πλαφόν αποδοχών της πρόσθετης (προϋπηρεσία 17+ ετών στις 12/11/2012)', 'ν. 2112/1920, ν. 3198/1955, ν. 4093/2012, ν. 4808/2021 (gov.gr: πώς υπολογίζεται η αποζημίωση απόλυσης) -- να επιβεβαιωθεί'),
   ('SICK_EFKA_DAY2', 34.20, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, από τη 16η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί')
 ) v (name, value, descr, source)
 where not exists (select 1 from py_param p where p.name = v.name and p.year = 2026);
@@ -59,6 +66,34 @@ select 1, 'SICK_LIMIT', 2026, 0, v.band_from, v.rate, v.descr from (values
   (366, 25, 'Από το 2ο εργασιακό έτος: ένας μισθός (25 ημερομίσθια)')
 ) v (band_from, rate, descr)
 where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = 'SICK_LIMIT');
+
+-- the severance pay (type 7): its months by the whole years of service (SEV_MONTHS), the months of the notice
+-- (SEV_NOTICE_MONTHS: what the payslip shows), its tax (SEV_TAX, by bands on the amount)
+insert into py_scale (model_code, name, year, key1, band_from, rate, descr)
+select 1, v.name, 2026, 0, v.band_from, v.rate, v.descr from (values
+  ('SEV_MONTHS', 0, 0, 'Έως 12 μήνες (δοκιμαστική περίοδος): καμία'),
+  ('SEV_MONTHS', 1, 2, '1 έως 4 έτη: 2 μισθοί'),
+  ('SEV_MONTHS', 4, 3, '4 έως 6 έτη: 3 μισθοί'),
+  ('SEV_MONTHS', 6, 4, '6 έως 8 έτη: 4 μισθοί'),
+  ('SEV_MONTHS', 8, 5, '8 έως 10 έτη: 5 μισθοί'),
+  ('SEV_MONTHS', 10, 6, '10 έτη: 6 μισθοί'),
+  ('SEV_MONTHS', 11, 7, '11 έτη: 7 μισθοί'),
+  ('SEV_MONTHS', 12, 8, '12 έτη: 8 μισθοί'),
+  ('SEV_MONTHS', 13, 9, '13 έτη: 9 μισθοί'),
+  ('SEV_MONTHS', 14, 10, '14 έτη: 10 μισθοί'),
+  ('SEV_MONTHS', 15, 11, '15 έτη: 11 μισθοί'),
+  ('SEV_MONTHS', 16, 12, '16 έτη και πάνω: 12 μισθοί'),
+  ('SEV_NOTICE_MONTHS', 0, 0, 'Έως 12 μήνες: καμία προειδοποίηση'),
+  ('SEV_NOTICE_MONTHS', 1, 1, '1 έως 2 έτη: 1 μήνας'),
+  ('SEV_NOTICE_MONTHS', 2, 2, '2 έως 5 έτη: 2 μήνες'),
+  ('SEV_NOTICE_MONTHS', 5, 3, '5 έως 10 έτη: 3 μήνες'),
+  ('SEV_NOTICE_MONTHS', 10, 4, '10 έτη και πάνω: 4 μήνες'),
+  ('SEV_TAX', 0, 0, 'ΚΦΕ άρθρο 15 παρ. 3: αποζημίωση απόλυσης 0% έως 60.000, 10% έως 100.000, 20% έως 150.000, 30% πάνω -- να επιβεβαιωθεί'),
+  ('SEV_TAX', 60000, 0.1, 'Από 60.000: 10%'),
+  ('SEV_TAX', 100000, 0.2, 'Από 100.000: 20%'),
+  ('SEV_TAX', 150000, 0.3, 'Από 150.000: 30%')
+) v (name, band_from, rate, descr)
+where not exists (select 1 from py_scale s where s.model_code = 1 and s.name = v.name);
 
 insert into py_tax_scale (year, children, band_from, rate)
 select 2026, v.children, v.band_from, v.rate from (values
@@ -118,6 +153,11 @@ select v.code, v.descr, v.kind from (values
   (184, 'Ασθένεια: ημέρες από 16η', 'I'),
   (185, 'Αποδοχές ασθένειας (εργοδότης)', 'E'),
   (187, 'Επίδομα ασθένειας e-ΕΦΚΑ (αφαιρείται)', 'I'),
+  (500, 'Αποζημίωση απόλυσης', 'E'),
+  (501, 'Αποζημίωση: μηνιαίες αποδοχές (× 14/12)', 'I'),
+  (505, 'Αποζημίωση: μισθοί της κλίμακας', 'I'),
+  (506, 'Αποζημίωση: μήνες προειδοποίησης', 'I'),
+  (510, 'Πρόσθετη αποζημίωση (προϋπηρεσία 2012)', 'E'),
   (200, 'Ακαθάριστες αποδοχές', 'I'),
   (210, 'Ασφαλιστέες αποδοχές', 'I'),
   (310, 'ΕΦΚΑ εργαζομένου', 'D'),
@@ -136,7 +176,8 @@ select v.code, v.descr from (values
   (3, 'Bonus'),
   (4, 'Δώρο Χριστουγέννων'),
   (5, 'Δώρο Πάσχα'),
-  (6, 'Επίδομα αδείας')
+  (6, 'Επίδομα αδείας'),
+  (7, 'Αποζημίωση απόλυσης')
 ) v (code, descr)
 where not exists (select 1 from py_type t where t.code = v.code);
 
@@ -207,7 +248,19 @@ select v.t, v.i, v.f from (values
   (6, 350, q'[[200] - [310]]'),
   (6, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]'),
   (6, 900, q'[[200] - [310] - [400]]'),
-  (6, 910, q'[[200] + [320]]')
+  (6, 910, q'[[200] + [320]]'),
+  (7, 501, q'[ROUND((SALARY + IN('SEV_EXTRA')) * P('PAYS_YEAR') / 12, 2)]'),
+  (7, 505, q'[BAND('SEV_MONTHS', SERVICE_YEARS)]'),
+  (7, 506, q'[BAND('SEV_NOTICE_MONTHS', SERVICE_YEARS) * IN('SEV_NOTICE')]'),
+  (7, 500, q'[ROUND([501] * [505] * (IN('SEV') + IN('SEV_NOTICE') * P('SEV_NOTICE_PCT')), 2)]'),
+  (7, 510, q'[ROUND(IN('SEV_OLD_MONTHS') * LEAST(IN('SEV_OLD_SALARY'), P('SEV_OLD_CAP')), 2)]'),
+  (7, 200, q'[[500] + [510]]'),
+  (7, 310, q'[0]'),
+  (7, 320, q'[0]'),
+  (7, 350, q'[[200]]'),
+  (7, 400, q'[ROUND(SCALE('SEV_TAX', [350]), 2)]'),
+  (7, 900, q'[[200] - [310] - [400]]'),
+  (7, 910, q'[[200] + [320]]')
 ) v (t, i, f)
 where not exists (select 1 from py_type_item x where x.type_code = v.t and x.item_code = v.i);
 

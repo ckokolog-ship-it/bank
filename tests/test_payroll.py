@@ -16,7 +16,7 @@ def read(name):
 
 
 WORDS = ('ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|FMY_AVG|FMY')
+         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS|FMY_AVG|FMY')
 
 
 def allowed(formula):
@@ -50,11 +50,11 @@ def test_the_steps_of_the_check_are_those_of_the_package():
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
     assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'\n" \
-           "                             || '|SERVICE_DAYS|FMY_AVG|FMY)'" in body
+           "                             || '|SERVICE_DAYS|SERVICE_YEARS|FMY_AVG|FMY)'" in body
     assert r"q'[IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)]', ' '" in body
     sq = s[s.rindex('  function to_sql('):]
     sq = sq[:sq.index('\n  end;')]
-    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR|SERVICE_DAYS)'" in sq
+    assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS)'" in sq
     assert r"q'[IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)]', ':W_\1'" in sq
     assert "'([^A-Z0-9_]|$)', '\\1 \\3'" in body
     # (no lookahead: Oracle has none)
@@ -140,8 +140,8 @@ def base_formulas():
 
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
-    # the regular 20 items (7 of the sickness), the overtime 10, the rest 9
-    assert [len(by_type[t]) for t in range(1, 7)] == [20, 10, 9, 9, 9, 9]
+    # the regular 20 items (7 of the sickness), the overtime 10, the rest 9, the severance pay 12
+    assert [len(by_type[t]) for t in range(1, 8)] == [20, 10, 9, 9, 9, 9, 12]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -160,8 +160,9 @@ def test_the_formulas_of_the_base():
         ded = [i for i in items if kinds[i] == 'D']
         assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
         assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
-        assert len(earn) == (6 if t == 1 else 1)
-        assert '[210]' in items[310] and '[210]' in items[320]
+        assert len(earn) == (6 if t == 1 else 2 if t == 7 else 1)
+        # (the severance pay: no ΕΦΚΑ)
+        assert ('[210]' in items[310] and '[210]' in items[320]) if t != 7 else items[310] == items[320] == '0'
     # the tax of each type: by the scale (1), 20% apart (overtime), 25% (bonus), the gifts on the income of the year
     assert by_type[1][400] == "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)"
     assert by_type[2][400] == "ROUND([350] * P('SEP_TAX'), 2)"
@@ -365,7 +366,7 @@ def to_sql(formula):
     f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
     for _ in range(2):
         f = re.sub(r'(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
-                   r'|SERVICE_DAYS)([^A-Z0-9_]|$)', r'\1:\2\3', f)
+                   r'|SERVICE_DAYS|SERVICE_YEARS)([^A-Z0-9_]|$)', r'\1:\2\3', f)
     return f
 
 
@@ -581,5 +582,36 @@ def test_the_sickness():
               "(366, 25, ", "py_core.calculate(x.id);"):
         assert x in b, x
     c = read('PY_CORE.sql')
-    assert "v(':SERVICE_DAYS') := greatest(0, add_months(m1, 1) - s1);" in c
+    assert "v(':SERVICE_DAYS') := greatest(0, se - s1);" in c
     assert "elsif b(i) like ':W\\_%' escape '\\' and not v.exists(b(i)) then" in c
+
+
+SEV_MONTHS = [(0, 0), (1, 2), (4, 3), (6, 4), (8, 5), (10, 6), (11, 7), (12, 8), (13, 9), (14, 10), (15, 11), (16, 12)]
+SEV_TAX = [(0, 0), (60000, 0.1), (100000, 0.2), (150000, 0.3)]
+
+
+def severance(salary, years, sev=1, notice=0, extra=0, old_months=0, old_salary=0):
+    """type 7 (PY_BASE), by hand: (gross, tax, net)"""
+    base = round((salary + extra) * 14 / 12, 2)
+    gross = round(base * scale(SEV_MONTHS, years, 'B') * (sev + notice * 0.5), 2) \
+        + round(old_months * min(old_salary, 2000), 2)
+    tax = round(scale(SEV_TAX, gross), 2)
+    return gross, tax, round(gross - tax, 2)
+
+
+def test_the_severance_pay():
+    """1200 a month, 7 years: 1400 x 4 = 5600, no tax; with a notice half of it; under a year nothing; 16 years of
+    6000: 7000 x 12 = 84000, 10% of the 24000 over 60000"""
+    assert severance(1200, 7) == (5600, 0, 5600)
+    assert severance(1200, 7, sev=0, notice=1) == (2800, 0, 2800)
+    assert severance(1200, 0)[0] == 0
+    assert severance(6000, 16) == (84000, 2400, 81600)
+    assert severance(1200, 20, old_months=3, old_salary=2500)[0] == 16800 + 6000
+    b = read('PY_BASE.sql')
+    for x in ("(7, 500, q'[ROUND([501] * [505] * (IN('SEV') + IN('SEV_NOTICE') * P('SEV_NOTICE_PCT')), 2)]'),",
+              "(7, 400, q'[ROUND(SCALE('SEV_TAX', [350]), 2)]'),", "('SEV_MONTHS', 16, 12,", "('SEV_TAX', 60000, 0.1,",
+              "(7, 'Αποζημίωση απόλυσης')"):
+        assert x in b, x
+    c = read('PY_CORE.sql')
+    assert "se := least(add_months(m1, 1), nvl(e.valid_to + 1, add_months(m1, 1)));" in c
+    assert "v(':SERVICE_YEARS') := greatest(0, trunc(months_between(se, s1) / 12));" in c
