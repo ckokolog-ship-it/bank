@@ -76,6 +76,20 @@ create table if not exists py_tax_reduction (
   constraint py_tax_reduction_pk primary key (year, children)
 );
 
+-- the scales of a model: by a key (as the children: more than the last one, the last one), of a year on, each band
+-- from an amount up to the next one with its rate; SCALE('NAME', x[, key]) each band its rate on its part of x,
+-- BAND('NAME', x[, key]) the rate (or an amount) of the band x is in
+create table if not exists py_scale (
+  model_code  number(4)     not null constraint py_scale_model_fk references py_model,
+  name        varchar2(30)  not null,
+  year        number(4)     not null,
+  key1        number        default 0 not null,
+  band_from   number        not null,
+  rate        number        not null,
+  descr       varchar2(200 char),
+  constraint py_scale_pk primary key (model_code, name, year, key1, band_from)
+);
+
 create table if not exists py_item (
   code        number(4)     constraint py_item_pk primary key,
   descr       varchar2(60 char) not null,
@@ -93,9 +107,10 @@ create table if not exists py_type (
 create table if not exists py_type_item (
   type_code   number(2)     not null constraint py_type_item_type_fk references py_type,
   item_code   number(4)     not null constraint py_type_item_item_fk references py_item,
-  formula     varchar2(1000 char) not null,
+  valid_from  date          default date '2000-01-01' not null,   -- from this day on (to the next one of it)
+  formula     varchar2(1000 char),            -- (none: the item out of the type from this day)
   seq         number(4),                      -- its order (py_core.check_type: after those it reads)
-  constraint py_type_item_pk primary key (type_code, item_code)
+  constraint py_type_item_pk primary key (type_code, item_code, valid_from)
 );
 
 create table if not exists py_employer (
@@ -169,6 +184,7 @@ create table if not exists py_result (
   item_code   number(4)     not null constraint py_result_item_fk references py_item,
   amount      number(12,2)  not null,
   formula     varchar2(1000 char) not null,     -- the one it came from (the type may change later)
+  seq         number(4),                        -- its order in the calculation
   constraint py_result_pk primary key (run_id, employee_id, item_code),
   constraint py_result_emp_fk foreign key (run_id, employee_id) references py_run_emp
 );
@@ -186,7 +202,7 @@ create table if not exists py_time (
 );
 create index if not exists py_time_emp_ix on py_time (employee_id, time_in);
 
--- (the tables of before the models: their model 1; a salary of a contract may be missing)
+-- (the tables of before: their model 1; a salary of a contract may be missing; the formulas from a day on)
 declare
   procedure add_col(p_table varchar2, p_column varchar2, p_def varchar2) is
     n number;
@@ -203,6 +219,18 @@ begin
   for c in (select column_name from user_tab_columns
             where table_name = 'PY_CONTRACT' and column_name = 'SALARY' and nullable = 'N') loop
     execute immediate 'alter table py_contract modify (salary null)';
+  end loop;
+  -- (the formulas of a type from a day on: its key with the day; an item out from a day: no formula)
+  add_col('py_type_item', 'valid_from', 'date default date ''2000-01-01'' not null');
+  add_col('py_result', 'seq', 'number(4)');
+  for c in (select count(*) n from user_cons_columns where constraint_name = 'PY_TYPE_ITEM_PK' having count(*) = 2) loop
+    execute immediate 'alter table py_type_item drop constraint py_type_item_pk drop index';
+    execute immediate 'alter table py_type_item add constraint py_type_item_pk '
+                      || 'primary key (type_code, item_code, valid_from)';
+  end loop;
+  for c in (select column_name from user_tab_columns
+            where table_name = 'PY_TYPE_ITEM' and column_name = 'FORMULA' and nullable = 'N') loop
+    execute immediate 'alter table py_type_item modify (formula null)';
   end loop;
 end;
 /

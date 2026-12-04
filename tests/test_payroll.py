@@ -28,6 +28,7 @@ def allowed(formula):
     f = re.sub(r"IN\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", ' ', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('[A-Z][A-Z0-9_]{0,29}'(\s*,\s*[0-9]+(\.[0-9]+)?)?\)", r'\1 ', f)
     f = re.sub(r"(^|[^A-Z0-9_])T\('[A-Z][A-Z0-9_]{0,29}'\s*,", r'\1 ', f)
+    f = re.sub(r"(^|[^A-Z0-9_])(SCALE|BAND)\('[A-Z][A-Z0-9_]{0,29}'\s*,", r'\1 ', f)
     f = re.sub(r'\[[0-9]{1,4}\]', ' ', f)
     for _ in range(2):
         f = re.sub(r'(^|[^A-Z0-9_])(%s)([^A-Z0-9_]|$)' % WORDS, r'\1 \3', f)
@@ -60,7 +61,8 @@ def test_the_steps_of_the_check_are_those_of_the_package():
     "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)", "CASE WHEN [100] > 1000 THEN 1 ELSE 0 END",
     "ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)", 'NVL([110], 0) + ABS(-2.5)',
     "C('MK')", "C('MK', 1) * 2", "T('BASIC', C('CATEGORY'), C('MK'))", "T('SALARY', 1) + T('FAM', CHILDREN, 0)",
-    "ROUND(T('BASIC', C('CAT', 1), GREATEST(1, C('MK'))) * 1.1, 2)"])
+    "ROUND(T('BASIC', C('CAT', 1), GREATEST(1, C('MK'))) * 1.1, 2)",
+    "ROUND(SCALE('TAX', [350] * 14, CHILDREN) / 14, 2)", "[200] * BAND('SOL', [200] * 12)", "SCALE('X', 1) + BAND('Y', 2, 3)"])
 def test_a_formula_allowed(f):
     assert allowed(f), f
 
@@ -69,7 +71,7 @@ def test_a_formula_allowed(f):
     '(select 1 from dual)', "1; drop table py_run", "[100] -- x", "SALARYX", "P('X') || 'a'",
     "dbms_random.value", "IN('X', 'a')", "[100] /* x */", "py_core.fmy_annual(1, 2, 3)", "SALARY.X",
     "P('x' || 1)", "1 FROM bk_account", ":SALARY", "chr(65)", "T('BASIC')", "C('MK', 'a')", "XT('A', 1)",
-    "C('A') || 'x'", "T('A' || 'B', 1)", "CT('A', 1)", "C(1)"])
+    "C('A') || 'x'", "T('A' || 'B', 1)", "CT('A', 1)", "C(1)", "SCALE('X')", "XSCALE('A', 1)", "BAND(1, 2)"])
 def test_a_formula_refused(f):
     assert not allowed(f), f
 
@@ -350,6 +352,8 @@ def to_sql(formula):
     f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\s*,\s*([0-9]+(\.[0-9]+)?)\)", r'\1nvl(:CD_\2, \3)', f)
     f = re.sub(r"(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]{0,29})'\)", r'\1:C_\2', f)
     f = re.sub(r"(^|[^A-Z0-9_])T\('([A-Z][A-Z0-9_]{0,29})'\s*,", r"\1py_core.lookup_of(:MODEL, :YEAR, '_\2',", f)
+    f = re.sub(r"(^|[^A-Z0-9_])SCALE\('([A-Z][A-Z0-9_]{0,29})'\s*,", r"\1py_core.scale_of(:MODEL, :YEAR, '_\2',", f)
+    f = re.sub(r"(^|[^A-Z0-9_])BAND\('([A-Z][A-Z0-9_]{0,29})'\s*,", r"\1py_core.band_of(:MODEL, :YEAR, '_\2',", f)
     f = re.sub(r'\[([0-9]{1,4})\]', r':I_\1', f)
     f = re.sub(r'(^|[^A-Z0-9_:])FMY_AVG\(', r'\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ', f)
     f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
@@ -403,3 +407,58 @@ def test_the_models():
     for f in ('procedure new_model(', 'procedure set_model_param(', 'procedure set_lookup(', 'procedure new_type(',
               'procedure new_item(', 'procedure set_contract_var(', 'function lookup(', 'function lookup_of('):
         assert c.count(f) == 2, f          # (in the spec and in the body)
+
+
+def scale(bands, x, kind='S'):
+    """py_core.scale, by hand: S each band its rate on its part of x, B the rate of the band x is in"""
+    r = 0
+    for i, (b, rate) in enumerate(bands):
+        to = bands[i + 1][0] if i + 1 < len(bands) else x
+        if kind == 'B':
+            if x >= b:
+                r = rate
+        elif x > b:
+            r += rate * (min(x, to) - b)
+    return r
+
+
+def test_the_scales_of_a_model():
+    """SCALE('X', x[, key]) and BAND('X', x[, key]): a scale of the model, of the year, by a key (the last one up to
+    it); the scale of the tax of 2026 as a scale of a model gives what FMY gives before its reduction"""
+    assert to_sql("ROUND(SCALE('FMY', [350] * 14, CHILDREN) / 14, 2)") == \
+        "ROUND(py_core.scale_of(:MODEL, :YEAR, '_FMY', :I_350 * 14, :CHILDREN) / 14, 2)"
+    assert to_sql("[200] * BAND('SOL', [200])") == ":I_200 * py_core.band_of(:MODEL, :YEAR, '_SOL', :I_200)"
+    tax = [(0, .09), (10000, .20), (20000, .26), (30000, .34), (40000, .39), (60000, .44)]
+    x = (1200 - 160.44) * 14
+    assert round(scale(tax, x) - (777 - 0.02 * (x - 12000)), 2) == fmy(x)
+    assert scale(tax, 25000, 'B') == .26 and scale(tax, 20000, 'B') == .26 and scale(tax, 5, 'B') == .09
+    assert scale([(1000, .1)], 500) == 0 and scale([(1000, .1)], 500, 'B') == 0
+    c = read('PY_CORE.sql')
+    body = c[c.rindex('  function scale('):]
+    body = body[:body.index('\n  end;')]
+    for f in ("and key1 <= nvl(p_key, 0);", "if x >= b.band_from then", "elsif x > b.band_from then",
+              "r := r + b.rate * (least(x, nvl(b.band_to, x)) - b.band_from);", "if g_try then"):
+        assert f in body, f
+    t = read('PY_TABLES.sql')
+    assert 'create table if not exists py_scale (' in t and 'drop table if exists py_scale purge;' in read('UNINSTALL.sql')
+
+
+def test_the_formulas_from_a_day():
+    """a formula of an item from a day on: a month calculated with those of its first day (each item the last one up
+    to it; one with no formula: out of the type then), each set checked (its order, no circle); the payslip in the
+    order of its calculation"""
+    c = read('PY_CORE.sql')
+    t = read('PY_TABLES.sql')
+    assert "constraint py_type_item_pk primary key (type_code, item_code, valid_from)" in t
+    assert "add_col('py_type_item', 'valid_from', 'date default date ''2000-01-01'' not null');" in t
+    assert "'primary key (type_code, item_code, valid_from)'" in t and "modify (formula null)" in t
+    assert "select item_code, max(formula) keep (dense_rank last order by valid_from) formula" in c
+    assert "fs := formulas_at(r.type_code, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'), false);" in c
+    assert "for d in (select distinct valid_from from py_type_item where type_code = p_type_code" in c
+    assert 'values (p_run_id, e.employee_id, fs(j).item_code, a, fs(j).formula, j);' in c
+    assert "py_core.type_items(r.type_code, to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD'))" in c
+    assert c.count('procedure set_formula(p_type_code number, p_item_code number, p_formula varchar2, '
+                   'p_valid_from date default null)') == 2
+    # (no other order of the items than that of formulas_at: no ORDER BY SEQ of the type in calculate)
+    calc = c[c.index('  procedure calculate('):]
+    assert 'order by seq' not in calc[:calc.index('\n  end;')]

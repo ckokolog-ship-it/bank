@@ -8,6 +8,7 @@ drop view if exists py_check;
 drop package if exists py_core;
 drop table if exists py_time purge;
 drop table if exists py_lookup purge;
+drop table if exists py_scale purge;
 drop table if exists py_model_param purge;
 drop table if exists py_contract_var purge;
 drop table if exists py_result purge;
