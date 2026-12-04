@@ -343,6 +343,15 @@ def test_the_voucher_of_an_entry(db):
     w = db.fn('withdraw', int, a, 10, 'Test ανάληψη')
     db.conn.commit()
     assert vtext(db, 'TITLE', w).startswith('ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ: ') and vtext(db, 'RECEIVED', w)
+    # the number of the voucher kept in the entry, given when written: the next of its year and group, no gap
+    vn = {x: db.cur.execute('select voucher_no from bk_entry where id = :x', x=x).fetchone()[0] for x in (e, w)}
+    assert vtext(db, 'TITLE', e) == 'ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ: %d' % vn[e] and vtext(db, 'TITLE', w).endswith(': %d' % vn[w])
+    e2 = db.fn('deposit', int, a, 1, 'Test 2')
+    db.conn.commit()
+    assert db.cur.execute('select voucher_no from bk_entry where id = :x', x=e2).fetchone()[0] == vn[e] + 1
+    assert db.cur.execute("select last_no from bk_voucher_no where grp = 'R' and year = "
+                          "(select extract(year from book_date) from bk_entry where id = :x)", x=e2).fetchone()[0] \
+        == vn[e] + 1
     # the attached: the other entries of the account that day
     db.cur.execute('select entry_id from table(bk_report.attach_rows(:e))', e=e)
     assert w in [r[0] for r in db.cur]
@@ -606,7 +615,35 @@ def test_the_time_of_a_voucher():
     # what it got: a PDF, or the page of an error of Reports (http 200 too; 5484 bytes in 0.005 s was no run)
     assert '"%PDF"' in t and 'NOT a PDF' in t
     tables = open(os.path.join(HERE, '..', 'db', 'BK_TABLES.sql'), encoding='utf-8').read()
-    assert 'create index if not exists bk_entry_book_kind_ix on bk_entry (book_date, kind, id);' in tables
+    assert 'drop index if exists bk_entry_book_kind_ix;' in tables
+
+
+def test_the_number_of_a_voucher_given_once():
+    """ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ: 49 -- given when the entry is written (the trigger bk_entry_voucher_no, from the counter
+    of its year and group BK_VOUCHER_NO) and kept in it, not counted at each print: a count of the entries of the
+    year before it was 10 s to minutes a print with a billion of them. The entries before it numbered once by their
+    order; one number once a year and group; its index not on a function (replaced at each install: ORA-30554)"""
+    t = open(os.path.join(HERE, '..', 'db', 'BK_TABLES.sql'), encoding='utf-8').read()
+    r = open(os.path.join(HERE, '..', 'db', 'BK_REPORT.sql'), encoding='utf-8').read()
+    title = r[r.index("      when 'TITLE' then"):r.index("      when 'STORE' then")]
+    assert 'n := e.voucher_no;' in title and 'count(' not in title and 'from bk_entry' not in title
+    assert "add_('BK_ENTRY', 'VOUCHER_NO', 'voucher_no number');" in t
+    assert 'create table if not exists bk_voucher_no (' in t
+    trig = t[t.index('create or replace trigger bk_entry_voucher_no'):]
+    trig = trig[:trig.index('\n/\n')]
+    assert 'before insert on bk_entry for each row' in trig and 'when (new.voucher_no is null)' in trig
+    assert 'update bk_voucher_no set last_no = last_no + 1 where year = y and grp = g returning last_no into n;' in trig
+    assert 'when dup_val_on_index then' in trig and ':new.voucher_no := n;' in trig
+    # (the entries before it: numbered before the trigger is made, the counters from them)
+    assert t.index('when matched then update set e.voucher_no = v.no;') < t.index('create or replace trigger')
+    uk = t[t.index('create unique index if not exists bk_entry_voucher_uk'):]
+    uk = uk[:uk.index(';')]
+    assert 'bk_voucher_grp' not in uk and 'voucher_no' in uk
+    # the load of the bench: its numbers given by itself, the counter after (no trigger a row)
+    b = open(os.path.join(HERE, '..', 'db', 'BK_BENCH.sql'), encoding='utf-8').read()
+    assert b.count('descr, channel, voucher_no)') == 2 and 'merge into bk_voucher_no c' in b
+    u = open(os.path.join(HERE, '..', 'db', 'UNINSTALL.sql'), encoding='utf-8').read()
+    assert 'drop table if exists bk_voucher_no purge;' in u
 
 
 def test_the_running_totals_in_the_columns_of_the_amounts():

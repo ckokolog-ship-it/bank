@@ -71,6 +71,8 @@ drop table if exists bk_capital_new purge;
 drop table if exists bk_calendar purge;
 drop table if exists bk_line purge;
 drop table if exists bk_entry cascade constraints purge;
+drop table if exists bk_voucher_no purge;
+drop function if exists bk_voucher_grp;
 drop table if exists bk_day purge;
 drop table if exists bk_holder purge;
 drop table if exists bk_account purge;

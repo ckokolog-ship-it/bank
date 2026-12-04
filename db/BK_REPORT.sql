@@ -640,11 +640,9 @@ create or replace package body bk_report as
     g := case when e.kind in ('DEP', 'INC') then 'R' when e.kind in ('WDR', 'OUT', 'PUR') then 'P' else 'S' end;
     case k
       when 'TITLE' then
-        -- its number of the year among those of its kind (as ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ: 49)
-        select count(*) into n from bk_entry x
-        where x.book_date >= trunc(e.book_date, 'YYYY') and x.book_date < add_months(trunc(e.book_date, 'YYYY'), 12)
-          and x.id <= e.id
-          and case when x.kind in ('DEP', 'INC') then 'R' when x.kind in ('WDR', 'OUT', 'PUR') then 'P' else 'S' end = g;
+        -- its number of the year among those of its group (as ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ: 49): given when it was written and
+        -- kept in it (BK_TABLES: bk_entry_voucher_no) -- not a count of the entries of the year at each print
+        n := e.voucher_no;
         return case g when 'R' then 'ΓΡΑΜΜΑΤΙΟ ΕΙΣΠΡΑΞΗΣ' when 'P' then 'ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ' else 'ΣΥΜΨΗΦΙΣΤΙΚΗ ΕΓΓΡΑΦΗ' end
                || ': ' || n;
       when 'STORE' then

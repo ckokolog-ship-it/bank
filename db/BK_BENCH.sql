@@ -65,11 +65,18 @@ begin
   select a0 + r, c0 + ceil(r / 2), 'P' from bk_bench_n where r <= cnt;
   commit;
   -- the deposits: one each on 30/12; one account in 10 a second one, its value date 31/12
-  insert /*+ append */ into bk_entry (id, kind, book_date, value_date, descr, channel)
-  select e0 + r, 'DEP', d1, d1, 'Bench', 'BR' from bk_bench_n where r <= cnt;
+  -- (their numbers of voucher given here, the counter after them: no trigger a row, the load direct)
+  insert /*+ append */ into bk_entry (id, kind, book_date, value_date, descr, channel, voucher_no)
+  select e0 + r, 'DEP', d1, d1, 'Bench', 'BR', r from bk_bench_n where r <= cnt;
   commit;
-  insert /*+ append */ into bk_entry (id, kind, book_date, value_date, descr, channel)
-  select e0 + cnt + r, 'DEP', d1, d1 + 1, 'Bench, value 31/12', 'BR' from bk_bench_n where r <= ceil(cnt / 10);
+  insert /*+ append */ into bk_entry (id, kind, book_date, value_date, descr, channel, voucher_no)
+  select e0 + cnt + r, 'DEP', d1, d1 + 1, 'Bench, value 31/12', 'BR', cnt + r from bk_bench_n where r <= ceil(cnt / 10);
+  commit;
+  merge into bk_voucher_no c
+  using (select extract(year from d1) year, 'R' grp, cnt + ceil(cnt / 10) last_no from dual) m
+  on (c.year = m.year and c.grp = m.grp)
+  when matched then update set c.last_no = m.last_no
+  when not matched then insert (year, grp, last_no) values (m.year, m.grp, m.last_no);
   commit;
   -- (in EUR, the base currency: each line the same in it)
   insert /*+ append */ into bk_line (entry_id, account_id, gl_code, debit, credit, op, value_date, base_debit, base_credit)
