@@ -688,6 +688,8 @@ def test_the_dashes_of_the_total_fill_their_width():
     for ln in root.iter('line'):
         if ln.get('name').startswith('B_8_'):
             assert abs(float(ln.find('geometryInfo').get('y')) - float(b26.get('y'))) < 1e-5
+            assert ln.find('advancedLayout/anchor').get('childEdgeType') == \
+                root.find('.//line[@name="B_26"]/advancedLayout/anchor').get('childEdgeType')
             assert [p.get('y') for p in ln.iter('point')] == [p.get('y') for p in root.find('.//line[@name="B_26"]').iter('point')]
     assert abs(float(b26.get('x')) + float(b26.get('width')) - mkreports.X_DEB) < 1e-5
     assert root.find('.//text[@name="B_8"]') is None and root.find('.//text[@name="B_10"]') is None
