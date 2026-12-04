@@ -1,7 +1,8 @@
 -- PY_DEMO.sql -- a payroll to try: an employer (a customer of the bank, a business account with money in it), 3
 -- employees (their accounts), their contracts; in the month of the open day of the bank a regular payroll for all,
 -- overtime for one, a bonus for another; calculated, their payslips printed, paid (the net into their accounts);
--- PY_CHECK and BK_CHECK after them (both 0). Again: another employer, the same.
+-- PY_CHECK and BK_CHECK after them (both 0). Again: another employer, the same. Then a second model (the
+-- structure of the public sector, its numbers ενδεικτικά): its employer, 2 employees, a regular payroll.
 --
 --   NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@BK_DB @PY_DEMO.sql
 set serveroutput on size unlimited
@@ -73,6 +74,94 @@ begin
   commit;
   select count(*) into n from py_check;
   dbms_output.put_line('== PY_CHECK: ' || n || case when n = 0 then ' -- όλα συμφωνούν' else ' διαφορές:' end);
+  for c in (select what, ref, detail from py_check where rownum <= 20) loop
+    dbms_output.put_line('   ' || c.what || ' ' || c.ref || ': ' || c.detail);
+  end loop;
+  select count(*) into n from bk_check;
+  dbms_output.put_line('== BK_CHECK: ' || n);
+end;
+/
+
+-- A second model: the structure of a payroll of the public sector (ενιαίο μισθολόγιο: a basic salary by category
+-- and step, a family allowance by the children, 12 salaries a year), all of it as data -- its numbers ΕΝΔΕΙΚΤΙΚΑ
+-- (not of the law: to be set from the law before they are used). Its employer, 2 employees with no salary in their
+-- contracts: their category (KAT 1 ΠΕ, 3 ΔΕ) and their step (MK) instead; a regular payroll, paid, the checks
+declare
+  d     date := bk_core.open_day;
+  y     number := extract(year from bk_core.open_day);
+  m     number := extract(month from bk_core.open_day);
+  er    number;
+  acc   number;
+  e     number;
+  emp   number;
+  con   number;
+  r     number;
+  n     number;
+begin
+  bk_core.set_branch_context('0001');
+  select count(*) into n from py_model where code = 2;
+  if n = 0 then
+    py_core.new_model(2, 'Δημόσιο – ενιαίο μισθολόγιο (παράδειγμα δομής)');
+  end if;
+  select count(*) into n from py_item where code = 170;
+  if n = 0 then
+    py_core.new_item(170, 'Οικογενειακή παροχή', 'E');
+  end if;
+  -- its parameters over those of all (ενδεικτικά), its table of the basic salary (ενδεικτικά)
+  py_core.set_model_param(2, 'EFKA_ERG', 2026, 0.1112, 'Εισφορές υπαλλήλου (ενδεικτικά)', 'ΕΝΔΕΙΚΤΙΚΟ -- όχι του νόμου');
+  py_core.set_model_param(2, 'EFKA_ERGOD', 2026, 0.1333, 'Εισφορές Δημοσίου (ενδεικτικά)', 'ΕΝΔΕΙΚΤΙΚΟ -- όχι του νόμου');
+  py_core.set_model_param(2, 'FAM_CHILD', 2026, 50, 'Οικογενειακή παροχή ανά παιδί (ενδεικτικά)', 'ΕΝΔΕΙΚΤΙΚΟ -- όχι του νόμου');
+  py_core.set_model_param(2, 'PAYS_YEAR', 2026, 12, 'Μισθοί του έτους', 'ΕΝΔΕΙΚΤΙΚΟ -- όχι του νόμου');
+  for k in 1 .. 3 loop
+    py_core.set_lookup(2, 'BASIKOS', 2026, 1, k, 1092 + (k - 1) * 46, 'ΠΕ, ΜΚ ' || k || ' (ενδεικτικά)');
+    py_core.set_lookup(2, 'BASIKOS', 2026, 3, k, 858 + (k - 1) * 39, 'ΔΕ, ΜΚ ' || k || ' (ενδεικτικά)');
+  end loop;
+  -- its regular payroll (type 11): its formulas
+  select count(*) into n from py_type where code = 11;
+  if n = 0 then
+    py_core.new_type(11, 'Τακτική (Δημόσιο)', 2);
+    insert into py_type_item (type_code, item_code, formula)
+    select 11, v.i, v.f from (values
+      (100, q'[T('BASIKOS', C('KAT'), C('MK'))]'),
+      (170, q'[CHILDREN * P('FAM_CHILD')]'),
+      (200, q'[[100] + [170]]'),
+      (210, q'[[200]]'),
+      (310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
+      (320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
+      (350, q'[[200] - [310]]'),
+      (400, q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+      (900, q'[[200] - [310] - [400]]'),
+      (910, q'[[200] + [320]]')
+    ) v (i, f);
+    py_core.check_type(11);
+  end if;
+  -- its employer (model 2), its employees: a category and a step in their contracts, no salary
+  e := bk_core.new_customer('Φορέας Δοκιμής Δημοσίου (lab)');
+  acc := bk_core.open_account('BUS', e);
+  n := bk_core.deposit(acc, 10000, 'Πίστωση μισθοδοσίας (lab)');
+  er := py_core.new_employer('Φορέας Δοκιμής Δημοσίου (lab)', null, acc, 2);
+  for i in 1 .. 2 loop
+    e := bk_core.new_customer(case i when 1 then 'Γιώργος Υπάλληλος (lab)' else 'Άννα Υπάλληλος (lab)' end);
+    acc := bk_core.open_account('CUR', e);
+    emp := py_core.new_employee(er, case i when 1 then 'Γιώργος Υπάλληλος' else 'Άννα Υπάλληλος' end, null, null,
+                                i, acc);
+    py_core.set_contract(emp, trunc(d, 'YYYY'), null);
+    select max(id) into con from py_contract where employee_id = emp;
+    py_core.set_contract_var(con, 'KAT', case i when 1 then 1 else 3 end);
+    py_core.set_contract_var(con, 'MK', case i when 1 then 3 else 2 end);
+  end loop;
+  r := py_core.new_run(er, y, m, 11);
+  py_core.calculate(r);
+  dbms_output.put_line('== μισθοδοσία ' || r || ' (μοντέλο 2, ενδεικτικά ποσά)');
+  for s in (select employee, type_descr, item_code, item_descr, kind, amount
+            from py_payslip_v where run_id = r order by employee_id, seq) loop
+    dbms_output.put_line('   ' || rpad(s.employee, 22) || rpad(s.type_descr, 18) || lpad(s.item_code, 4) || ' '
+                         || rpad(s.item_descr, 22) || s.kind || lpad(to_char(s.amount, 'FM999G990D00'), 12));
+  end loop;
+  py_core.pay(r);
+  commit;
+  select count(*) into n from py_check;
+  dbms_output.put_line('== PY_CHECK: ' || n);
   for c in (select what, ref, detail from py_check where rownum <= 20) loop
     dbms_output.put_line('   ' || c.what || ' ' || c.ref || ': ' || c.detail);
   end loop;
