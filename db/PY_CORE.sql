@@ -71,7 +71,16 @@ create or replace package py_core as
   procedure new_type(p_code number, p_descr varchar2, p_model number, p_net_item number default 900);
   procedure new_item(p_code number, p_descr varchar2, p_kind varchar2);
   -- the tax of a year on an annual amount by the scale of its children, less its reduction (from SQL too)
-  function fmy_annual(p_amount number, p_year number, p_children number) return number;
+  -- (an age: the young ones, YOUTH_TO, YOUTH1_AGE, YOUTH1_RATE, YOUTH2_AGE, YOUTH2_RATE -- the bands of the scale
+  -- under YOUTH_TO at no more than the rate of their age)
+  function fmy_annual(p_amount number, p_year number, p_children number, p_age number default null) return number;
+  -- a calculator of a salary of a month: its ΕΦΚΑ of the employee, its tax (its taxable x the pays of a year, the tax
+  -- of the year / them), its gross of a net (the least gross of whole cents with that net or more)
+  function calc_efka(p_year number, p_gross number, p_model number default 1) return number;
+  function calc_tax(p_year number, p_gross number, p_periods number, p_children number, p_age number default null,
+                    p_model number default 1) return number;
+  function calc_gross(p_year number, p_net number, p_periods number, p_children number, p_age number default null,
+                      p_model number default 1) return number;
   function fmy_avg(p_amount number, p_year number, p_children number) return number;
   -- (the same for the formulas, the year and the children first: FMY(x), FMY_AVG(x))
   function fmy_of(p_year number, p_children number, p_amount number) return number;
@@ -204,8 +213,10 @@ create or replace package body py_core as
     return scale(p_model, p_year, ltrim(p_name, '_'), p_amount, p_key, 'B');
   end;
 
-  function fmy_annual(p_amount number, p_year number, p_children number) return number is
+  function fmy_annual(p_amount number, p_year number, p_children number, p_age number default null) return number is
     y number;
+    yto number;
+    yrate number;
     c number;
     tax number := 0;
     red number;
@@ -220,11 +231,23 @@ create or replace package body py_core as
       fail(2, 'Δεν υπάρχει κλίμακα φόρου για το ' || p_year);
     end if;
     select max(children) into c from py_tax_scale where year = y and children <= greatest(nvl(p_children, 0), 0);
+    -- the young ones: the bands under YOUTH_TO at no more than the rate of their age (none for that year: as all)
+    if p_age is not null then
+      begin
+        yto := param('YOUTH_TO', p_year);
+        yrate := case when p_age <= param('YOUTH1_AGE', p_year) then param('YOUTH1_RATE', p_year)
+                      when p_age <= param('YOUTH2_AGE', p_year) then param('YOUTH2_RATE', p_year) end;
+      exception
+        when others then
+          yrate := null;
+      end;
+    end if;
     -- each band: its rate on the part of the amount in it
     for b in (select band_from, rate, lead(band_from) over (order by band_from) band_to
               from py_tax_scale where year = y and children = c order by band_from) loop
       if x > b.band_from then
-        tax := tax + b.rate * (least(x, nvl(b.band_to, x)) - b.band_from);
+        tax := tax + case when yrate is not null and b.band_from < yto then least(b.rate, yrate) else b.rate end
+                     * (least(x, nvl(b.band_to, x)) - b.band_from);
       end if;
     end loop;
     -- the reduction by the children (more than the last row: FMY_RED_EXTRA each), less FMY_RED_PCT of the amount
@@ -240,6 +263,36 @@ create or replace package body py_core as
   exception
     when no_data_found then
       fail(2, 'Δεν υπάρχει μείωση φόρου για το ' || p_year);
+  end;
+
+  function calc_efka(p_year number, p_gross number, p_model number default 1) return number is
+  begin
+    return round(least(greatest(nvl(p_gross, 0), 0), param('EFKA_CEIL', p_year, p_model)) * param('EFKA_ERG', p_year, p_model), 2);
+  end;
+
+  function calc_tax(p_year number, p_gross number, p_periods number, p_children number, p_age number default null,
+                    p_model number default 1) return number is
+    n number := nvl(p_periods, 14);
+  begin
+    return round(fmy_annual((nvl(p_gross, 0) - calc_efka(p_year, p_gross, p_model)) * n, p_year, p_children, p_age) / n, 2);
+  end;
+
+  function calc_gross(p_year number, p_net number, p_periods number, p_children number, p_age number default null,
+                      p_model number default 1) return number is
+    lo number := 0;                  -- (cents)
+    hi number := round(greatest(nvl(p_net, 0), 0) * 300);
+    mid number;
+  begin
+    while lo < hi loop
+      mid := trunc((lo + hi) / 2);
+      if mid / 100 - calc_efka(p_year, mid / 100, p_model) - calc_tax(p_year, mid / 100, p_periods, p_children, p_age, p_model)
+         >= p_net then
+        hi := mid;
+      else
+        lo := mid + 1;
+      end if;
+    end loop;
+    return lo / 100;
   end;
 
   function fmy_avg(p_amount number, p_year number, p_children number) return number is
