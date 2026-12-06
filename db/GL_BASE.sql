@@ -126,6 +126,7 @@ begin
   a('60.00.01', 'Δώρα εορτών - επίδομα αδείας');
   a('60.00.02', 'Υπερωρίες');
   a('60.00.03', 'Αποζημίωση αδείας που δεν ελήφθη');
+  a('60.00.04', 'Bonus - πρόσθετες αμοιβές');
   a('60.03', 'Εργοδοτικές εισφορές');
   a('60.03.00', 'Εργοδοτικές εισφορές e-ΕΦΚΑ');
   a('61', 'Αμοιβές και έξοδα τρίτων');
@@ -353,6 +354,29 @@ begin
           and not exists (select 1 from gl_line where account_code = gl_core.parent_of(r(i).code));
       end if;
     end loop;
+  end loop;
+  -- the payroll into the books (GL_PY_MAP, of all the companies): each kind of items, and the items of PY_BASE
+  -- with an account of their own; only those missing (what was changed stays)
+  for m in (select null item, 'E' kind, '60.00.00' dr, '53.00.00' cr from dual      -- earnings: the expense, payable
+            union all select null, 'D', '53.00.00', '53.98.00' from dual           -- deductions: out of the payable
+            union all select null, 'C', '60.03.00', '55.00.01' from dual           -- of the employer: expense, owed
+            union all select null, 'N', '53.00.00', '38.03.00' from dual           -- the net paid from the bank
+            union all select 110, null, '60.00.02', '53.00.00' from dual           -- overtime
+            union all select 130, null, '60.00.04', '53.00.00' from dual           -- bonus
+            union all select 140, null, '60.00.01', '53.00.00' from dual           -- the gifts, the leave allowance
+            union all select 150, null, '60.00.01', '53.00.00' from dual
+            union all select 160, null, '60.00.01', '53.00.00' from dual
+            union all select 631, null, '60.00.01', '53.00.00' from dual
+            union all select 630, null, '60.00.03', '53.00.00' from dual           -- the leave not taken
+            union all select 500, null, '60.05.00', '53.00.00' from dual           -- severance
+            union all select 510, null, '60.05.00', '53.00.00' from dual
+            union all select 310, null, '53.00.00', '55.00.00' from dual           -- ΕΦΚΑ of the employee
+            union all select 400, null, '53.00.00', '54.03.00' from dual) loop     -- the tax (ΦΜΥ)
+    insert into gl_py_map (company_id, item_code, kind, debit_code, credit_code)
+    select null, m.item, m.kind, m.dr, m.cr from dual
+    where (m.item is null or exists (select 1 from py_item where code = m.item))
+      and not exists (select 1 from gl_py_map where company_id is null and nvl(item_code, -1) = nvl(m.item, -1)
+                                                 and nvl(kind, '-') = nvl(m.kind, '-'));
   end loop;
   -- (the names of the first version that were not those of the chart: changed, if still so)
   for x in (select '14.03' code, 'Μηχανές γραφείου' old, 'Ηλεκτρονικοί υπολογιστές και ηλεκτρονικά συστήματα' new from dual

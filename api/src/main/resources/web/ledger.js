@@ -173,6 +173,7 @@ $('logout').addEventListener('click', () => logout(false));
 const MENU = [
   { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['daybook', 'Ημερολόγιο'], ['trial', 'Ισοζύγιο'],
     ['card', 'Καθολικό - καρτέλα'], ['check', 'Έλεγχος']] },
+  { key: 'payroll', title: '💼 Μισθοδοσία', items: [['payroll', 'Λογιστικοποίηση'], ['pmap', 'Αντιστοίχιση στοιχείων']] },
   { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
     ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια']] }];
 const MENU_OF = { entry: 'entries' };
@@ -222,7 +223,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, check }[page] || entries;
+    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, payroll, pmap, check }[page] || entries;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -266,8 +267,17 @@ async function companies() {
       C.list.map((x) => h('tr', { class: 'click', onclick: () => { choose(x.id); location.hash = '#/entries'; } },
         tdn(x.id), td(x.name), td(x.afm, 'mono'), td(x.employer), td(x.years),
         td(x.id === S.company ? '✓ επιλεγμένη' : '', 'muted'))))));
+  const emp = Object.assign({ '': '—' }, Object.fromEntries(employers.map((e) => [e.id, e.name])));
+  if (can('MANAGER') && C.c) {
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Η εταιρεία ' + C.c.name),
+      h('p', { class: 'muted' }, 'Ο εργοδότης της μισθοδοσίας: οι πληρωμένες μισθοδοσίες του μπαίνουν στα βιβλία της (Μισθοδοσία → Λογιστικοποίηση).'),
+      form([
+        field('Επωνυμία', h('input', { name: 'name', value: C.c.name, required: true })),
+        field('ΑΦΜ', h('input', { name: 'afm', value: C.c.afm || '', inputmode: 'numeric', maxlength: 9 })),
+        field('Εργοδότης μισθοδοσίας', sel('employer_id', emp, C.c.employer_id ?? ''))],
+      async (f) => { await gl('companies/' + C.c.id, values(f)); toast('Αποθηκεύτηκε'); route(); })));
+  }
   if (can('MANAGER')) {
-    const emp = Object.assign({ '': '—' }, Object.fromEntries(employers.map((e) => [e.id, e.name])));
     box.append(h('div', { class: 'card' }, h('h3', null, 'Νέα εταιρεία'), form([
       field('Επωνυμία', h('input', { name: 'name', required: true })),
       field('ΑΦΜ', h('input', { name: 'afm', inputmode: 'numeric', maxlength: 9 })),
@@ -671,6 +681,92 @@ async function daybook() {
     table(['Ημερομηνία', 'Άρθρο', 'Λογαριασμός', 'Αιτιολογία', '#Χρέωση', '#Πίστωση'], rows,
       h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), tdn(money(r.total.debit)), tdn(money(r.total.credit))), 'daybook'),
     h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the payroll into the books: its paid runs (an accrual, a payment each), the accounts of its items
+const RUN_STATUS = { O: 'Ανοιχτή', C: 'Υπολογισμένη', P: 'Πληρωμένη' };
+const PY_KIND = { E: 'Αποδοχή', D: 'Κράτηση', C: 'Εισφορά εργοδότη', N: 'Καθαρά' };
+
+async function payroll() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  if (!C.c.employer_id) {
+    box.append(h('div', { class: 'card' }, h('h2', null, 'Λογιστικοποίηση μισθοδοσίας'),
+      h('p', null, 'Η εταιρεία ' + C.c.name + ' δεν έχει εργοδότη της μισθοδοσίας: ', h('a', { href: '#/companies' }, 'Εταιρείες'), ' → εργοδότης.')));
+    return box;
+  }
+  const rows = await gl('payroll?company=' + C.c.id);
+  const mgr = can('MANAGER');
+  const missing = rows.filter((r) => r.status === 'P' && (!r.accrual_id || !r.payment_id));
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Λογιστικοποίηση μισθοδοσίας · ' + C.c.name),
+    h('p', { class: 'muted' }, 'Κάθε πληρωμένη μισθοδοσία του εργοδότη ' + (C.c.employer || '') + ' γίνεται δύο άρθρα: '
+      + 'τα δεδουλευμένα (ημερολόγιο PAY, τελευταία ημέρα του μήνα της: κάθε στοιχείο στους λογαριασμούς του) και η πληρωμή '
+      + '(ημερολόγιο BNK, την ημέρα της πληρωμής στην τράπεζα: τα καθαρά). Μία φορά η καθεμία· ξανά μόνο αν αντιλογιστεί.'),
+    mgr && missing.length ? h('div', { class: 'actions' }, btn('Λογιστικοποίηση όλων (' + missing.length + ')', 'primary', async () => {
+      const r = await gl('payroll/post', { company_id: C.c.id });
+      toast(r.made + ' άρθρα καταχωρίστηκαν');
+      route();
+    })) : null,
+    table(['#Μισθοδοσία', 'Μήνας', 'Τύπος', 'Κατάσταση', '#Καθαρά', 'Δεδουλευμένα', 'Πληρωμή', ''],
+      rows.map((r) => h('tr', null, tdn(r.run_id), td(String(r.month).padStart(2, '0') + '/' + r.year), td(r.type_descr),
+        td(RUN_STATUS[r.status] || r.status), tdn(money(r.net)),
+        td(r.accrual_id ? entryLink(r.accrual_id, r.accrual_no) : '—', 'mono'),
+        td(r.payment_id ? entryLink(r.payment_id, r.payment_no) : '—', 'mono'),
+        td(mgr && r.status === 'P' && (!r.accrual_id || !r.payment_id) ? btn('Λογιστικοποίηση', null, async () => {
+          const x = await gl('payroll/' + r.run_id + '/post', {});
+          toast(x.made + ' άρθρα καταχωρίστηκαν');
+          route();
+        }) : r.status !== 'P' ? h('span', { class: 'muted' }, 'μετά την πληρωμή') : ''))))));
+  return box;
+}
+
+async function pmap() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  const cid = C.c ? C.c.id : 0;
+  const [rows, accs] = await Promise.all([gl('payroll-map?company=' + cid), gl('accounts')]);
+  const list = h('datalist', { id: 'acc-post' }, accs.filter((a) => a.postable === 'Y').map((a) => h('option', { value: a.code }, a.code + ' · ' + a.descr)));
+  const name = Object.fromEntries(accs.map((a) => [a.code, a.descr]));
+  const acc = (code) => code ? [h('span', { class: 'mono' }, code), ' ', h('span', { class: 'muted' }, name[code] || '')] : '';
+  const mgr = can('MANAGER');
+  const edit = h('div');
+  function editor(r, own) {
+    if (!mgr) return;
+    const scope = own && C.c ? C.c.id : '';
+    const dr = h('input', { name: 'debit', value: (own ? r.own_debit : r.all_debit) || r.debit || '', list: 'acc-post', class: 'mono' });
+    const cr = h('input', { name: 'credit', value: (own ? r.own_credit : r.all_credit) || r.credit || '', list: 'acc-post', class: 'mono' });
+    const what = r.item_code ? 'Στοιχείο ' + r.item_code + ' · ' + r.descr : r.descr + ' (είδος ' + r.kind + ')';
+    const body = (d, c) => ({ company_id: scope || null, item_code: r.item_code, kind: r.kind, debit: d, credit: c });
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, what),
+      h('p', { class: 'muted' }, own ? 'Μόνο για την εταιρεία ' + C.c.name + '.' : 'Για όλες τις εταιρείες (όσες δεν έχουν δική τους).'),
+      h('div', { class: 'row' }, field('Χρέωση', dr), field('Πίστωση', cr)),
+      h('div', { class: 'actions' },
+        btn('Αποθήκευση', 'primary', async () => {
+          await gl('payroll-map', body(dr.value.trim(), cr.value.trim()));
+          toast('Αποθηκεύτηκε');
+          route();
+        }),
+        (own ? r.own_debit : r.all_debit) ? btn(own ? 'Χωρίς δική της' : 'Αφαίρεση', 'danger', async () => {
+          await gl('payroll-map', body(null, null));
+          toast('Αφαιρέθηκε');
+          route();
+        }) : null)));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  box.append(list, h('div', { class: 'card' }, h('h2', null, 'Αντιστοίχιση στοιχείων μισθοδοσίας'),
+    h('p', { class: 'muted' }, 'Σε ποιον λογαριασμό χρεώνεται και σε ποιον πιστώνεται κάθε στοιχείο της μισθοδοσίας. '
+      + 'Ισχύει της εταιρείας, αλλιώς για όλες· του στοιχείου, αλλιώς του είδους του (οι πρώτες γραμμές). '
+      + 'Αρνητικό ποσό (π.χ. αφαίρεση ημερών): ανάποδα.' + (mgr ? ' Κλικ στη στήλη «Όλες» ή «Της εταιρείας»: αλλαγή.' : '')),
+    table(['Στοιχείο', 'Είδος', 'Όλες οι εταιρείες', C.c ? 'Της εταιρείας' : '', 'Ισχύει: χρέωση', 'Ισχύει: πίστωση'],
+      rows.map((r) => h('tr', { class: r.item_code ? '' : 'grp-row' },
+        td(r.item_code ? [h('span', { class: 'mono' }, r.item_code), ' ', r.descr] : r.descr), td(PY_KIND[r.of_kind] || r.of_kind),
+        h('td', { class: mgr ? 'click' : null, onclick: () => editor(r, false) }, r.all_debit ? [h('span', { class: 'mono' }, r.all_debit + ' / ' + r.all_credit)] : h('span', { class: 'muted' }, '—')),
+        h('td', { class: mgr && C.c ? 'click' : null, onclick: () => C.c && editor(r, true) }, C.c ? (r.own_debit ? h('span', { class: 'mono' }, r.own_debit + ' / ' + r.own_credit) : h('span', { class: 'muted' }, '—')) : ''),
+        td(acc(r.debit)), td(acc(r.credit)))), null, 'pmap')));
+  box.append(edit);
   return box;
 }
 

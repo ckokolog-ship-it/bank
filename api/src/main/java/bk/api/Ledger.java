@@ -15,6 +15,7 @@ import java.util.Map;
  * <pre>
  *   GET  /api/ledger/companies                    the companies (their years)
  *   POST /api/ledger/companies {name, afm, employer_id}   a new one (M)
+ *   POST /api/ledger/companies/{id} {name, afm, employer_id}   its data, its employer of the payroll (M)
  *   GET  /api/ledger/accounts                     the chart: each account, its level, its kind, whether lines go
  *                                                 on it (postable: active, no children)
  *   POST /api/ledger/accounts {code, descr, kind}  a new one: its parent the code before its last part (M)
@@ -39,6 +40,14 @@ import java.util.Map;
  *                                                 lines from to with the balance after each one, its sums
  *   GET  /api/ledger/daybook?company=&year=&from=1&to=12&journal=   the journal book: the entries posted in the
  *                                                 periods (of a journal, or all), in their order, with their lines
+ *   GET  /api/ledger/payroll?company=             the runs of the payroll of its employer, their entries (accrual,
+ *                                                 payment) standing
+ *   POST /api/ledger/payroll/{run}/post           a paid run into the books: what is missing of its entries (M)
+ *   POST /api/ledger/payroll/post {company_id}    every paid run of its employer not yet in the books (M)
+ *   GET  /api/ledger/payroll-map?company=         each item of the payroll (and each kind): its accounts, of all the
+ *                                                 companies and of this one, and those it gets
+ *   POST /api/ledger/payroll-map {company_id, item_code, kind, debit, credit}   (company_id none: of all; no
+ *                                                 debit and credit: taken away) (M)
  *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
  * </pre>
  */
@@ -60,6 +69,12 @@ final class Ledger {
                             + "(select listagg(distinct year, ',') within group (order by year) from gl_period g "
                             + "where g.company_id = c.id) years from gl_company c "
                             + "left join py_employer e on e.id = c.employer_id order by c.id");
+                }
+                if (!get && p.length == 3) {
+                    need(u);
+                    Db.exec(c, "begin gl_core.set_company(?, ?, ?, ?); end;", Http.id(p[2]), Http.text(in, "name", true),
+                            Http.text(in, "afm", false), Http.longValue(in, "employer_id"));
+                    return Db.row(c, "select id, name, afm, employer_id from gl_company where id = ?", Http.id(p[2]));
                 }
                 if (!get && p.length == 2) {
                     need(u);
@@ -102,7 +117,7 @@ final class Ledger {
                 }
                 if (!get && p.length == 2) {
                     need(u);
-                    long company = Http.longValue(in, "company_id");
+                    long company = required(in, "company_id");
                     Db.exec(c, "begin gl_core.set_period(?, ?, ?, ?); end;", company, Http.longValue(in, "year"),
                             Http.longValue(in, "period"), Http.text(in, "status", true));
                     return periods(c, company);
@@ -134,6 +149,39 @@ final class Ledger {
                     return daybook(c, q);
                 }
             }
+            case "payroll" -> {
+                if (get && p.length == 2) {
+                    return payrollRuns(c, Http.id(q.getOrDefault("company", "")));
+                }
+                if (!get && p.length == 3 && "post".equals(p[2])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    int made = 0;
+                    for (Map<String, Object> r : payrollRuns(c, company)) {
+                        if ("P".equals(r.get("status")) && (r.get("accrual_id") == null || r.get("payment_id") == null)) {
+                            made += (int) Db.fn(c, "gl_core.post_payroll(?, ?)", r.get("run_id"), u.username());
+                        }
+                    }
+                    return Map.of("made", made, "runs", payrollRuns(c, company));
+                }
+                if (!get && p.length == 4 && "post".equals(p[3])) {
+                    need(u);
+                    long made = Db.fn(c, "gl_core.post_payroll(?, ?)", Http.id(p[2]), u.username());
+                    return Map.of("made", made);
+                }
+            }
+            case "payroll-map" -> {
+                if (get && p.length == 2) {
+                    return payrollMap(c, Http.id(q.getOrDefault("company", "")));
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Long company = Http.longValue(in, "company_id");
+                    Db.exec(c, "begin gl_core.set_py_map(?, ?, ?, ?, ?); end;", company, Http.longValue(in, "item_code"),
+                            Http.text(in, "kind", false), Http.text(in, "debit", false), Http.text(in, "credit", false));
+                    return payrollMap(c, company == null ? 0 : company);
+                }
+            }
             case "check" -> {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select what, ref, detail from gl_check order by what, ref");
@@ -144,6 +192,15 @@ final class Ledger {
             }
         }
         throw new Http.Fail(404, "not_found", "Δεν υπάρχει: /api/" + String.join("/", p));
+    }
+
+    /** a whole number of a POST that must be there */
+    private static long required(Map<String, Object> in, String name) {
+        Long v = Http.longValue(in, name);
+        if (v == null) {
+            throw new Http.Fail(400, "missing", name);
+        }
+        return v;
     }
 
     private static void need(Auth.User u) {
@@ -261,6 +318,34 @@ final class Ledger {
                 + "l.descr from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
                 + "order by l.line_no", id));
         return r;
+    }
+
+    /** the runs of the payroll of the employer of a company, the numbers of their entries standing */
+    private static List<Map<String, Object>> payrollRuns(Connection c, long company) throws SQLException {
+        return Db.rows(c, "select v.run_id, v.year, v.month, v.type_code, v.type_descr, v.status, v.net, v.accrual_id, "
+                + "a.journal_code || ' / ' || a.no accrual_no, v.payment_id, b.journal_code || ' / ' || b.no payment_no "
+                + "from gl_py_run_v v left join gl_entry a on a.id = v.accrual_id left join gl_entry b on b.id = v.payment_id "
+                + "where v.company_id = ? order by v.year desc, v.month desc, v.run_id desc", company);
+    }
+
+    /** each item of the payroll that goes into the books (and each kind): its accounts of all, of the company, its own */
+    private static List<Map<String, Object>> payrollMap(Connection c, long company) throws SQLException {
+        return Db.rows(c, "with w as ("
+                + "select i.code item_code, cast(null as varchar2(1)) kind, i.descr, "
+                + "case when i.code in (select net_item from py_type) then 'N' else i.kind end of_kind, 1 grp "
+                + "from py_item i where i.kind in ('E', 'D', 'C') or i.code in (select net_item from py_type) "
+                + "union all select null, k.kind, k.descr, k.kind, 0 from (values ('E', 'Κάθε άλλη αποδοχή'), "
+                + "('D', 'Κάθε άλλη κράτηση'), ('C', 'Κάθε άλλη εισφορά εργοδότη'), ('N', 'Καθαρά που πληρώθηκαν')) "
+                + "k (kind, descr)) "
+                + "select w.item_code, w.kind, w.descr, w.of_kind, g.debit_code all_debit, g.credit_code all_credit, "
+                + "o.debit_code own_debit, o.credit_code own_credit, "
+                + "gl_core.py_account(?, w.item_code, w.of_kind, 'D') debit, "
+                + "gl_core.py_account(?, w.item_code, w.of_kind, 'C') credit "
+                + "from w left join gl_py_map g on g.company_id is null and nvl(g.item_code, -1) = nvl(w.item_code, -1) "
+                + "and nvl(g.kind, '-') = nvl(w.kind, '-') "
+                + "left join gl_py_map o on o.company_id = ? and nvl(o.item_code, -1) = nvl(w.item_code, -1) "
+                + "and nvl(o.kind, '-') = nvl(w.kind, '-') "
+                + "order by w.grp, decode(w.of_kind, 'E', 1, 'D', 2, 'C', 3, 4), w.item_code", company, company, company);
     }
 
     /** the most lines of a ledger or a journal book (more: the first ones, and truncated) */
