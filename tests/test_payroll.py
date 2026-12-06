@@ -172,9 +172,9 @@ def test_the_formulas_of_the_base():
     assert by_type[1][400] == "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)"
     assert by_type[2][400] == "ROUND([350] * P('SEP_TAX'), 2)"
     assert by_type[3][400] == "ROUND([350] * P('BONUS_TAX'), 2)"
-    for t in (4, 5, 6):
-        assert by_type[t][400].startswith("ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG'))"
-                                          " * P('REG_MONTHS') + [350]) - FMY(")
+    for t in (4, 5, 6, 8):
+        assert by_type[t][400] == ("ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG'))"
+                                   " * P('PAYS_YEAR')), 2)")
     # exempt from ΕΦΚΑ: the increases, of a full time employee
     assert by_type[1][210] == "[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] + [120] + [125] ELSE 0 END"
     assert by_type[2][210] == "[200] - CASE WHEN HOURS_WEEK >= P('FULL_TIME_HOURS') THEN [115] ELSE 0 END"
@@ -217,16 +217,19 @@ def test_the_overtime_of_the_law():
 
 
 def test_a_gift_on_the_income_of_the_year():
-    """the Christmas gift of 1.200 €, no children: its tax that of the scale on the regular taxable of 12 months with
-    it, less that without it"""
-    gift = round(1200 * (1 + 0.04166), 2)
-    efka = round(gift * 0.1337, 2)
-    taxable = round(gift - efka, 2)
-    a = (1200 - 1200 * 0.1337) * 12
-    tax = round(fmy(a + taxable) - fmy(a), 2)
-    # (12.474,72 a year: in the band of 20%, its reduction less 2% of what is over 12.000 -- 22% of the gift)
-    assert tax == round(taxable * 0.22, 2)
-    assert fmy(a + taxable) - fmy(a) > taxable * fmy(a + taxable) / (a + taxable)
+    """3.400 € a month, 2 children, 14 pays: ΕΦΚΑ 454,58, its tax 574,77 a month (as a calculator of net salaries);
+    the Christmas gift (+1/24) taxed with the same average rate of the year (its 14 pays: the gifts in it) -- not
+    on top of 12 months (that taxed it twice: 1.104,63)"""
+    efka = round(3400 * 0.1337, 2)
+    assert efka == 454.58
+    annual = (3400 - efka) * 14
+    assert round(fmy(annual, 2) / 14 + 1e-9, 2) == 574.77      # (Oracle: ROUND of 574,765 up)
+    gift = round(3400 * (1 + 0.04166), 2)
+    taxable = round(gift - round(gift * 0.1337, 2), 2)
+    tax = round(taxable * fmy(annual, 2) / annual, 2)
+    assert tax == 598.71
+    # (the year: 12 regular + 2 salaries of gifts and leave, each its part -- the tax of the year, no more)
+    assert abs(12 * fmy(annual, 2) / 14 + 2 * (3400 - efka) * fmy(annual, 2) / annual - fmy(annual, 2)) < 0.01
 
 
 def hours(shifts, frm, to, kind, nf=22, nt=6):
