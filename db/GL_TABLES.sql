@@ -115,8 +115,9 @@ create table if not exists gl_py_map (
 create unique index if not exists gl_py_map_ux on gl_py_map (nvl(company_id, 0), nvl(item_code, -1), nvl(kind, '-'));
 
 -- a posted entry: never changed or deleted (its lines neither), whoever tries it (not only GL_CORE)
--- the second currency: added to the tables of the first versions
+-- the second currency, the foreign currency of a line: added to the tables of the first versions
 declare
+  n number;
   procedure col(p_table varchar2, p_col varchar2, p_def varchar2) is
     n number;
   begin
@@ -131,6 +132,16 @@ begin
   col('gl_entry', 'rate2', 'number(18, 8) constraint gl_entry_rate2_ck check (rate2 > 0)');
   col('gl_line', 'debit2', 'number(15, 2)');
   col('gl_line', 'credit2', 'number(15, 2)');
+  -- a line in a foreign currency (paid in it, in the books in the base one): its currency, its amount in it (on the
+  -- side of the line; 0: an exchange difference), its rate (of 1 in the base currency, as BK_FX_RATE)
+  col('gl_line', 'currency', 'varchar2(3) constraint gl_line_cur_fk references bk_currency');
+  col('gl_line', 'amount_cur', 'number(17, 4)');
+  col('gl_line', 'rate', 'number(18, 8)');
+  select count(*) into n from user_constraints where constraint_name = 'GL_LINE_CUR_CK';
+  if n = 0 then
+    execute immediate 'alter table gl_line add constraint gl_line_cur_ck check ((currency is null and amount_cur is null '
+                      || 'and rate is null) or (currency is not null and amount_cur >= 0 and rate > 0))';
+  end if;
 end;
 /
 
@@ -158,6 +169,9 @@ begin
   if s = 'P' and not (updating and :new.entry_id = :old.entry_id and :new.line_no = :old.line_no
                       and :new.account_code = :old.account_code and :new.debit = :old.debit
                       and :new.credit = :old.credit
+                      and (:new.currency = :old.currency or (:new.currency is null and :old.currency is null))
+                      and (:new.amount_cur = :old.amount_cur or (:new.amount_cur is null and :old.amount_cur is null))
+                      and (:new.rate = :old.rate or (:new.rate is null and :old.rate is null))
                       and (:new.descr = :old.descr or (:new.descr is null and :old.descr is null))) then
     raise_application_error(-20499, 'GL-499: Το άρθρο ' || nvl(:new.entry_id, :old.entry_id)
                             || ' είναι καταχωρημένο: οι γραμμές του δεν αλλάζουν');

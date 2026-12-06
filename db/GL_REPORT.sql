@@ -29,6 +29,7 @@
 --             each account, its balance before, its lines: N1 debit, N2 credit, N3 the balance after it, N4-N6 the
 --             same in the second currency; its sums; at the end those of all
 --
+-- A line in a foreign currency (D, L): in FX its currency, its amount in it, its rate («USD 1.000,00 @ 1,085»).
 -- The style of a row: H a heading, G a group or an account (L), E an entry (D), O a balance before, A a line or an
 -- account, T a total. The amounts of the second currency none when the company has none.
 create or replace package gl_report as
@@ -53,6 +54,7 @@ create or replace package gl_report as
     doc    varchar2(40 char),
     code   varchar2(30),
     descr  varchar2(300 char),
+    fx     varchar2(60 char),                        -- (D, L) a line in a foreign currency: USD 1.000,00 @ 1,085
     n1 number, n2 number, n3 number, n4 number, n5 number, n6 number, n7 number, n8 number,
     p1 number, p2 number, p3 number, p4 number,      -- (D) the sums before the row
     c1 number, c2 number, c3 number, c4 number);     -- ... with it
@@ -304,6 +306,13 @@ create or replace package body gl_report as
     return c;
   end;
 
+  function fx_text(p_currency varchar2, p_amount number, p_rate number) return varchar2 is
+  begin
+    return case when p_currency is not null then
+      p_currency || ' ' || to_char(p_amount, 'FM999G999G999G990D00', 'NLS_NUMERIC_CHARACTERS='',.''') || ' @ '
+      || rtrim(rtrim(to_char(p_rate, 'FM999G999G990D99999999', 'NLS_NUMERIC_CHARACTERS='',.'''), '0'), ',') end;
+  end;
+
   function print_rows(p_kind varchar2, p_company_id number, p_year number, p_from number default 0,
                       p_to number default 13, p_account varchar2 default null, p_journal varchar2 default null,
                       p_level number default null) return t_prows pipelined is
@@ -406,7 +415,8 @@ create or replace package body gl_report as
 
     elsif k = 'D' then
       for x in (select e.id, e.entry_date, e.journal_code, e.no, e.descr, e.rate2, e.currency2, e.reverses_id,
-                       l.account_code, a.descr account_descr, l.descr line_descr, l.debit, l.credit, l.debit2, l.credit2
+                       l.account_code, a.descr account_descr, l.descr line_descr, l.debit, l.credit, l.debit2, l.credit2,
+                       l.currency, l.amount_cur, l.rate
                 from gl_entry e join gl_line l on l.entry_id = e.id join gl_account a on a.code = l.account_code
                 where e.company_id = p_company_id and e.year = p_year and e.status = 'P' and e.period between f and t
                   and (jr is null or e.journal_code = jr)
@@ -425,6 +435,7 @@ create or replace package body gl_report as
         end if;
         r := z;
         put('A', null, null, x.account_code, x.account_descr || case when x.line_descr is not null then ' – ' || x.line_descr end);
+        r.fx := fx_text(x.currency, x.amount_cur, x.rate);
         r.n1 := nullif(x.debit, 0); r.n2 := nullif(x.credit, 0);
         r.n3 := case when has2 then nullif(x.debit2, 0) end; r.n4 := case when has2 then nullif(x.credit2, 0) end;
         r.p1 := s1; r.p2 := s2; r.p3 := two(s3); r.p4 := two(s4);
@@ -443,19 +454,20 @@ create or replace package body gl_report as
       -- each account with a balance before or lines in the periods; the balance before, its lines, its sums
       for x in (with sel as (
                   select l.account_code, e.period, e.entry_date, e.journal_code, e.no, e.descr, l.line_no,
-                         l.descr line_descr, l.debit, l.credit, nvl(l.debit2, 0) debit2, nvl(l.credit2, 0) credit2
+                         l.descr line_descr, l.debit, l.credit, nvl(l.debit2, 0) debit2, nvl(l.credit2, 0) credit2,
+                         l.currency, l.amount_cur, l.rate
                   from gl_line l join gl_entry e on e.id = l.entry_id
                   where e.company_id = p_company_id and e.year = p_year and e.status = 'P' and e.period <= t
                     and (acc is null or l.account_code = acc or l.account_code like acc || '.%'
                          or (length(acc) = 1 and substr(l.account_code, 1, 1) = acc)))
                 select account_code, 0 kind, null period, null entry_date, null journal_code, null no, null descr,
                        null line_no, null line_descr, sum(debit - credit) debit, 0 credit,
-                       sum(debit2 - credit2) debit2, 0 credit2
+                       sum(debit2 - credit2) debit2, 0 credit2, null currency, null amount_cur, null rate
                 from sel where period < f group by account_code
                 having sum(debit - credit) <> 0 or sum(debit2 - credit2) <> 0
                 union all
                 select account_code, 1, period, entry_date, journal_code, no, descr, line_no, line_descr,
-                       debit, credit, debit2, credit2
+                       debit, credit, debit2, credit2, currency, amount_cur, rate
                 from sel where period >= f
                 order by 1, 2, 4, 3, 5, 6, 8) loop
         if last_code is null or last_code <> x.account_code then
@@ -478,6 +490,7 @@ create or replace package body gl_report as
         else
           put('A', x.entry_date, x.journal_code || ' ' || x.no, null,
               x.descr || case when x.line_descr is not null and x.line_descr <> x.descr then ' – ' || x.line_descr end);
+          r.fx := fx_text(x.currency, x.amount_cur, x.rate);
           r.n1 := nullif(x.debit, 0); r.n2 := nullif(x.credit, 0);
           r.n4 := case when has2 then nullif(x.debit2, 0) end; r.n5 := case when has2 then nullif(x.credit2, 0) end;
           a1 := a1 + x.debit; a2 := a2 + x.credit; a3 := a3 + x.debit2; a4 := a4 + x.credit2;
@@ -550,8 +563,9 @@ create or replace package body gl_report as
       return case when c2 is not null then w || ' ' || c2 end;
     end;
   begin
-    if key_ in ('FROM_CARRY', 'TO_CARRY', 'PAGE') then
-      return case key_ when 'FROM_CARRY' then 'ΑΠΟ ΜΕΤΑΦΟΡΑ' when 'TO_CARRY' then 'ΣΕ ΜΕΤΑΦΟΡΑ' else 'Σελίδα' end;
+    if key_ in ('FROM_CARRY', 'TO_CARRY', 'PAGE', 'FX') then
+      return case key_ when 'FROM_CARRY' then 'ΑΠΟ ΜΕΤΑΦΟΡΑ' when 'TO_CARRY' then 'ΣΕ ΜΕΤΑΦΟΡΑ' when 'FX' then 'Σε νόμισμα'
+                       else 'Σελίδα' end;
     end if;
     if k in ('B', 'R') then
       return case key_ when 'CODE' then 'Λογ.' when 'DESCR' then 'Περιγραφή'

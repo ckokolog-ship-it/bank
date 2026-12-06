@@ -57,9 +57,16 @@ import java.util.Map;
  *                                                 debit and credit: taken away) (M)
  *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
  *   GET  /api/ledger/currencies                   the currencies of the bank but the base one (a second currency)
+ *   GET  /api/ledger/rate?currency=&day=          the rate of a currency on a day (of 1 €, from the rates of the bank)
+ *   GET  /api/ledger/fx?company=&day=&account=   the balances in the foreign currencies on a day: each account and
+ *                                                 currency, in it and in €, at the rate of the day, the difference
+ *   POST /api/ledger/fx {company_id, day, account}   their exchange differences written (gl_core.fx_differences) (M)
  *   GET  /api/ledger/reports                      where the reports of the ledger open (GL_BALANCE, GL_TRIAL,
  *                                                 GL_DAYBOOK, GL_LEDGER of the Reports Server): the rwservlet of
  *                                                 bk_setting REPORTS_URL and its format (none: not set)
+ *
+ * A line in a foreign currency (lines: {currency, amount_cur, rate}): in the books in € (its debit or credit; none:
+ * the amount / the rate, its side by the sign); the realized exchange differences written by themselves.
  *
  * The second currency of a company (currency2 of companies: its entries again in it, gl_core.set_currency2): an entry
  * its rate2 (of its day, from the rates of the bank; given: that one), each line its debit2 and credit2; the trial
@@ -122,6 +129,46 @@ final class Ledger {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select code, name, decimals from bk_currency where active = 'Y' "
                             + "and code <> bk_core.base_currency order by code");
+                }
+            }
+            case "rate" -> {
+                if (get && p.length == 2) {
+                    String cur = Http.text(new java.util.HashMap<>(q), "currency", true);
+                    Map<String, Object> r = new LinkedHashMap<>();
+                    r.put("currency", cur.toUpperCase());
+                    r.put("rate", Db.row(c, "select gl_core.rate2_of(?, ?) rate from dual", cur,
+                            Http.date(q, "day", LocalDate.now())).get("rate"));
+                    return r;
+                }
+            }
+            case "fx" -> {
+                if (p.length == 2) {
+                    long company;
+                    LocalDate day;
+                    String acc;
+                    Object made = null;
+                    if (get) {
+                        company = Http.id(q.getOrDefault("company", ""));
+                        day = Http.date(q, "day", LocalDate.now());
+                        acc = blank(q.getOrDefault("account", "").trim());
+                    } else {
+                        need(u);
+                        company = required(in, "company_id");
+                        day = Http.dateValue(in, "day");
+                        if (day == null) {
+                            throw new Http.Fail(400, "missing", "day: YYYY-MM-DD");
+                        }
+                        acc = Http.text(in, "account", false);
+                        made = Db.row(c, "select gl_core.fx_differences(?, ?, ?, ?) id from dual", company, day, acc,
+                                u.username()).get("id");
+                    }
+                    Map<String, Object> r = new LinkedHashMap<>();
+                    r.put("day", day.toString());
+                    r.put("made", made);
+                    r.put("rows", Db.rows(c, "select f.account_code, a.descr, f.currency, f.balance_cur, f.balance, "
+                            + "f.rate, f.at_rate, f.diff from table(gl_core.fx_balances(?, ?, ?)) f "
+                            + "join gl_account a on a.code = f.account_code", company, day, acc));
+                    return r;
                 }
             }
             case "reports" -> {
@@ -388,12 +435,14 @@ final class Ledger {
             return;
         }
         if (!(v instanceof List<?> l) || l.stream().anyMatch(x -> !(x instanceof Map))) {
-            throw new Http.Fail(400, "bad_lines", "lines: a list of {account, debit, credit, descr}");
+            throw new Http.Fail(400, "bad_lines", "lines: a list of {account, debit, credit, descr, currency, amount_cur, rate}");
         }
         for (Map<String, Object> line : (List<Map<String, Object>>) l) {
-            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?); end;", id, Http.text(line, "account", true),
-                    Http.decimal(line, "debit", BigDecimal.ZERO), Http.decimal(line, "credit", BigDecimal.ZERO),
-                    Http.text(line, "descr", false));
+            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?); end;", id,
+                    Http.text(line, "account", true), Http.decimal(line, "debit", BigDecimal.ZERO),
+                    Http.decimal(line, "credit", BigDecimal.ZERO), Http.text(line, "descr", false),
+                    Http.text(line, "currency", false), Http.decimal(line, "amount_cur", null),
+                    Http.decimal(line, "rate", null));
         }
     }
 
@@ -404,7 +453,8 @@ final class Ledger {
         }
         Map<String, Object> r = new LinkedHashMap<>(e);
         r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
-                + "l.descr, l.debit2, l.credit2 from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
+                + "l.descr, l.debit2, l.credit2, l.currency, l.amount_cur, l.rate from gl_line l "
+                + "join gl_account a on a.code = l.account_code where l.entry_id = ? "
                 + "order by l.line_no", id));
         return r;
     }
@@ -461,7 +511,8 @@ final class Ledger {
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period < ? and " + UNDER
                 + " group by l.account_code", concat(new Object[] {company, year, from}, under));
         List<Map<String, Object>> lines = Db.rows(c, "select l.account_code, e.id entry_id, e.entry_date, "
-                + "e.journal_code, e.no, e.period, e.descr, l.descr line_descr, l.debit, l.credit, l.debit2, l.credit2 "
+                + "e.journal_code, e.no, e.period, e.descr, l.descr line_descr, l.debit, l.credit, l.debit2, l.credit2, "
+                + "l.currency, l.amount_cur, l.rate "
                 + "from gl_line l join gl_entry e on e.id = l.entry_id "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? and " + UNDER
                 + " order by nlssort(l.account_code, 'NLS_SORT=BINARY'), e.entry_date, e.period, e.journal_code, "
@@ -558,7 +609,8 @@ final class Ledger {
         String journal = blank(q.getOrDefault("journal", "").trim());
         List<Map<String, Object>> rows = Db.rows(c, "select e.id, e.entry_date, e.journal_code, e.no, e.period, "
                 + "e.descr, e.reverses_id, l.line_no, l.account_code, a.descr account_descr, l.descr line_descr, "
-                + "l.debit, l.credit, l.debit2, l.credit2, e.rate2 from gl_entry e join gl_line l on l.entry_id = e.id "
+                + "l.debit, l.credit, l.debit2, l.credit2, l.currency, l.amount_cur, l.rate, e.rate2 "
+                + "from gl_entry e join gl_line l on l.entry_id = e.id "
                 + "join gl_account a on a.code = l.account_code "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? "
                 + "and (? is null or e.journal_code = ?) "
@@ -585,7 +637,7 @@ final class Ledger {
             }
             Map<String, Object> l = new LinkedHashMap<>();
             for (String k : List.of("line_no", "account_code", "account_descr", "line_descr", "debit", "credit",
-                    "debit2", "credit2")) {
+                    "debit2", "credit2", "currency", "amount_cur", "rate")) {
                 l.put(k, x.get(k));
             }
             @SuppressWarnings("unchecked")

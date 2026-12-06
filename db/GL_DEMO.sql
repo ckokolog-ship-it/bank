@@ -3,8 +3,10 @@
 -- expenses, receipts from customers, payments to suppliers, rent, electricity, telephone, fees of the bank, cash;
 -- some drafts in its last month and one reversal. Then each employer of the payroll gets a company (if it has
 -- none), its year opened, its paid runs into its books. All through GL_CORE (its rules as always), GL_CHECK after.
--- Its second currency USD (the rates of the bank). Names and numbers made up. Again: the company of the demo is
--- not filled a second time; the payroll only what is missing.
+-- Its purchases from abroad in USD and its sales abroad in GBP, at the rates of the bank, most of them paid later at
+-- the rate of that day (the exchange differences by themselves); its second currency none (that of a company, not
+-- used: taken away, if the demo of before set it). Names and numbers made up. Again: the company of the demo is not
+-- filled a second time (its lines in foreign currencies only when it has none); the payroll only what is missing.
 --
 --   NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@BK_DB @GL_DEMO.sql        (after PY_DEMO.sql, for the payroll)
 set serveroutput on size unlimited
@@ -16,6 +18,7 @@ declare
   e      number;
   n      number;
   made   number := 0;
+  fxp    number;
   drafts number := 0;
   day_   date;
   net    number;
@@ -72,12 +75,12 @@ begin
     co := gl_core.new_company('Εμπορική Δοκιμής (lab)', '999999990');
   end if;
   gl_core.open_year(co, y);
-  -- its second currency: the dollar (its entries, if any, again in it)
-  select count(*) into n from gl_company where id = co and currency2 is null;
+  -- no second currency (the demo of before set USD): its columns empty
+  select count(*) into n from gl_company where id = co and currency2 is not null;
   if n > 0 then
     begin
-      gl_core.set_currency2(co, 'USD');
-      dbms_output.put_line('== Εμπορική Δοκιμής (lab): δεύτερο νόμισμα USD');
+      gl_core.set_currency2(co, null);
+      dbms_output.put_line('== Εμπορική Δοκιμής (lab): χωρίς δεύτερο νόμισμα');
     exception
       when others then
         dbms_output.put_line('   δεύτερο νόμισμα: ' || sqlerrm);
@@ -165,6 +168,58 @@ begin
     made := made + 1;
     dbms_output.put_line('== Εμπορική Δοκιμής (lab): ' || made || ' άρθρα καταχωρημένα (ένας αντιλογισμός), '
                          || drafts || ' πρόχειρα, από 01/01 έως ' || to_char(d, 'DD/MM/YYYY'));
+  end if;
+
+  -- the foreign currencies: purchases from abroad in USD, sales abroad in GBP; most of them paid some weeks later at
+  -- the rate of that day (its exchange difference by itself), the rest open (valued at the closing)
+  select count(*) into n from gl_line l join gl_entry x on x.id = l.entry_id where x.company_id = co and l.currency is not null;
+  if n = 0 then
+    begin
+      n := 0;
+      for m in 1 .. extract(month from d) loop
+        for k in 1 .. 2 loop
+          continue when k = 2 and mod(m, 2) = 0;
+          net := amount(1500, 7000);
+          day_ := a_day(m);
+          if k = 1 then
+            e := gl_core.new_entry(co, 'PUR', day_, 'Τιμολόγιο αγοράς εμπορευμάτων · Supplier Overseas (lab)', null, 'demo');
+            gl_core.add_line(e, '50.01', null, null, null, null, null, 'USD', -net);
+            select credit into vat from gl_line where entry_id = e and line_no = 1;
+            gl_core.add_line(e, '20.01', vat, 0);
+          else
+            e := gl_core.new_entry(co, 'SAL', day_, 'Τιμολόγιο πώλησης εμπορευμάτων · Customer Abroad (lab)', null, 'demo');
+            gl_core.add_line(e, '30.01', null, null, null, null, null, 'GBP', net);
+            select debit into vat from gl_line where entry_id = e and line_no = 1;
+            gl_core.add_line(e, '70.00.00', 0, vat);
+          end if;
+          gl_core.post(e, 'demo');
+          n := n + 1;
+          -- paid (received) 3-6 weeks later, if by the open day
+          day_ := day_ + trunc(dbms_random.value(21, 43));
+          if day_ <= d then
+            if k = 1 then
+              e := gl_core.new_entry(co, 'BNK', day_, 'Πληρωμή σε Supplier Overseas (lab)', null, 'demo');
+              gl_core.add_line(e, '50.01', null, null, null, null, null, 'USD', net);
+              select debit into vat from gl_line where entry_id = e and line_no = 1;
+              gl_core.add_line(e, '38.03.00', 0, vat);
+            else
+              e := gl_core.new_entry(co, 'BNK', day_, 'Είσπραξη από Customer Abroad (lab)', null, 'demo');
+              gl_core.add_line(e, '30.01', null, null, null, null, null, 'GBP', -net);
+              select credit into vat from gl_line where entry_id = e and line_no = 1;
+              gl_core.add_line(e, '38.03.00', vat, 0);
+            end if;
+            gl_core.post(e, 'demo');
+            n := n + 1;
+          end if;
+        end loop;
+      end loop;
+      select count(*) into fxp from gl_entry where company_id = co and source like 'FXP:%';
+      dbms_output.put_line('== Εμπορική Δοκιμής (lab): ' || n || ' άρθρα σε USD και GBP, ' || fxp
+                           || ' με συναλλαγματική διαφορά');
+    exception
+      when others then
+        dbms_output.put_line('   ξένα νομίσματα: ' || sqlerrm);
+    end;
   end if;
 
   -- the payroll: each employer its company, its paid runs into its books

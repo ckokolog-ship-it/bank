@@ -13,6 +13,11 @@
 --     its periods closed; undone (reopen_year) by reversals, the next year not closed
 --   * the second currency of a company: each entry its rate of its day, each line in it too; its debits equal to
 --     its credits in it as well (the rounding on its largest line, when posted)
+--   * a line in a foreign currency (paid in it): its currency, its amount in it, its rate (of the day from the bank,
+--     or given); in the books in the base currency (its amount / its rate, or given). The exchange differences
+--     (81.00.00 a loss, 81.02.00 a gain) by themselves: when an entry brings the balance of an account in a currency
+--     to zero (realized: source FXP:<entry>), at a day asked (fx_differences: the balances in the currencies at the
+--     rate of that day) and at the closing of a year (its step FX); only the accounts of the groups 0-5
 create or replace package gl_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- the parent of a code (null: a group), its level (1 a group, 2 an account, 3 ...)
@@ -41,8 +46,11 @@ create or replace package gl_core as
   procedure set_entry(p_id number, p_date date, p_descr varchar2, p_period number default null,
                       p_rate2 number default null);
   -- (in the second currency: its amount at the rate of the entry, or p_debit2 / p_credit2)
+  -- (in a foreign currency p_currency: its amount in it p_amount_cur, above 0 a debit, below a credit; its rate
+  -- p_rate, none: of the day of the entry; in the base currency p_debit / p_credit, none: the amount / the rate)
   procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
-                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null);
+                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
+                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null);
   procedure post(p_id number, p_user varchar2 default null);
   procedure remove_entry(p_id number);
   -- a reversal of a posted entry: a new one, posted, on a day (none: that of the entry)
@@ -69,7 +77,10 @@ create or replace package gl_core as
   --   3  80 and 81-85 to the results of the year (86.99.00)
   --   4  86 to the results to be distributed (88.00.00)
   --   5  88 to the balance carried forward: a profit to 42.00.00, a loss to 42.01.00
-  --   B  the balance sheet of the closing: each account of the groups 0-5 to zero, against 89.01
+  --   B  the balance sheet of the closing: each account of the groups 0-5 to zero, against 89.01 (a balance in a
+  --      foreign currency with it, the opening again)
+  -- before them FX: the exchange differences of the balances in the foreign currencies at the rates of 31/12
+  -- (journal GEN, period 13; fx_differences)
   -- then the next year opened, its opening (journal OPN, 1/1, period 0, source OPEN:<year+1>): the same accounts
   -- again, against 89.00; the periods of the year closed. No drafts in the year; the year before closed first
   -- (when it has entries). The entries made.
@@ -87,10 +98,32 @@ create or replace package gl_core as
   -- the second currency of a company (none: null): its entries again in it, each at the rate of its day (a
   -- reversal as what it reverses); not with a year closed (its closing carries what it was)
   procedure set_currency2(p_company_id number, p_currency varchar2);
+
+  -- the balances of the accounts (0-5) in the foreign currencies on a day (of its year): each account and currency,
+  -- its balance in it (debit - credit), in the base currency, the rate of the day, at it, the difference
+  type t_fx is record (
+    account_code varchar2(30),
+    currency     varchar2(3),
+    balance_cur  number,
+    balance      number,
+    rate         number,
+    at_rate      number,
+    diff         number);
+  type t_fxs is table of t_fx;
+  -- (p_entry_id: only those of its lines at zero in the currency, the realized differences of it)
+  function fx_balances(p_company_id number, p_day date, p_account varchar2 default null,
+                       p_entry_id number default null) return t_fxs pipelined;
+  -- their differences written (journal GEN, that day; source FX:<day>): the entry, or null (none)
+  function fx_differences(p_company_id number, p_day date, p_account varchar2 default null,
+                          p_user varchar2 default null) return number;
 end gl_core;
 /
 
 create or replace package body gl_core as
+  function next_source(p_company_id number, p_source varchar2) return varchar2;
+  function fx_write(p_company_id number, p_day date, p_account varchar2, p_entry_id number, p_source varchar2,
+                    p_descr varchar2, p_period number, p_user varchar2) return number;
+
   procedure fail(p_no pls_integer, p_text varchar2) is
   begin
     raise_application_error(-20400 - p_no, 'GL-' || to_char(400 + p_no) || ': ' || p_text);
@@ -399,12 +432,16 @@ create or replace package body gl_core as
   end;
 
   procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
-                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null) is
+                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
+                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null) is
     e gl_entry%rowtype := draft(p_entry_id);
     d number := round(nvl(p_debit, 0), 2);
     c number := round(nvl(p_credit, 0), 2);
     n number;
     dec2 number := decimals2(e.currency2);
+    cur varchar2(3) := upper(trim(p_currency));
+    amt number;
+    rt number;
   begin
     select count(*) into n from gl_account where code = trim(p_account);
     if n = 0 then
@@ -413,6 +450,31 @@ create or replace package body gl_core as
     if postable(trim(p_account)) = 'N' then
       fail(51, 'Ο λογαριασμός ' || trim(p_account) || ' δεν κινείται (έχει αναλυτικούς ή είναι ανενεργός)');
     end if;
+    if cur = bk_core.base_currency then
+      cur := null;
+    end if;
+    if cur is not null then
+      select count(*) into n from bk_currency where code = cur;
+      if n = 0 then
+        fail(87, 'Δεν υπάρχει νόμισμα ' || cur);
+      end if;
+      if p_amount_cur is null then
+        fail(86, 'Γραμμή σε ' || cur || ': το ποσό σε ' || cur);
+      end if;
+      if p_rate <= 0 then
+        fail(81, 'Ισοτιμία: θετικός αριθμός');
+      end if;
+      rt := nvl(p_rate, rate2_of(cur, e.entry_date));
+      amt := round(abs(p_amount_cur), decimals2(cur));
+      if d = 0 and c = 0 then
+        -- (in the base currency: its amount at its rate, on the side of its sign)
+        if p_amount_cur > 0 then
+          d := round(amt / rt, 2);
+        else
+          c := round(amt / rt, 2);
+        end if;
+      end if;
+    end if;
     if d < 0 or c < 0 then
       fail(52, 'Χρέωση και πίστωση: όχι αρνητικά (αντίστροφα: στην άλλη στήλη)');
     end if;
@@ -420,10 +482,11 @@ create or replace package body gl_core as
       fail(53, 'Κάθε γραμμή: χρέωση ή πίστωση, μία από τις δύο');
     end if;
     select nvl(max(line_no), 0) + 1 into n from gl_line where entry_id = p_entry_id;
-    insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2)
+    insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate)
     values (p_entry_id, n, trim(p_account), d, c, p_descr,
             case when e.currency2 is not null then round(nvl(p_debit2, d * e.rate2), dec2) end,
-            case when e.currency2 is not null then round(nvl(p_credit2, c * e.rate2), dec2) end);
+            case when e.currency2 is not null then round(nvl(p_credit2, c * e.rate2), dec2) end,
+            cur, amt, rt);
   end;
 
   -- the second currency of an entry: its debits equal to its credits (the rounding of its lines on the largest one
@@ -486,6 +549,16 @@ create or replace package body gl_core as
     update gl_entry set status = 'P', no = no_, posted_at = systimestamp,
                         posted_by = nvl(p_user, sys_context('userenv', 'client_identifier'))
     where id = p_id;
+    -- the realized exchange differences: an account of it in a currency at zero in it (not of a reversal, nor of
+    -- an entry of differences or of the closing)
+    if e.reverses_id is null and nvl(e.source, '-') not like 'FX%' and nvl(e.source, '-') not like 'CLOSE:%'
+       and nvl(e.source, '-') not like 'OPEN:%' then
+      select count(*) into n from gl_line where entry_id = p_id and currency is not null;
+      if n > 0 then
+        n := fx_write(e.company_id, e.entry_date, null, p_id, next_source(e.company_id, 'FXP:' || p_id),
+                      'Συναλλαγματικές διαφορές από το άρθρο ' || e.journal_code || '/' || no_, e.period, p_user);
+      end if;
+    end if;
   end;
 
   procedure remove_entry(p_id number) is
@@ -522,13 +595,20 @@ create or replace package body gl_core as
                      case when p_date is null or p_date = e.entry_date then e.period end, p_user);
     -- (in the second currency as it was: its rate, its amounts)
     update gl_entry set reverses_id = p_id, currency2 = e.currency2, rate2 = e.rate2 where id = id_;
-    for l in (select account_code, debit, credit, descr, debit2, credit2 from gl_line where entry_id = p_id
-              order by line_no) loop
-      insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2)
-      select id_, nvl(max(line_no), 0) + 1, l.account_code, l.credit, l.debit, l.descr, l.credit2, l.debit2
+    for l in (select account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate from gl_line
+              where entry_id = p_id order by line_no) loop
+      insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2, currency, amount_cur,
+                           rate)
+      select id_, nvl(max(line_no), 0) + 1, l.account_code, l.credit, l.debit, l.descr, l.credit2, l.debit2, l.currency,
+             l.amount_cur, l.rate
       from gl_line where entry_id = id_;
     end loop;
     post(id_, p_user);
+    -- (its realized exchange differences with it)
+    n := source_entry(e.company_id, 'FXP:' || p_id);
+    if n is not null then
+      n := reverse(n, p_date, p_user);
+    end if;
     return id_;
   end;
   procedure set_company(p_id number, p_name varchar2, p_afm varchar2, p_employer_id number default null) is
@@ -731,26 +811,30 @@ create or replace package body gl_core as
     c number := 0;
     d2 number := 0;
     c2 number := 0;
+    cur varchar2(3);
   begin
-    -- (in the second currency: the balance of each one as it is, not at a rate again)
-    for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal,
-                     nvl(sum(l.debit2), 0) - nvl(sum(l.credit2), 0) bal2
+    -- (in the second currency: the balance of each one as it is, not at a rate again; in a foreign currency: its
+    -- balance in it with it, each currency a line, when on the same side as the one in the base currency)
+    for a in (select l.account_code code, l.currency cur, sum(l.debit) - sum(l.credit) bal,
+                     nvl(sum(l.debit2), 0) - nvl(sum(l.credit2), 0) bal2,
+                     nvl(sum(case when l.debit > 0 then l.amount_cur else -l.amount_cur end), 0) fbal
               from gl_line l join gl_entry x on x.id = l.entry_id
               where x.company_id = p_company_id and x.year = p_year and x.status = 'P' and l.account_code <> p_target
                 and exists (select 1 from table(p_prefixes) p where l.account_code like p.column_value || '%')
-              group by l.account_code
+              group by l.account_code, l.currency
               having sum(l.debit) - sum(l.credit) <> 0
-              order by nlssort(l.account_code, 'NLS_SORT=BINARY')) loop
+              order by nlssort(l.account_code, 'NLS_SORT=BINARY'), l.currency nulls first) loop
       if e is null then
         e := new_entry(p_company_id, 'CLS', to_date(p_year || '-12-31', 'YYYY-MM-DD'), p_descr, 13, p_user,
                        next_source(p_company_id, 'CLOSE:' || p_year || ':' || p_step));
       end if;
+      cur := case when a.cur is not null and sign(a.fbal) = sign(a.bal) then a.cur end;
       if a.bal > 0 then
-        add_line(e, a.code, 0, a.bal, null, 0, a.bal2);
+        add_line(e, a.code, 0, a.bal, null, 0, a.bal2, cur, -a.fbal, case when cur is not null then round(a.fbal / a.bal, 8) end);
         c := c + a.bal;
         c2 := c2 + a.bal2;
       else
-        add_line(e, a.code, -a.bal, 0, null, -a.bal2, 0);
+        add_line(e, a.code, -a.bal, 0, null, -a.bal2, 0, cur, -a.fbal, case when cur is not null then round(a.fbal / a.bal, 8) end);
         d := d - a.bal;
         d2 := d2 - a.bal2;
       end if;
@@ -811,6 +895,13 @@ create or replace package body gl_core as
       and e.reverses_id is null and not exists (select 1 from gl_entry r where r.reverses_id = e.id);
     if n > 0 then
       fail(74, 'Η χρήση ' || (p_year + 1) || ' έχει ήδη ' || n || ' άρθρα ανοίγματος (περίοδος 0): αντιλογισμός πρώτα');
+    end if;
+
+    -- FX: the balances in the foreign currencies at the rates of the end of the year
+    if fx_write(p_company_id, to_date(p_year || '-12-31', 'YYYY-MM-DD'), null, null,
+                next_source(p_company_id, 'CLOSE:' || p_year || ':FX'),
+                'Συναλλαγματικές διαφορές αποτίμησης 31/12/' || p_year, 13, p_user) is not null then
+      made := made + 1;
     end if;
 
     -- 1: the cost of the goods sold (with the stock of the end)
@@ -890,9 +981,10 @@ create or replace package body gl_core as
     n := new_entry(p_company_id, 'OPN', to_date((p_year + 1) || '-01-01', 'YYYY-MM-DD'),
                    'Ισολογισμός ανοίγματος χρήσης ' || (p_year + 1), 0, p_user,
                    next_source(p_company_id, 'OPEN:' || (p_year + 1)));
-    for l in (select account_code, debit, credit, nvl(debit2, 0) debit2, nvl(credit2, 0) credit2 from gl_line
+    for l in (select account_code, debit, credit, nvl(debit2, 0) debit2, nvl(credit2, 0) credit2, currency, amount_cur,
+                     rate from gl_line
               where entry_id = e and account_code <> '89.01' order by line_no) loop
-      add_line(n, l.account_code, l.credit, l.debit, null, l.credit2, l.debit2);
+      add_line(n, l.account_code, l.credit, l.debit, null, l.credit2, l.debit2, l.currency, l.amount_cur, l.rate);
       d := d + l.credit;
       c := c + l.debit;
       d2 := d2 + l.credit2;
@@ -912,7 +1004,7 @@ create or replace package body gl_core as
   end;
 
   function reopen_year(p_company_id number, p_year number, p_user varchar2 default null) return number is
-    steps constant sys.odcivarchar2list := sys.odcivarchar2list('B', '5', '4', '3', '2', '1');
+    steps constant sys.odcivarchar2list := sys.odcivarchar2list('B', '5', '4', '3', '2', '1', 'FX');
     e number;
     made number := 0;
   begin
@@ -981,6 +1073,79 @@ create or replace package body gl_core as
         even2(e.id);
       end if;
     end loop;
+  end;
+  function fx_balances(p_company_id number, p_day date, p_account varchar2 default null,
+                       p_entry_id number default null) return t_fxs pipelined is
+    r t_fx;
+    acc varchar2(30) := trim(p_account);
+  begin
+    for x in (select l.account_code, l.currency,
+                     sum(case when l.debit > 0 then l.amount_cur else -l.amount_cur end) f, sum(l.debit - l.credit) b
+              from gl_line l join gl_entry e on e.id = l.entry_id
+              where e.company_id = p_company_id and e.year = extract(year from p_day) and e.status = 'P'
+                and e.entry_date <= trunc(p_day) and l.currency is not null
+                and substr(l.account_code, 1, 1) between '0' and '5'
+                and (acc is null or l.account_code = acc or l.account_code like acc || '.%'
+                     or (length(acc) = 1 and substr(l.account_code, 1, 1) = acc))
+                and (p_entry_id is null
+                     or (l.account_code, l.currency) in (select account_code, currency from gl_line
+                                                         where entry_id = p_entry_id and currency is not null))
+              group by l.account_code, l.currency
+              order by nlssort(l.account_code, 'NLS_SORT=BINARY'), l.currency) loop
+      if p_entry_id is null or x.f = 0 then
+        r.account_code := x.account_code;
+        r.currency := x.currency;
+        r.balance_cur := x.f;
+        r.balance := x.b;
+        r.rate := rate2_of(x.currency, p_day);
+        r.at_rate := round(x.f / r.rate, 2);
+        r.diff := r.at_rate - x.b;
+        pipe row (r);
+      end if;
+    end loop;
+    return;
+  end;
+
+  -- the exchange differences of the balances (all, or those of an entry at zero) written: each account in its
+  -- currency (an amount 0 in it), the gains on 81.02.00, the losses on 81.00.00; the entry posted, or null
+  function fx_write(p_company_id number, p_day date, p_account varchar2, p_entry_id number, p_source varchar2,
+                    p_descr varchar2, p_period number, p_user varchar2) return number is
+    e number;
+    gain number := 0;
+    loss number := 0;
+  begin
+    for r in (select * from table(fx_balances(p_company_id, p_day, p_account, p_entry_id)) where diff <> 0) loop
+      if e is null then
+        e := new_entry(p_company_id, 'GEN', p_day, p_descr, p_period, p_user, p_source);
+      end if;
+      if r.diff > 0 then
+        add_line(e, r.account_code, r.diff, 0, 'Συναλλαγματική διαφορά ' || r.currency, null, null, r.currency, 0, r.rate);
+        gain := gain + r.diff;
+      else
+        add_line(e, r.account_code, 0, -r.diff, 'Συναλλαγματική διαφορά ' || r.currency, null, null, r.currency, 0, r.rate);
+        loss := loss - r.diff;
+      end if;
+    end loop;
+    if e is null then
+      return null;
+    end if;
+    if gain > 0 then
+      add_line(e, '81.02.00', 0, gain);
+    end if;
+    if loss > 0 then
+      add_line(e, '81.00.00', loss, 0);
+    end if;
+    post(e, p_user);
+    return e;
+  end;
+
+  function fx_differences(p_company_id number, p_day date, p_account varchar2 default null,
+                          p_user varchar2 default null) return number is
+  begin
+    company_ok(p_company_id);
+    return fx_write(p_company_id, trunc(p_day), p_account, null,
+                    next_source(p_company_id, 'FX:' || to_char(p_day, 'YYYY-MM-DD')),
+                    'Συναλλαγματικές διαφορές αποτίμησης ' || to_char(p_day, 'DD/MM/YYYY'), null, p_user);
   end;
 end gl_core;
 /

@@ -11,7 +11,7 @@
     <userParameter name="P_LEVEL" datatype="number" width="2"/>
     <dataSource name="Q_ROWS">
       <select>
-      <![CDATA[select seq, style, ldate, doc, code, case when style in ('A', 'O') then descr end descr, case when style not in ('A', 'O') then descr end descr_b, n1, n2, n3, n4, n5, n6, n7, n8, p1, p2, p3, p4, c1, c2, c3, c4
+      <![CDATA[select seq, style, ldate, doc, code, case when style in ('A', 'O') then descr end descr, case when style not in ('A', 'O') then descr end descr_b, fx, n1, n2, n3, n4, n5, n6, n7, n8, p1, p2, p3, p4, c1, c2, c3, c4
 from table(gl_report.print_rows(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, :P_JOURNAL, :P_LEVEL))
 order by seq]]>
       </select>
@@ -37,53 +37,56 @@ order by seq]]>
         <dataItem name="DESCR_B" datatype="vchar2" columnOrder="17" width="300" defaultLabel="Descr_B">
           <dataDescriptor expression="descr_b" descriptiveExpression="DESCR_B" order="7" width="300"/>
         </dataItem>
-        <dataItem name="N1" datatype="number" columnOrder="18" width="22" defaultLabel="N1">
-          <dataDescriptor expression="n1" descriptiveExpression="N1" order="8" width="22"/>
+        <dataItem name="FX" datatype="vchar2" columnOrder="18" width="60" defaultLabel="Fx">
+          <dataDescriptor expression="fx" descriptiveExpression="FX" order="8" width="60"/>
         </dataItem>
-        <dataItem name="N2" datatype="number" columnOrder="19" width="22" defaultLabel="N2">
-          <dataDescriptor expression="n2" descriptiveExpression="N2" order="9" width="22"/>
+        <dataItem name="N1" datatype="number" columnOrder="19" width="22" defaultLabel="N1">
+          <dataDescriptor expression="n1" descriptiveExpression="N1" order="9" width="22"/>
         </dataItem>
-        <dataItem name="N3" datatype="number" columnOrder="20" width="22" defaultLabel="N3">
-          <dataDescriptor expression="n3" descriptiveExpression="N3" order="10" width="22"/>
+        <dataItem name="N2" datatype="number" columnOrder="20" width="22" defaultLabel="N2">
+          <dataDescriptor expression="n2" descriptiveExpression="N2" order="10" width="22"/>
         </dataItem>
-        <dataItem name="N4" datatype="number" columnOrder="21" width="22" defaultLabel="N4">
-          <dataDescriptor expression="n4" descriptiveExpression="N4" order="11" width="22"/>
+        <dataItem name="N3" datatype="number" columnOrder="21" width="22" defaultLabel="N3">
+          <dataDescriptor expression="n3" descriptiveExpression="N3" order="11" width="22"/>
         </dataItem>
-        <dataItem name="N5" datatype="number" columnOrder="22" width="22" defaultLabel="N5">
-          <dataDescriptor expression="n5" descriptiveExpression="N5" order="12" width="22"/>
+        <dataItem name="N4" datatype="number" columnOrder="22" width="22" defaultLabel="N4">
+          <dataDescriptor expression="n4" descriptiveExpression="N4" order="12" width="22"/>
         </dataItem>
-        <dataItem name="N6" datatype="number" columnOrder="23" width="22" defaultLabel="N6">
-          <dataDescriptor expression="n6" descriptiveExpression="N6" order="13" width="22"/>
+        <dataItem name="N5" datatype="number" columnOrder="23" width="22" defaultLabel="N5">
+          <dataDescriptor expression="n5" descriptiveExpression="N5" order="13" width="22"/>
         </dataItem>
-        <dataItem name="N7" datatype="number" columnOrder="24" width="22" defaultLabel="N7">
-          <dataDescriptor expression="n7" descriptiveExpression="N7" order="14" width="22"/>
+        <dataItem name="N6" datatype="number" columnOrder="24" width="22" defaultLabel="N6">
+          <dataDescriptor expression="n6" descriptiveExpression="N6" order="14" width="22"/>
         </dataItem>
-        <dataItem name="N8" datatype="number" columnOrder="25" width="22" defaultLabel="N8">
-          <dataDescriptor expression="n8" descriptiveExpression="N8" order="15" width="22"/>
+        <dataItem name="N7" datatype="number" columnOrder="25" width="22" defaultLabel="N7">
+          <dataDescriptor expression="n7" descriptiveExpression="N7" order="15" width="22"/>
         </dataItem>
-        <dataItem name="P1" datatype="number" columnOrder="26" width="22" defaultLabel="P1">
-          <dataDescriptor expression="p1" descriptiveExpression="P1" order="16" width="22"/>
+        <dataItem name="N8" datatype="number" columnOrder="26" width="22" defaultLabel="N8">
+          <dataDescriptor expression="n8" descriptiveExpression="N8" order="16" width="22"/>
         </dataItem>
-        <dataItem name="P2" datatype="number" columnOrder="27" width="22" defaultLabel="P2">
-          <dataDescriptor expression="p2" descriptiveExpression="P2" order="17" width="22"/>
+        <dataItem name="P1" datatype="number" columnOrder="27" width="22" defaultLabel="P1">
+          <dataDescriptor expression="p1" descriptiveExpression="P1" order="17" width="22"/>
         </dataItem>
-        <dataItem name="P3" datatype="number" columnOrder="28" width="22" defaultLabel="P3">
-          <dataDescriptor expression="p3" descriptiveExpression="P3" order="18" width="22"/>
+        <dataItem name="P2" datatype="number" columnOrder="28" width="22" defaultLabel="P2">
+          <dataDescriptor expression="p2" descriptiveExpression="P2" order="18" width="22"/>
         </dataItem>
-        <dataItem name="P4" datatype="number" columnOrder="29" width="22" defaultLabel="P4">
-          <dataDescriptor expression="p4" descriptiveExpression="P4" order="19" width="22"/>
+        <dataItem name="P3" datatype="number" columnOrder="29" width="22" defaultLabel="P3">
+          <dataDescriptor expression="p3" descriptiveExpression="P3" order="19" width="22"/>
         </dataItem>
-        <dataItem name="C1" datatype="number" columnOrder="30" width="22" defaultLabel="C1">
-          <dataDescriptor expression="c1" descriptiveExpression="C1" order="20" width="22"/>
+        <dataItem name="P4" datatype="number" columnOrder="30" width="22" defaultLabel="P4">
+          <dataDescriptor expression="p4" descriptiveExpression="P4" order="20" width="22"/>
         </dataItem>
-        <dataItem name="C2" datatype="number" columnOrder="31" width="22" defaultLabel="C2">
-          <dataDescriptor expression="c2" descriptiveExpression="C2" order="21" width="22"/>
+        <dataItem name="C1" datatype="number" columnOrder="31" width="22" defaultLabel="C1">
+          <dataDescriptor expression="c1" descriptiveExpression="C1" order="21" width="22"/>
         </dataItem>
-        <dataItem name="C3" datatype="number" columnOrder="32" width="22" defaultLabel="C3">
-          <dataDescriptor expression="c3" descriptiveExpression="C3" order="22" width="22"/>
+        <dataItem name="C2" datatype="number" columnOrder="32" width="22" defaultLabel="C2">
+          <dataDescriptor expression="c2" descriptiveExpression="C2" order="22" width="22"/>
         </dataItem>
-        <dataItem name="C4" datatype="number" columnOrder="33" width="22" defaultLabel="C4">
-          <dataDescriptor expression="c4" descriptiveExpression="C4" order="23" width="22"/>
+        <dataItem name="C3" datatype="number" columnOrder="33" width="22" defaultLabel="C3">
+          <dataDescriptor expression="c3" descriptiveExpression="C3" order="23" width="22"/>
+        </dataItem>
+        <dataItem name="C4" datatype="number" columnOrder="34" width="22" defaultLabel="C4">
+          <dataDescriptor expression="c4" descriptiveExpression="C4" order="24" width="22"/>
         </dataItem>
       </group>
     </dataSource>
@@ -101,6 +104,7 @@ order by seq]]>
     <formula name="CF_L_DOC" source="cf_l_docformula" datatype="character" width="100"/>
     <formula name="CF_L_CODE" source="cf_l_codeformula" datatype="character" width="100"/>
     <formula name="CF_L_DESCR" source="cf_l_descrformula" datatype="character" width="100"/>
+    <formula name="CF_L_FX" source="cf_l_fxformula" datatype="character" width="100"/>
     <formula name="CF_L_N1" source="cf_l_n1formula" datatype="character" width="100"/>
     <formula name="CF_L_N2" source="cf_l_n2formula" datatype="character" width="100"/>
     <formula name="CF_L_N3" source="cf_l_n3formula" datatype="character" width="100"/>
@@ -133,11 +137,15 @@ order by seq]]>
           </field>
           <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="7"/>
-            <geometryInfo x="2.34000" y="0.00000" width="3.70000" height="0.17000"/>
+            <geometryInfo x="2.34000" y="0.00000" width="2.30000" height="0.17000"/>
           </field>
           <field name="F_DESCR_B" source="DESCR_B" minWidowLines="1" spacing="0" alignment="start">
             <font face="Helvetica" size="7" bold="yes"/>
-            <geometryInfo x="2.34000" y="0.00000" width="3.70000" height="0.17000"/>
+            <geometryInfo x="2.34000" y="0.00000" width="2.30000" height="0.17000"/>
+          </field>
+          <field name="F_FX" source="FX" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="4.67000" y="0.00000" width="1.37000" height="0.17000"/>
           </field>
           <field name="F_N1" source="N1" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
             <font face="Helvetica" size="7"/>
@@ -189,7 +197,11 @@ order by seq]]>
         </field>
         <field name="F_H_DESCR" source="CF_L_DESCR" minWidowLines="1" spacing="0" alignment="start">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="2.74000" y="0.88000" width="3.70000" height="0.17000"/>
+          <geometryInfo x="2.74000" y="0.88000" width="2.30000" height="0.17000"/>
+        </field>
+        <field name="F_H_FX" source="CF_L_FX" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="5.07000" y="0.88000" width="1.37000" height="0.17000"/>
         </field>
         <field name="F_H_N1" source="CF_L_N1" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
@@ -209,7 +221,7 @@ order by seq]]>
         </field>
         <field name="F_FROM" source="CF_L_FROM_CARRY" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="2.74000" y="1.10000" width="3.70000" height="0.17000"/>
+          <geometryInfo x="2.74000" y="1.10000" width="2.30000" height="0.17000"/>
         </field>
         <field name="F_PF_N1" source="CS_PF_N1" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
           <font face="Helvetica" size="8" bold="yes"/>
@@ -229,7 +241,7 @@ order by seq]]>
         </field>
         <field name="F_TO" source="CF_L_TO_CARRY" minWidowLines="1" spacing="0" alignment="end">
           <font face="Helvetica" size="8" bold="yes"/>
-          <geometryInfo x="2.74000" y="7.82000" width="3.70000" height="0.17000"/>
+          <geometryInfo x="2.74000" y="7.82000" width="2.30000" height="0.17000"/>
         </field>
         <field name="F_PL_N1" source="CS_PL_N1" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
           <font face="Helvetica" size="8" bold="yes"/>
@@ -296,6 +308,14 @@ end;]]>
       <![CDATA[function cf_l_descrformula return Char is
 begin
   return gl_report.label('DESCR', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_fxformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_fxformula return Char is
+begin
+  return gl_report.label('FX', :P_KIND, :P_COMPANY, :P_YEAR);
 end;]]>
       </textSource>
     </function>
