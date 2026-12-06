@@ -148,6 +148,7 @@ table.ledger tr.carry td { color: var(--muted); font-style: italic; }
 table.ledger { table-layout: fixed; min-width: 640px; }
 table.ledger th:nth-child(1) { width: 110px; } table.ledger th:nth-child(2) { width: 100px; }
 table.ledger th:nth-child(n+4) { width: 130px; }
+table.ledger.two th:nth-child(n+4) { width: 108px; }
 table.daybook tr.entry-head td { background: var(--row); border-top: 2px solid var(--line); }
 table.ledger td:nth-child(-n+2), table.daybook td:nth-child(-n+2) { white-space: nowrap; }
 table.trial td { white-space: nowrap; }

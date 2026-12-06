@@ -87,7 +87,7 @@ def test_installed_and_uninstalled():
     i = read('INSTALL.sql')
     assert i.index('@PY_BASE.sql') < i.index('@GL_TABLES.sql') < i.index('@GL_CORE.sql') < i.index('@GL_REPORT.sql') \
         < i.index('@GL_BASE.sql') < i.index('@&auth_file')
-    assert "where name in ('GL_CORE', 'GL_REPORT') and attribute = 'ERROR'" in i
+    assert "where name in ('GL_CORE', 'GL_REPORT', 'GL_ENTRY_POSTED', 'GL_LINE_POSTED')" in i
     u = read('UNINSTALL.sql')
     for t in ('gl_line', 'gl_entry', 'gl_counter', 'gl_period', 'gl_journal', 'gl_account', 'gl_company'):
         assert 'drop table if exists %s purge;' % t in u, t
@@ -106,7 +106,8 @@ def test_installed_and_uninstalled():
     for f in ('function new_company(', 'procedure new_account(', 'procedure set_account(', 'procedure new_journal(',
               'procedure open_year(', 'procedure set_period(', 'function new_entry(', 'procedure set_entry(',
               'procedure add_line(', 'procedure post(', 'procedure remove_entry(', 'function reverse(',
-              'function close_year(', 'function reopen_year(', 'function year_closed('):
+              'function close_year(', 'function reopen_year(', 'function year_closed(', 'function rate2_of(',
+              'procedure set_currency2('):
         assert c.count(f) == 2, f          # (in the spec and in the body)
     assert "raise_application_error(-20400 - p_no, 'GL-' || to_char(400 + p_no) || ': ' || p_text);" in c
 
@@ -121,7 +122,8 @@ def test_the_rest_of_the_ledger():
                  'gl_core.open_year', 'gl_core.set_period', 'gl_core.new_entry', 'gl_core.set_entry',
                  'gl_core.add_line', 'gl_core.post', 'gl_core.remove_entry', 'gl_core.reverse', 'from gl_check',
                  'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {', 'gl_core.close_year',
-                 'gl_core.reopen_year', 'from gl_year_v', 'gl_report.statement'):
+                 'gl_core.reopen_year', 'from gl_year_v', 'gl_report.statement', 'gl_core.set_currency2',
+                 'case "currencies" -> {', 'l.debit2, l.credit2', 'opening2', 'amount2, prior2'):
         assert call in j, call
     # what writes: MANAGER, each one
     assert j.count('need(u);') == 17
@@ -139,7 +141,7 @@ def test_the_pages_of_the_ledger():
     assert "const gl = (path, body) => api('ledger/' + path, body);" in js
     for call in ("gl('companies'", "gl('accounts'", "gl('journals'", "gl('periods'", "gl('years'", "gl('entries?",
                  "'/reverse'", "'/remove'", "gl('trial?", "gl('card?", "gl('daybook?", "gl('check')",
-                 "gl('statement?", "'/close'", "'/reopen'", "gl('years?company="):
+                 "gl('statement?", "'/close'", "'/reopen'", "gl('years?company=", "gl('currencies')", 'rate2: r2'):
         assert call in js, call
     assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
 
@@ -159,6 +161,26 @@ def test_the_closing_of_a_year():
     assert "'^CLOSE:[0-9]+:B'" in r and "'^CLOSE:[0-9]+:[2-5B]'" in r
     # (a reversal goes with what it reverses)
     assert '(select o.source from gl_entry o where o.id = e.reverses_id)' in r
+
+
+def test_the_second_currency():
+    """its columns added to the tables of before; a posted entry: only its second currency changes; the rates of the
+    bank"""
+    t = read('GL_TABLES.sql')
+    for tc in ("'gl_company', 'currency2'", "'gl_entry', 'currency2'", "'gl_entry', 'rate2'", "'gl_line', 'debit2'",
+               "'gl_line', 'credit2'"):
+        assert "col(%s" % tc in t, tc
+    assert 'references bk_currency' in t
+    assert 'if deleting or not (:new.company_id = :old.company_id' in t
+    assert ':new.debit = :old.debit' in t and ':new.credit = :old.credit' in t
+    c = read('GL_CORE.sql')
+    assert 'from bk_fx_rate where currency = upper(p_currency) and day <= trunc(p_day)' in c
+    assert 'even2(p_id);' in c          # (posted: equal in the second currency too)
+    # the closing carries the balances in it as they are
+    assert 'nvl(sum(l.debit2), 0) - nvl(sum(l.credit2), 0) bal2' in c
+    assert "select 'CURRENCY2'" in c
+    d = read('GL_DEMO.sql')
+    assert "gl_core.set_currency2(co, 'USD');" in d
 
 
 # --- in the database (BANK_DSN) ---
@@ -296,7 +318,9 @@ def test_the_card_of_an_account():
     assert "e.status = 'P' and e.period < ? and \" + UNDER" in j
     assert "e.status = 'P' and e.period between ? and ? and \" + UNDER" in j
     assert 'private static final int MAX_LINES = 5000;' in j
-    assert "bal = bal.add(dec(l.get(\"debit\"))).subtract(dec(l.get(\"credit\")));" in j
+    # (in the base currency and in the second one: "" and "2")
+    assert 'bal = bal.add(dec(l.get("debit" + x))).subtract(dec(l.get("credit" + x)));' in j
+    assert 'String[] sfx = {"", "2"};' in j
 
 
 # --- the payroll into the books (C) ---
@@ -458,4 +482,56 @@ def test_db_a_year_closed_and_opened_again(cur, books):
     assert cur.callfunc('gl_core.close_year', int, [books, 2026, None, 'test']) == 6
     assert cur.execute("select count(*) from gl_entry where company_id = :1 and source like 'CLOSE:2026:B#2'",
                        [books]).fetchone()[0] == 1
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_db_the_second_currency(cur, books):
+    d = datetime.date
+    usd = cur.execute("select count(*) from bk_fx_rate where currency = 'USD'").fetchone()[0]
+    if not usd:
+        pytest.skip('no rates of USD (BK_BASE)')
+    fails(cur, 'GL-482', 'gl_core.set_currency2', books, 'EUR')
+    fails(cur, 'GL-482', 'gl_core.set_currency2', books, 'XXX')
+    e1 = entry(cur, books, d(2026, 2, 10), [('64.98.00', 10.01, 0), ('64.98.00', 10.01, 0), ('64.98.00', 10.01, 0),
+                                            ('38.00.00', 0, 30.03)])
+    assert cur.execute('select debit2 from gl_line where entry_id = :1', [e1]).fetchone() == (None,)
+    # set: the entries of before again in it, at the rate of their day; equal debits and credits in it
+    cur.callproc('gl_core.set_currency2', [books, 'USD'])
+    r1 = cur.callfunc('gl_core.rate2_of', float, ['USD', d(2026, 2, 10)])
+    assert cur.execute('select currency2, rate2 from gl_entry where id = :1', [e1]).fetchone() == ('USD', r1)
+    got = cur.execute('select sum(debit2), sum(credit2), max(credit2) from gl_line where entry_id = :1', [e1]).fetchone()
+    assert got[0] == got[1] == got[2]
+    assert abs(got[2] - round(30.03 * r1, 2)) <= 0.02
+    # a new one: the rate given; a reversal as what it reverses
+    e2 = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', d(2026, 3, 1), 'x', None, 'test', None, 1.5])
+    cur.callproc('gl_core.add_line', [e2, '64.98.00', 100, 0, None])
+    cur.callproc('gl_core.add_line', [e2, '38.00.00', 0, 100, None])
+    cur.callproc('gl_core.post', [e2, 'test'])
+    assert cur.execute('select debit2, credit2 from gl_line where entry_id = :1 order by line_no', [e2]).fetchall() \
+        == [(150, 0), (0, 150)]
+    r = cur.callfunc('gl_core.reverse', int, [e2, d(2026, 4, 1), 'test'])
+    assert cur.execute('select rate2 from gl_entry where id = :1', [r]).fetchone() == (1.5,)
+    assert cur.execute('select debit2, credit2 from gl_line where entry_id = :1 order by line_no', [r]).fetchall() \
+        == [(0, 150), (150, 0)]
+    # given in it, not equal: an error
+    e3 = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', d(2026, 3, 1), 'x', None, 'test', None, None])
+    cur.callproc('gl_core.add_line', [e3, '64.98.00', 100, 0, None, 120, None])
+    cur.callproc('gl_core.add_line', [e3, '38.00.00', 0, 100, None, None, 100])
+    fails(cur, 'GL-459', 'gl_core.post', e3, 'test')
+    cur.callproc('gl_core.remove_entry', [e3])
+    # a posted line: its amounts never change, its second currency may (set_currency2)
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.execute('update gl_line set debit = debit + 1 where entry_id = :1', [e1])
+    assert 'GL-499' in str(x.value)
+    # closed: in the second currency too each account at zero, opened again with it; the statements in it
+    entry(cur, books, d(2026, 1, 1), [('38.03.00', 5000, 0), ('40.00.00', 0, 5000)], 'OPN', 0)
+    entry(cur, books, d(2026, 5, 2), [('30.00.00', 1240, 0), ('70.00.00', 0, 1000), ('54.00.70', 0, 240)], 'SAL')
+    assert cur.callfunc('gl_core.close_year', int, [books, 2026, None, 'test']) > 0
+    assert cur.execute('select count(*) from (select l.account_code from gl_line l join gl_entry e on e.id = l.entry_id '
+                       'where e.company_id = :1 and e.year = 2026 group by l.account_code '
+                       'having sum(l.debit2) <> sum(l.credit2))', [books]).fetchone()[0] == 0
+    b = {r[0]: r[1:] for r in cur.execute("select descr, amount, amount2 from table(gl_report.statement(:1, 2027, 'B')) "
+                                          "where style = 'T'", [books])}
+    assert b['Σύνολο ενεργητικού'] == b['Σύνολο παθητικού'] and b['Σύνολο ενεργητικού'][1] > 0
+    fails(cur, 'GL-483', 'gl_core.set_currency2', books, 'GBP')
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0

@@ -56,12 +56,17 @@ import java.util.Map;
  *   POST /api/ledger/payroll-map {company_id, item_code, kind, debit, credit}   (company_id none: of all; no
  *                                                 debit and credit: taken away) (M)
  *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
+ *   GET  /api/ledger/currencies                   the currencies of the bank but the base one (a second currency)
+ *
+ * The second currency of a company (currency2 of companies: its entries again in it, gl_core.set_currency2): an entry
+ * its rate2 (of its day, from the rates of the bank; given: that one), each line its debit2 and credit2; the trial
+ * balance, the ledger, the journal book and the statements with their sums in it too (the fields with a 2).
  * </pre>
  */
 final class Ledger {
     private static final String ENTRY_COLS = "select id, company_id, journal_code, year, period, no, entry_date, "
             + "descr, status, reverses_id, reversed_by, source, created_by, created_at, posted_by, posted_at, debit, "
-            + "credit, lines from gl_entry_v";
+            + "credit, lines, currency2, rate2, debit2, credit2 from gl_entry_v";
 
     private Ledger() {
     }
@@ -72,7 +77,7 @@ final class Ledger {
         switch (what) {
             case "companies" -> {
                 if (get && p.length == 2) {
-                    return Db.rows(c, "select c.id, c.name, c.afm, c.employer_id, e.name employer, "
+                    return Db.rows(c, "select c.id, c.name, c.afm, c.employer_id, e.name employer, c.currency2, "
                             + "(select listagg(distinct year, ',') within group (order by year) from gl_period g "
                             + "where g.company_id = c.id) years from gl_company c "
                             + "left join py_employer e on e.id = c.employer_id order by c.id");
@@ -81,13 +86,16 @@ final class Ledger {
                     need(u);
                     Db.exec(c, "begin gl_core.set_company(?, ?, ?, ?); end;", Http.id(p[2]), Http.text(in, "name", true),
                             Http.text(in, "afm", false), Http.longValue(in, "employer_id"));
-                    return Db.row(c, "select id, name, afm, employer_id from gl_company where id = ?", Http.id(p[2]));
+                    currency2(c, Http.id(p[2]), in);
+                    return Db.row(c, "select id, name, afm, employer_id, currency2 from gl_company where id = ?",
+                            Http.id(p[2]));
                 }
                 if (!get && p.length == 2) {
                     need(u);
                     long id = Db.fn(c, "gl_core.new_company(?, ?, ?)", Http.text(in, "name", true),
                             Http.text(in, "afm", false), Http.longValue(in, "employer_id"));
-                    return Db.row(c, "select id, name, afm, employer_id from gl_company where id = ?", id);
+                    currency2(c, id, in);
+                    return Db.row(c, "select id, name, afm, employer_id, currency2 from gl_company where id = ?", id);
                 }
             }
             case "accounts" -> {
@@ -105,6 +113,12 @@ final class Ledger {
                     Db.exec(c, "begin gl_core.set_account(?, ?, ?, ?); end;", p[2], Http.text(in, "descr", true),
                             Http.text(in, "active", false), Http.text(in, "kind", false));
                     return accounts(c);
+                }
+            }
+            case "currencies" -> {
+                if (get && p.length == 2) {
+                    return Db.rows(c, "select code, name, decimals from bk_currency where active = 'Y' "
+                            + "and code <> bk_core.base_currency order by code");
                 }
             }
             case "journals" -> {
@@ -222,6 +236,19 @@ final class Ledger {
         throw new Http.Fail(404, "not_found", "Δεν υπάρχει: /api/" + String.join("/", p));
     }
 
+    /** the second currency of a company, when given and not the one it has: its entries again in it */
+    private static void currency2(Connection c, long company, Map<String, Object> in) throws SQLException {
+        if (!in.containsKey("currency2")) {
+            return;
+        }
+        String cur = Http.text(in, "currency2", false);
+        Map<String, Object> now = Db.row(c, "select currency2 from gl_company where id = ?", company);
+        String had = now == null ? null : (String) now.get("currency2");
+        if (!java.util.Objects.equals(blank(cur), had)) {
+            Db.exec(c, "begin gl_core.set_currency2(?, ?); end;", company, blank(cur));
+        }
+    }
+
     /** a whole number of a POST that must be there */
     private static long required(Map<String, Object> in, String name) {
         Long v = Http.longValue(in, name);
@@ -265,12 +292,12 @@ final class Ledger {
         String kind = "R".equals(q.get("kind")) ? "R" : "B";
         long to = Http.id(q.getOrDefault("to", "13"));
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("company", Db.row(c, "select id, name, afm, currency2 from gl_company where id = ?", company));
         r.put("year", year);
         r.put("kind", kind);
         r.put("to", to);
         r.put("closed", Db.row(c, "select gl_core.year_closed(?, ?) closed from dual", company, year).get("closed"));
-        r.put("rows", Db.rows(c, "select seq, side, style, lvl, code, descr, amount, prior_amount "
+        r.put("rows", Db.rows(c, "select seq, side, style, lvl, code, descr, amount, prior_amount, amount2, prior2 "
                 + "from table(gl_report.statement(?, ?, ?, ?)) order by seq", company, year, kind, to));
         return r;
     }
@@ -298,9 +325,9 @@ final class Ledger {
         }
         if (!get && p.length == 2) {
             need(u);
-            long id = Db.fn(c, "gl_core.new_entry(?, ?, ?, ?, ?, ?)", Http.longValue(in, "company_id"),
+            long id = Db.fn(c, "gl_core.new_entry(?, ?, ?, ?, ?, ?, null, ?)", Http.longValue(in, "company_id"),
                     Http.text(in, "journal", true), Http.dateValue(in, "entry_date"), Http.text(in, "descr", true),
-                    Http.longValue(in, "period"), u.username());
+                    Http.longValue(in, "period"), u.username(), Http.decimal(in, "rate2", null));
             lines(c, id, in);
             if (Boolean.TRUE.equals(in.get("post"))) {
                 Db.exec(c, "begin gl_core.post(?, ?); end;", id, u.username());
@@ -310,8 +337,8 @@ final class Ledger {
         if (!get && p.length == 3) {
             need(u);
             long id = Http.id(p[2]);
-            Db.exec(c, "begin gl_core.set_entry(?, ?, ?, ?); end;", id, Http.dateValue(in, "entry_date"),
-                    Http.text(in, "descr", true), Http.longValue(in, "period"));
+            Db.exec(c, "begin gl_core.set_entry(?, ?, ?, ?, ?); end;", id, Http.dateValue(in, "entry_date"),
+                    Http.text(in, "descr", true), Http.longValue(in, "period"), Http.decimal(in, "rate2", null));
             lines(c, id, in);
             if (Boolean.TRUE.equals(in.get("post"))) {
                 Db.exec(c, "begin gl_core.post(?, ?); end;", id, u.username());
@@ -365,7 +392,7 @@ final class Ledger {
         }
         Map<String, Object> r = new LinkedHashMap<>(e);
         r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
-                + "l.descr from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
+                + "l.descr, l.debit2, l.credit2 from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
                 + "order by l.line_no", id));
         return r;
     }
@@ -416,12 +443,13 @@ final class Ledger {
         int to = Http.number(q, "to", 13, 0, 13);
         String acc = blank(q.getOrDefault("account", "").trim());
         Object[] under = {acc, acc, acc, acc, acc};
-        List<Map<String, Object>> before = Db.rows(c, "select l.account_code, sum(l.debit - l.credit) opening "
+        List<Map<String, Object>> before = Db.rows(c, "select l.account_code, sum(l.debit - l.credit) opening, "
+                + "nvl(sum(l.debit2), 0) - nvl(sum(l.credit2), 0) opening2 "
                 + "from gl_line l join gl_entry e on e.id = l.entry_id "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period < ? and " + UNDER
                 + " group by l.account_code", concat(new Object[] {company, year, from}, under));
         List<Map<String, Object>> lines = Db.rows(c, "select l.account_code, e.id entry_id, e.entry_date, "
-                + "e.journal_code, e.no, e.period, e.descr, l.descr line_descr, l.debit, l.credit "
+                + "e.journal_code, e.no, e.period, e.descr, l.descr line_descr, l.debit, l.credit, l.debit2, l.credit2 "
                 + "from gl_line l join gl_entry e on e.id = l.entry_id "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? and " + UNDER
                 + " order by nlssort(l.account_code, 'NLS_SORT=BINARY'), e.entry_date, e.period, e.journal_code, "
@@ -434,8 +462,10 @@ final class Ledger {
         // (each account: those with a balance before, those with lines; in the order of the chart)
         Map<String, Map<String, Object>> cards = new java.util.TreeMap<>();
         for (Map<String, Object> b : before) {
-            if (dec(b.get("opening")).signum() != 0) {
-                cards.computeIfAbsent((String) b.get("account_code"), k -> newCard(k)).put("opening", b.get("opening"));
+            if (dec(b.get("opening")).signum() != 0 || dec(b.get("opening2")).signum() != 0) {
+                Map<String, Object> k = cards.computeIfAbsent((String) b.get("account_code"), x -> newCard(x));
+                k.put("opening", b.get("opening"));
+                k.put("opening2", b.get("opening2"));
             }
         }
         for (Map<String, Object> l : lines) {
@@ -448,31 +478,36 @@ final class Ledger {
         for (Map<String, Object> a : Db.rows(c, "select code, descr from gl_account")) {
             names.put((String) a.get("code"), (String) a.get("descr"));
         }
-        BigDecimal td = BigDecimal.ZERO;
-        BigDecimal tc = BigDecimal.ZERO;
-        BigDecimal to_ = BigDecimal.ZERO;
+        // (each sum in the base currency and in the second one: [0] [1])
+        BigDecimal[] td = {BigDecimal.ZERO, BigDecimal.ZERO};
+        BigDecimal[] tc = {BigDecimal.ZERO, BigDecimal.ZERO};
+        BigDecimal[] to_ = {BigDecimal.ZERO, BigDecimal.ZERO};
+        String[] sfx = {"", "2"};
         for (Map<String, Object> k : cards.values()) {
             k.put("descr", names.get((String) k.get("code")));
-            BigDecimal bal = dec(k.get("opening"));
-            BigDecimal d = BigDecimal.ZERO;
-            BigDecimal cr = BigDecimal.ZERO;
             @SuppressWarnings("unchecked")
             List<Map<String, Object>> ls = (List<Map<String, Object>>) k.get("lines");
-            for (Map<String, Object> l : ls) {
-                d = d.add(dec(l.get("debit")));
-                cr = cr.add(dec(l.get("credit")));
-                bal = bal.add(dec(l.get("debit"))).subtract(dec(l.get("credit")));
-                l.put("balance", bal);
+            for (int i = 0; i < 2; i++) {
+                String x = sfx[i];
+                BigDecimal bal = dec(k.get("opening" + x));
+                BigDecimal d = BigDecimal.ZERO;
+                BigDecimal cr = BigDecimal.ZERO;
+                for (Map<String, Object> l : ls) {
+                    d = d.add(dec(l.get("debit" + x)));
+                    cr = cr.add(dec(l.get("credit" + x)));
+                    bal = bal.add(dec(l.get("debit" + x))).subtract(dec(l.get("credit" + x)));
+                    l.put("balance" + x, bal);
+                }
+                k.put("debit" + x, d);
+                k.put("credit" + x, cr);
+                k.put("balance" + x, bal);
+                td[i] = td[i].add(d);
+                tc[i] = tc[i].add(cr);
+                to_[i] = to_[i].add(dec(k.get("opening" + x)));
             }
-            k.put("debit", d);
-            k.put("credit", cr);
-            k.put("balance", bal);
-            td = td.add(d);
-            tc = tc.add(cr);
-            to_ = to_.add(dec(k.get("opening")));
         }
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("company", Db.row(c, "select id, name, afm, currency2 from gl_company where id = ?", company));
         r.put("year", year);
         r.put("from", from);
         r.put("to", to);
@@ -480,7 +515,9 @@ final class Ledger {
         r.put("account_descr", acc == null ? null : names.get(acc));
         r.put("truncated", truncated);
         r.put("cards", new java.util.ArrayList<>(cards.values()));
-        r.put("total", Map.of("opening", to_, "debit", td, "credit", tc, "balance", to_.add(td).subtract(tc)));
+        r.put("total", Map.of("opening", to_[0], "debit", td[0], "credit", tc[0],
+                "balance", to_[0].add(td[0]).subtract(tc[0]), "opening2", to_[1], "debit2", td[1], "credit2", tc[1],
+                "balance2", to_[1].add(td[1]).subtract(tc[1])));
         return r;
     }
 
@@ -489,6 +526,7 @@ final class Ledger {
         k.put("code", code);
         k.put("descr", null);
         k.put("opening", BigDecimal.ZERO);
+        k.put("opening2", BigDecimal.ZERO);
         k.put("lines", new java.util.ArrayList<Map<String, Object>>());
         return k;
     }
@@ -508,7 +546,7 @@ final class Ledger {
         String journal = blank(q.getOrDefault("journal", "").trim());
         List<Map<String, Object>> rows = Db.rows(c, "select e.id, e.entry_date, e.journal_code, e.no, e.period, "
                 + "e.descr, e.reverses_id, l.line_no, l.account_code, a.descr account_descr, l.descr line_descr, "
-                + "l.debit, l.credit from gl_entry e join gl_line l on l.entry_id = e.id "
+                + "l.debit, l.credit, l.debit2, l.credit2, e.rate2 from gl_entry e join gl_line l on l.entry_id = e.id "
                 + "join gl_account a on a.code = l.account_code "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? "
                 + "and (? is null or e.journal_code = ?) "
@@ -522,17 +560,20 @@ final class Ledger {
         Map<String, Object> e = null;
         BigDecimal td = BigDecimal.ZERO;
         BigDecimal tc = BigDecimal.ZERO;
+        BigDecimal td2 = BigDecimal.ZERO;
+        BigDecimal tc2 = BigDecimal.ZERO;
         for (Map<String, Object> x : rows) {
             if (e == null || !e.get("id").equals(x.get("id"))) {
                 e = new LinkedHashMap<>();
-                for (String k : List.of("id", "entry_date", "journal_code", "no", "period", "descr", "reverses_id")) {
+                for (String k : List.of("id", "entry_date", "journal_code", "no", "period", "descr", "reverses_id", "rate2")) {
                     e.put(k, x.get(k));
                 }
                 e.put("lines", new java.util.ArrayList<Map<String, Object>>());
                 entries.add(e);
             }
             Map<String, Object> l = new LinkedHashMap<>();
-            for (String k : List.of("line_no", "account_code", "account_descr", "line_descr", "debit", "credit")) {
+            for (String k : List.of("line_no", "account_code", "account_descr", "line_descr", "debit", "credit",
+                    "debit2", "credit2")) {
                 l.put(k, x.get(k));
             }
             @SuppressWarnings("unchecked")
@@ -540,16 +581,18 @@ final class Ledger {
             ls.add(l);
             td = td.add(dec(x.get("debit")));
             tc = tc.add(dec(x.get("credit")));
+            td2 = td2.add(dec(x.get("debit2")));
+            tc2 = tc2.add(dec(x.get("credit2")));
         }
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("company", Db.row(c, "select id, name, afm, currency2 from gl_company where id = ?", company));
         r.put("year", year);
         r.put("from", from);
         r.put("to", to);
         r.put("journal", journal);
         r.put("truncated", truncated);
         r.put("entries", entries);
-        r.put("total", Map.of("debit", td, "credit", tc));
+        r.put("total", Map.of("debit", td, "credit", tc, "debit2", td2, "credit2", tc2));
         return r;
     }
 
@@ -564,20 +607,25 @@ final class Ledger {
                 + "select l.account_code, "
                 + "sum(case when e.period < ? then l.debit - l.credit else 0 end) opening, "
                 + "sum(case when e.period >= ? then l.debit else 0 end) debit, "
-                + "sum(case when e.period >= ? then l.credit else 0 end) credit "
+                + "sum(case when e.period >= ? then l.credit else 0 end) credit, "
+                + "sum(case when e.period < ? then nvl(l.debit2, 0) - nvl(l.credit2, 0) else 0 end) opening2, "
+                + "sum(case when e.period >= ? then nvl(l.debit2, 0) else 0 end) debit2, "
+                + "sum(case when e.period >= ? then nvl(l.credit2, 0) else 0 end) credit2 "
                 + "from gl_line l join gl_entry e on e.id = l.entry_id "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period <= ? "
                 + "group by l.account_code) "
                 + "select a.code, a.descr, a.kind, gl_core.level_of(a.code) lvl, gl_core.postable(a.code) postable, "
                 + "sum(mv.opening) opening, sum(mv.debit) debit, sum(mv.credit) credit, "
-                + "sum(mv.opening + mv.debit - mv.credit) balance "
+                + "sum(mv.opening + mv.debit - mv.credit) balance, sum(mv.opening2) opening2, sum(mv.debit2) debit2, "
+                + "sum(mv.credit2) credit2, sum(mv.opening2 + mv.debit2 - mv.credit2) balance2 "
                 + "from gl_account a join mv on mv.account_code = a.code or mv.account_code like a.code || '.%' "
                 + "or (length(a.code) = 1 and substr(mv.account_code, 1, 1) = a.code) "
                 + "where gl_core.level_of(a.code) <= ? "
                 + "group by a.code, a.descr, a.kind "
-                + "order by nlssort(a.code, 'NLS_SORT=BINARY')", from, from, from, company, year, to, level);
+                + "order by nlssort(a.code, 'NLS_SORT=BINARY')", from, from, from, from, from, from, company, year, to,
+                level);
         Map<String, Object> r = new LinkedHashMap<>();
-        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("company", Db.row(c, "select id, name, afm, currency2 from gl_company where id = ?", company));
         r.put("year", year);
         r.put("from", from);
         r.put("to", to);
@@ -586,10 +634,13 @@ final class Ledger {
         // (the sums: of the groups, each line once)
         r.put("total", Db.row(c, "select nvl(sum(case when e.period < ? then l.debit - l.credit end), 0) opening, "
                 + "nvl(sum(case when e.period >= ? then l.debit end), 0) debit, "
-                + "nvl(sum(case when e.period >= ? then l.credit end), 0) credit "
+                + "nvl(sum(case when e.period >= ? then l.credit end), 0) credit, "
+                + "nvl(sum(case when e.period < ? then nvl(l.debit2, 0) - nvl(l.credit2, 0) end), 0) opening2, "
+                + "nvl(sum(case when e.period >= ? then l.debit2 end), 0) debit2, "
+                + "nvl(sum(case when e.period >= ? then l.credit2 end), 0) credit2 "
                 + "from gl_line l join gl_entry e on e.id = l.entry_id "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period <= ?",
-                from, from, from, company, year, to));
+                from, from, from, from, from, from, company, year, to));
         return r;
     }
 }

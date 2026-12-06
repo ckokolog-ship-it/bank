@@ -11,6 +11,8 @@
 --     changed again; a reversal: a new entry posted, its lines the other way
 --   * a year closed (close_year): its results to 42, its balance sheet to 89.01, the next year opened from 89.00;
 --     its periods closed; undone (reopen_year) by reversals, the next year not closed
+--   * the second currency of a company: each entry its rate of its day, each line in it too; its debits equal to
+--     its credits in it as well (the rounding on its largest line, when posted)
 create or replace package gl_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- the parent of a code (null: a group), its level (1 a group, 2 an account, 3 ...)
@@ -30,13 +32,17 @@ create or replace package gl_core as
   procedure set_period(p_company_id number, p_year number, p_period number, p_status varchar2);
 
   -- an entry: a draft (its lines then with add_line)
+  -- (the second currency of the company: its rate of the day, from the bank, or p_rate2)
   function new_entry(p_company_id number, p_journal varchar2, p_date date, p_descr varchar2,
-                     p_period number default null, p_user varchar2 default null, p_source varchar2 default null)
+                     p_period number default null, p_user varchar2 default null, p_source varchar2 default null,
+                     p_rate2 number default null)
     return number;
   -- a draft again: its date, its period, its description, no lines (add_line again)
-  procedure set_entry(p_id number, p_date date, p_descr varchar2, p_period number default null);
+  procedure set_entry(p_id number, p_date date, p_descr varchar2, p_period number default null,
+                      p_rate2 number default null);
+  -- (in the second currency: its amount at the rate of the entry, or p_debit2 / p_credit2)
   procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
-                     p_descr varchar2 default null);
+                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null);
   procedure post(p_id number, p_user varchar2 default null);
   procedure remove_entry(p_id number);
   -- a reversal of a posted entry: a new one, posted, on a day (none: that of the entry)
@@ -74,6 +80,13 @@ create or replace package gl_core as
   function reopen_year(p_company_id number, p_year number, p_user varchar2 default null) return number;
   -- Y: the year is closed (its balance sheet of the closing standing)
   function year_closed(p_company_id number, p_year number) return varchar2;
+
+  -- the rate of a currency on a day (of 1 in the base currency, from BK_FX_RATE): of that day, else the last before
+  -- it, else the first after it; the base currency 1
+  function rate2_of(p_currency varchar2, p_day date) return number;
+  -- the second currency of a company (none: null): its entries again in it, each at the rate of its day (a
+  -- reversal as what it reverses); not with a year closed (its closing carries what it was)
+  procedure set_currency2(p_company_id number, p_currency varchar2);
 end gl_core;
 /
 
@@ -299,14 +312,49 @@ create or replace package body gl_core as
     return e;
   end;
 
+  function rate2_of(p_currency varchar2, p_day date) return number is
+    v number;
+  begin
+    if p_currency is null then
+      return null;
+    end if;
+    if upper(p_currency) = bk_core.base_currency then
+      return 1;
+    end if;
+    select max(mid) keep (dense_rank last order by day) into v
+    from bk_fx_rate where currency = upper(p_currency) and day <= trunc(p_day);
+    if v is null then
+      select max(mid) keep (dense_rank first order by day) into v
+      from bk_fx_rate where currency = upper(p_currency) and day > trunc(p_day);
+    end if;
+    if v is null then
+      fail(80, 'Δεν υπάρχει ισοτιμία του ' || p_currency || ' (ισοτιμίες της τράπεζας)');
+    end if;
+    return v;
+  end;
+
+  -- the decimals of a currency
+  function decimals2(p_currency varchar2) return number is
+    v number;
+  begin
+    select max(decimals) into v from bk_currency where code = p_currency;
+    return nvl(v, 2);
+  end;
+
   function new_entry(p_company_id number, p_journal varchar2, p_date date, p_descr varchar2,
-                     p_period number default null, p_user varchar2 default null, p_source varchar2 default null)
+                     p_period number default null, p_user varchar2 default null, p_source varchar2 default null,
+                     p_rate2 number default null)
     return number is
     id_ number;
     per number := period_of(p_date, p_period);
     n number;
+    cur2 varchar2(3);
   begin
     company_ok(p_company_id);
+    if p_rate2 <= 0 then
+      fail(81, 'Ισοτιμία: θετικός αριθμός');
+    end if;
+    select currency2 into cur2 from gl_company where id = p_company_id;
     select count(*) into n from gl_journal where code = p_journal;
     if n = 0 then
       fail(46, 'Δεν υπάρχει ημερολόγιο ' || p_journal);
@@ -321,32 +369,42 @@ create or replace package body gl_core as
         fail(48, 'Υπάρχει ήδη άρθρο από ' || p_source);
       end if;
     end if;
-    insert into gl_entry (company_id, journal_code, year, period, entry_date, descr, status, source, created_by)
+    insert into gl_entry (company_id, journal_code, year, period, entry_date, descr, status, source, created_by,
+                          currency2, rate2)
     values (p_company_id, p_journal, extract(year from p_date), per, trunc(p_date), trim(p_descr), 'D', p_source,
-            nvl(p_user, sys_context('userenv', 'client_identifier')))
+            nvl(p_user, sys_context('userenv', 'client_identifier')), cur2,
+            case when cur2 is not null then nvl(p_rate2, rate2_of(cur2, p_date)) end)
     returning id into id_;
     return id_;
   end;
 
-  procedure set_entry(p_id number, p_date date, p_descr varchar2, p_period number default null) is
+  procedure set_entry(p_id number, p_date date, p_descr varchar2, p_period number default null,
+                      p_rate2 number default null) is
     e gl_entry%rowtype := draft(p_id);
     per number := period_of(p_date, p_period);
+    cur2 varchar2(3);
   begin
     if trim(p_descr) is null then
       fail(47, 'Το άρθρο θέλει αιτιολογία');
     end if;
+    if p_rate2 <= 0 then
+      fail(81, 'Ισοτιμία: θετικός αριθμός');
+    end if;
     period_open(e.company_id, extract(year from p_date), per);
+    select currency2 into cur2 from gl_company where id = e.company_id;
     delete from gl_line where entry_id = p_id;
-    update gl_entry set entry_date = trunc(p_date), year = extract(year from p_date), period = per, descr = trim(p_descr)
+    update gl_entry set entry_date = trunc(p_date), year = extract(year from p_date), period = per, descr = trim(p_descr),
+                        currency2 = cur2, rate2 = case when cur2 is not null then nvl(p_rate2, rate2_of(cur2, p_date)) end
     where id = p_id;
   end;
 
   procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
-                     p_descr varchar2 default null) is
+                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null) is
     e gl_entry%rowtype := draft(p_entry_id);
     d number := round(nvl(p_debit, 0), 2);
     c number := round(nvl(p_credit, 0), 2);
     n number;
+    dec2 number := decimals2(e.currency2);
   begin
     select count(*) into n from gl_account where code = trim(p_account);
     if n = 0 then
@@ -362,8 +420,39 @@ create or replace package body gl_core as
       fail(53, 'Κάθε γραμμή: χρέωση ή πίστωση, μία από τις δύο');
     end if;
     select nvl(max(line_no), 0) + 1 into n from gl_line where entry_id = p_entry_id;
-    insert into gl_line (entry_id, line_no, account_code, debit, credit, descr)
-    values (p_entry_id, n, trim(p_account), d, c, p_descr);
+    insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2)
+    values (p_entry_id, n, trim(p_account), d, c, p_descr,
+            case when e.currency2 is not null then round(nvl(p_debit2, d * e.rate2), dec2) end,
+            case when e.currency2 is not null then round(nvl(p_credit2, c * e.rate2), dec2) end);
+  end;
+
+  -- the second currency of an entry: its debits equal to its credits (the rounding of its lines on the largest one
+  -- of the side short of it); more than the rounding: an error
+  procedure even2(p_id number) is
+    d number;
+    c number;
+    n number;
+    k number;
+    x varchar2(3);
+  begin
+    select nvl(sum(debit2), 0), nvl(sum(credit2), 0), count(*), max(e.currency2)
+      into d, c, n, x
+    from gl_line l join gl_entry e on e.id = l.entry_id where l.entry_id = p_id and e.currency2 is not null;
+    if d = c or n = 0 then
+      return;
+    end if;
+    if abs(d - c) > n * power(10, -decimals2(x)) then
+      fail(59, 'Στο δεύτερο νόμισμα χρεώσεις ' || to_char(d, 'FM999G999G999G990D00', 'NLS_NUMERIC_CHARACTERS='',.''')
+               || ' και πιστώσεις ' || to_char(c, 'FM999G999G999G990D00', 'NLS_NUMERIC_CHARACTERS='',.''')
+               || ': δεν ισοσκελίζεται');
+    end if;
+    select max(id) keep (dense_rank first order by case when d < c then debit else credit end desc, line_no) into k
+    from gl_line where entry_id = p_id and (case when d < c then debit else credit end) > 0;
+    if d < c then
+      update gl_line set debit2 = debit2 + (c - d) where id = k;
+    else
+      update gl_line set credit2 = credit2 + (d - c) where id = k;
+    end if;
   end;
 
   procedure post(p_id number, p_user varchar2 default null) is
@@ -386,6 +475,7 @@ create or replace package body gl_core as
       fail(51, 'Ο λογαριασμός ' || l.account_code || ' δεν κινείται (έχει αναλυτικούς ή είναι ανενεργός)');
     end loop;
     period_open(e.company_id, e.year, e.period);
+    even2(p_id);
     merge into gl_counter k
     using (select e.company_id company_id, e.journal_code journal_code, e.year year from dual) x
     on (k.company_id = x.company_id and k.journal_code = x.journal_code and k.year = x.year)
@@ -430,10 +520,13 @@ create or replace package body gl_core as
     id_ := new_entry(e.company_id, e.journal_code, nvl(p_date, e.entry_date),
                      substr('Αντιλογισμός ' || e.journal_code || '/' || e.no || ': ' || e.descr, 1, 200),
                      case when p_date is null or p_date = e.entry_date then e.period end, p_user);
-    update gl_entry set reverses_id = p_id where id = id_;
-    for l in (select account_code, debit, credit, descr from gl_line where entry_id = p_id order by line_no) loop
-      insert into gl_line (entry_id, line_no, account_code, debit, credit, descr)
-      select id_, nvl(max(line_no), 0) + 1, l.account_code, l.credit, l.debit, l.descr from gl_line where entry_id = id_;
+    -- (in the second currency as it was: its rate, its amounts)
+    update gl_entry set reverses_id = p_id, currency2 = e.currency2, rate2 = e.rate2 where id = id_;
+    for l in (select account_code, debit, credit, descr, debit2, credit2 from gl_line where entry_id = p_id
+              order by line_no) loop
+      insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2)
+      select id_, nvl(max(line_no), 0) + 1, l.account_code, l.credit, l.debit, l.descr, l.credit2, l.debit2
+      from gl_line where entry_id = id_;
     end loop;
     post(id_, p_user);
     return id_;
@@ -636,8 +729,12 @@ create or replace package body gl_core as
     e number;
     d number := 0;
     c number := 0;
+    d2 number := 0;
+    c2 number := 0;
   begin
-    for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal
+    -- (in the second currency: the balance of each one as it is, not at a rate again)
+    for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal,
+                     nvl(sum(l.debit2), 0) - nvl(sum(l.credit2), 0) bal2
               from gl_line l join gl_entry x on x.id = l.entry_id
               where x.company_id = p_company_id and x.year = p_year and x.status = 'P' and l.account_code <> p_target
                 and exists (select 1 from table(p_prefixes) p where l.account_code like p.column_value || '%')
@@ -649,11 +746,13 @@ create or replace package body gl_core as
                        next_source(p_company_id, 'CLOSE:' || p_year || ':' || p_step));
       end if;
       if a.bal > 0 then
-        add_line(e, a.code, 0, a.bal);
+        add_line(e, a.code, 0, a.bal, null, 0, a.bal2);
         c := c + a.bal;
+        c2 := c2 + a.bal2;
       else
-        add_line(e, a.code, -a.bal, 0);
+        add_line(e, a.code, -a.bal, 0, null, -a.bal2, 0);
         d := d - a.bal;
+        d2 := d2 - a.bal2;
       end if;
     end loop;
     if e is null then
@@ -661,15 +760,15 @@ create or replace package body gl_core as
     end if;
     if p_two_sided then
       if c > 0 then
-        add_line(e, p_target, c, 0);
+        add_line(e, p_target, c, 0, null, c2, 0);
       end if;
       if d > 0 then
-        add_line(e, p_target, 0, d);
+        add_line(e, p_target, 0, d, null, 0, d2);
       end if;
     elsif c > d then
-      add_line(e, p_target, c - d, 0);
+      add_line(e, p_target, c - d, 0, null, c2 - d2, 0);
     elsif d > c then
-      add_line(e, p_target, 0, d - c);
+      add_line(e, p_target, 0, d - c, null, 0, d2 - c2);
     end if;
     post(e, p_user);
     return e;
@@ -681,8 +780,11 @@ create or replace package body gl_core as
     e number;
     made number := 0;
     total number := 0;
+    total2 number := 0;
     d number := 0;
     c number := 0;
+    d2 number := 0;
+    c2 number := 0;
   begin
     company_ok(p_company_id);
     select count(*) into n from gl_period where company_id = p_company_id and year = p_year;
@@ -713,7 +815,8 @@ create or replace package body gl_core as
 
     -- 1: the cost of the goods sold (with the stock of the end)
     if p_stock is not null then
-      for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal
+      for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal,
+                       nvl(sum(l.debit2), 0) - nvl(sum(l.credit2), 0) bal2
                 from gl_line l join gl_entry x on x.id = l.entry_id
                 where x.company_id = p_company_id and x.year = p_year and x.status = 'P' and l.account_code like '2%'
                 group by l.account_code
@@ -725,11 +828,12 @@ create or replace package body gl_core as
                          next_source(p_company_id, 'CLOSE:' || p_year || ':1'));
         end if;
         if a.bal > 0 then
-          add_line(e, a.code, 0, a.bal);
+          add_line(e, a.code, 0, a.bal, null, 0, a.bal2);
         else
-          add_line(e, a.code, -a.bal, 0);
+          add_line(e, a.code, -a.bal, 0, null, -a.bal2, 0);
         end if;
         total := total + a.bal;
+        total2 := total2 + a.bal2;
       end loop;
       if e is null and p_stock > 0 then
         e := new_entry(p_company_id, 'CLS', to_date(p_year || '-12-31', 'YYYY-MM-DD'),
@@ -738,9 +842,9 @@ create or replace package body gl_core as
       end if;
       if e is not null then
         if total > 0 then
-          add_line(e, '80.00', total, 0);
+          add_line(e, '80.00', total, 0, null, total2, 0);
         elsif total < 0 then
-          add_line(e, '80.00', 0, -total);
+          add_line(e, '80.00', 0, -total, null, 0, -total2);
         end if;
         if p_stock > 0 then
           add_line(e, '20.00.00', p_stock, 0);
@@ -786,17 +890,19 @@ create or replace package body gl_core as
     n := new_entry(p_company_id, 'OPN', to_date((p_year + 1) || '-01-01', 'YYYY-MM-DD'),
                    'Ισολογισμός ανοίγματος χρήσης ' || (p_year + 1), 0, p_user,
                    next_source(p_company_id, 'OPEN:' || (p_year + 1)));
-    for l in (select account_code, debit, credit from gl_line where entry_id = e and account_code <> '89.01'
-              order by line_no) loop
-      add_line(n, l.account_code, l.credit, l.debit);
+    for l in (select account_code, debit, credit, nvl(debit2, 0) debit2, nvl(credit2, 0) credit2 from gl_line
+              where entry_id = e and account_code <> '89.01' order by line_no) loop
+      add_line(n, l.account_code, l.credit, l.debit, null, l.credit2, l.debit2);
       d := d + l.credit;
       c := c + l.debit;
+      d2 := d2 + l.credit2;
+      c2 := c2 + l.debit2;
     end loop;
     if c > 0 then
-      add_line(n, '89.00', c, 0);
+      add_line(n, '89.00', c, 0, null, c2, 0);
     end if;
     if d > 0 then
-      add_line(n, '89.00', 0, d);
+      add_line(n, '89.00', 0, d, null, 0, d2);
     end if;
     post(n, p_user);
     made := made + 1;
@@ -832,6 +938,50 @@ create or replace package body gl_core as
     end loop;
     return made;
   end;
+
+  procedure set_currency2(p_company_id number, p_currency varchar2) is
+    cur2 varchar2(3) := upper(trim(p_currency));
+    n number;
+    r number;
+    dec2 number;
+  begin
+    company_ok(p_company_id);
+    if cur2 is not null then
+      select count(*) into n from bk_currency where code = cur2 and active = 'Y';
+      if n = 0 then
+        fail(82, 'Δεν υπάρχει ενεργό νόμισμα ' || cur2 || ' (νομίσματα της τράπεζας)');
+      end if;
+      if cur2 = bk_core.base_currency then
+        fail(82, 'Το ' || cur2 || ' είναι το βασικό νόμισμα: δεύτερο νόμισμα άλλο');
+      end if;
+    end if;
+    select count(*) into n from gl_entry e
+    where e.company_id = p_company_id and e.status = 'P' and e.source like 'CLOSE:%:B%'
+      and not exists (select 1 from gl_entry x where x.reverses_id = e.id);
+    if n > 0 then
+      fail(83, 'Η εταιρεία έχει κλεισμένη χρήση: το δεύτερο νόμισμα αλλάζει μετά την αναίρεση του κλεισίματος');
+    end if;
+    update gl_company set currency2 = cur2 where id = p_company_id;
+    dec2 := decimals2(cur2);
+    -- each entry again: at the rate of its day; a reversal as what it reverses (before it: its id smaller)
+    for e in (select id, entry_date, reverses_id from gl_entry where company_id = p_company_id order by id) loop
+      if e.reverses_id is not null then
+        update gl_entry x set (currency2, rate2) = (select o.currency2, o.rate2 from gl_entry o where o.id = e.reverses_id)
+        where x.id = e.id;
+        update gl_line l set (debit2, credit2) = (select o.credit2, o.debit2 from gl_line o
+                                                  join gl_entry x on x.reverses_id = o.entry_id
+                                                  where x.id = e.id and o.line_no = l.line_no)
+        where l.entry_id = e.id;
+      else
+        r := rate2_of(cur2, e.entry_date);
+        update gl_entry set currency2 = cur2, rate2 = r where id = e.id;
+        update gl_line set debit2 = case when cur2 is not null then round(debit * r, dec2) end,
+                           credit2 = case when cur2 is not null then round(credit * r, dec2) end
+        where entry_id = e.id;
+        even2(e.id);
+      end if;
+    end loop;
+  end;
 end gl_core;
 /
 
@@ -850,7 +1000,10 @@ select e.id, e.company_id, e.journal_code, e.year, e.period, e.no, e.entry_date,
        r.id reversed_by, e.source, e.created_by, e.created_at, e.posted_by, e.posted_at,
        (select nvl(sum(l.debit), 0) from gl_line l where l.entry_id = e.id) debit,
        (select nvl(sum(l.credit), 0) from gl_line l where l.entry_id = e.id) credit,
-       (select count(*) from gl_line l where l.entry_id = e.id) lines
+       (select count(*) from gl_line l where l.entry_id = e.id) lines,
+       e.currency2, e.rate2,
+       (select sum(l.debit2) from gl_line l where l.entry_id = e.id) debit2,
+       (select sum(l.credit2) from gl_line l where l.entry_id = e.id) credit2
 from gl_entry e left join gl_entry r on r.reverses_id = e.id;
 
 -- the years of each company: their periods open, their entries, closed or not
@@ -870,6 +1023,13 @@ from gl_entry e left join gl_line l on l.entry_id = e.id
 where e.status = 'P'
 group by e.id
 having nvl(sum(l.debit), 0) <> nvl(sum(l.credit), 0) or count(l.id) < 2
+union all
+select 'CURRENCY2', to_char(e.id), e.currency2 || ': debits ' || nvl(sum(l.debit2), 0) || ', credits '
+       || nvl(sum(l.credit2), 0)
+from gl_entry e join gl_line l on l.entry_id = e.id
+where e.status = 'P' and e.currency2 is not null
+group by e.id, e.currency2
+having nvl(sum(l.debit2), 0) <> nvl(sum(l.credit2), 0) or count(l.debit2) <> count(*)
 union all
 select 'ACCOUNT', l.entry_id || '/' || l.line_no, 'on ' || l.account_code || ', an account with children'
 from gl_line l

@@ -86,7 +86,8 @@ whenever sqlerror exit failure rollback
 declare
   n number;
 begin
-  select count(*) into n from user_errors where name in ('GL_CORE', 'GL_REPORT') and attribute = 'ERROR';
+  select count(*) into n from user_errors where name in ('GL_CORE', 'GL_REPORT', 'GL_ENTRY_POSTED', 'GL_LINE_POSTED')
+                             and attribute = 'ERROR';
   if n > 0 then
     raise_application_error(-20002, 'GL_CORE or GL_REPORT: ' || n || ' errors (show errors package body gl_core)');
   end if;
