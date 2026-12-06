@@ -39,6 +39,19 @@ create or replace package gl_core as
   procedure remove_entry(p_id number);
   -- a reversal of a posted entry: a new one, posted, on a day (none: that of the entry)
   function reverse(p_id number, p_date date default null, p_user varchar2 default null) return number;
+
+  -- a company again: its name, its ΑΦΜ, its employer of the payroll
+  procedure set_company(p_id number, p_name varchar2, p_afm varchar2, p_employer_id number default null);
+  -- the accounts of an item of the payroll (or of a kind: E D C N), of a company (none: of all); no debit: taken away
+  procedure set_py_map(p_company_id number, p_item_code number, p_kind varchar2, p_debit varchar2, p_credit varchar2);
+  -- the accounts of an item for a company: its own, else of all; of the item, else of its kind (D: debit, C: credit)
+  function py_account(p_company_id number, p_item_code number, p_kind varchar2, p_side varchar2) return varchar2;
+  -- the entry of a source still standing (posted, not reversed; none: null)
+  function source_entry(p_company_id number, p_source varchar2) return number;
+  -- a paid run of the payroll into the books of the company of its employer: its accrual (journal PAY, the last day
+  -- of its month: each item on its accounts) and its payment (journal BNK, the day of its entries in the bank: the
+  -- net), each once (again only when reversed); the entries made (0 1 2)
+  function post_payroll(p_run_id number, p_user varchar2 default null) return number;
 end gl_core;
 /
 
@@ -403,8 +416,195 @@ create or replace package body gl_core as
     post(id_, p_user);
     return id_;
   end;
+  procedure set_company(p_id number, p_name varchar2, p_afm varchar2, p_employer_id number default null) is
+    n number;
+  begin
+    company_ok(p_id);
+    if trim(p_name) is null then
+      fail(1, 'Η εταιρεία θέλει επωνυμία');
+    end if;
+    if p_afm is not null and not regexp_like(p_afm, '^[0-9]{9}$') then
+      fail(2, 'ΑΦΜ: 9 ψηφία');
+    end if;
+    if p_employer_id is not null then
+      select count(*) into n from py_employer where id = p_employer_id;
+      if n = 0 then
+        fail(4, 'Δεν υπάρχει εργοδότης ' || p_employer_id);
+      end if;
+      select count(*) into n from gl_company where employer_id = p_employer_id and id <> p_id;
+      if n > 0 then
+        fail(5, 'Ο εργοδότης ' || p_employer_id || ' έχει ήδη εταιρεία');
+      end if;
+    end if;
+    update gl_company set name = trim(p_name), afm = p_afm, employer_id = p_employer_id where id = p_id;
+  end;
+
+  procedure set_py_map(p_company_id number, p_item_code number, p_kind varchar2, p_debit varchar2, p_credit varchar2) is
+    n number;
+  begin
+    if (p_item_code is null) = (p_kind is null) then
+      fail(63, 'Αντιστοίχιση: ένα στοιχείο ή ένα είδος (E αποδοχές, D κρατήσεις, C εισφορές εργοδότη, N καθαρά)');
+    end if;
+    if p_kind is not null and p_kind not in ('E', 'D', 'C', 'N') then
+      fail(63, 'Είδος: E αποδοχές, D κρατήσεις, C εισφορές εργοδότη, N καθαρά');
+    end if;
+    if p_company_id is not null then
+      company_ok(p_company_id);
+    end if;
+    if p_item_code is not null then
+      select count(*) into n from py_item where code = p_item_code;
+      if n = 0 then
+        fail(64, 'Δεν υπάρχει στοιχείο μισθοδοσίας ' || p_item_code);
+      end if;
+    end if;
+    delete from gl_py_map
+    where nvl(company_id, 0) = nvl(p_company_id, 0) and nvl(item_code, -1) = nvl(p_item_code, -1)
+      and nvl(kind, '-') = nvl(p_kind, '-');
+    if p_debit is null and p_credit is null then
+      return;
+    end if;
+    for a in (select column_value code from table(sys.odcivarchar2list(trim(p_debit), trim(p_credit)))) loop
+      if a.code is null or postable(a.code) = 'N' then
+        fail(65, 'Αντιστοίχιση: ο λογαριασμός ' || nvl(a.code, '(κενός)') || ' δεν υπάρχει ή δεν κινείται');
+      end if;
+    end loop;
+    insert into gl_py_map (company_id, item_code, kind, debit_code, credit_code)
+    values (p_company_id, p_item_code, p_kind, trim(p_debit), trim(p_credit));
+  end;
+
+  function py_account(p_company_id number, p_item_code number, p_kind varchar2, p_side varchar2) return varchar2 is
+    v varchar2(30);
+  begin
+    select max(case when p_side = 'D' then debit_code else credit_code end)
+           keep (dense_rank first order by case when item_code is not null then 0 else 1 end,
+                                         case when company_id is not null then 0 else 1 end)
+      into v
+    from gl_py_map
+    where (company_id = p_company_id or company_id is null)
+      and (item_code = p_item_code or (item_code is null and kind = p_kind));
+    return v;
+  end;
+
+  function source_entry(p_company_id number, p_source varchar2) return number is
+    v number;
+  begin
+    select max(e.id) into v from gl_entry e
+    where e.company_id = p_company_id and e.status = 'P' and (e.source = p_source or e.source like p_source || '#%')
+      and not exists (select 1 from gl_entry r where r.reverses_id = e.id);
+    return v;
+  end;
+
+  -- a source not used: the first time itself, after a reversal with #2, #3 ...
+  function next_source(p_company_id number, p_source varchar2) return varchar2 is
+    n number;
+  begin
+    select count(*) into n from gl_entry
+    where company_id = p_company_id and (source = p_source or source like p_source || '#%');
+    return case when n = 0 then p_source else p_source || '#' || (n + 1) end;
+  end;
+
+  function post_payroll(p_run_id number, p_user varchar2 default null) return number is
+    type t_amounts is table of number index by varchar2(30);
+    r py_run%rowtype;
+    co number;
+    what_ varchar2(200 char);
+    net_item number;
+    amounts t_amounts;
+    k varchar2(30);
+    d varchar2(30);
+    c varchar2(30);
+    e number;
+    made number := 0;
+    paid number;
+    day_ date;
+  begin
+    begin
+      select * into r from py_run where id = p_run_id;
+    exception
+      when no_data_found then
+        fail(60, 'Δεν υπάρχει μισθοδοσία ' || p_run_id);
+    end;
+    if r.status <> 'P' then
+      fail(61, 'Η μισθοδοσία ' || p_run_id || ' δεν έχει πληρωθεί: πρώτα πληρωμή (τα ποσά της τότε δεν αλλάζουν)');
+    end if;
+    select max(id) into co from gl_company where employer_id = r.employer_id;
+    if co is null then
+      fail(62, 'Ο εργοδότης της μισθοδοσίας ' || p_run_id || ' δεν έχει εταιρεία στη λογιστική (Εταιρείες: εργοδότης)');
+    end if;
+    select t.descr || ' ' || lpad(r.month, 2, '0') || '/' || r.year, t.net_item
+      into what_, net_item
+    from py_type t where t.code = r.type_code;
+
+    -- the accrual: each item of the kinds E D C, its sum in the run, on its accounts (a negative one the other way)
+    if source_entry(co, 'PY:' || p_run_id) is null then
+      for x in (select res.item_code, i.kind, sum(res.amount) amount
+                from py_result res join py_item i on i.code = res.item_code
+                where res.run_id = p_run_id and i.kind in ('E', 'D', 'C')
+                group by res.item_code, i.kind
+                having sum(res.amount) <> 0) loop
+        d := py_account(co, x.item_code, x.kind, 'D');
+        c := py_account(co, x.item_code, x.kind, 'C');
+        if d is null or c is null then
+          fail(66, 'Το στοιχείο ' || x.item_code || ' δεν έχει λογαριασμούς (Αντιστοίχιση στοιχείων)');
+        end if;
+        amounts(d) := case when amounts.exists(d) then amounts(d) else 0 end + x.amount;
+        amounts(c) := case when amounts.exists(c) then amounts(c) else 0 end - x.amount;
+      end loop;
+      if amounts.count > 0 then
+        e := new_entry(co, 'PAY', last_day(to_date(r.year || '-' || r.month || '-01', 'YYYY-MM-DD')),
+                       'Μισθοδοσία ' || what_, null,
+                       p_user, next_source(co, 'PY:' || p_run_id));
+        -- (the debits first, then the credits; each in the order of the chart)
+        for pass in 1 .. 2 loop
+          k := amounts.first;
+          while k is not null loop
+            if pass = 1 and round(amounts(k), 2) > 0 then
+              add_line(e, k, amounts(k), 0);
+            elsif pass = 2 and round(amounts(k), 2) < 0 then
+              add_line(e, k, 0, -amounts(k));
+            end if;
+            k := amounts.next(k);
+          end loop;
+        end loop;
+        post(e, p_user);
+        made := made + 1;
+      end if;
+    end if;
+
+    -- the payment: the net that went into the accounts of the employees, on the day of its entries in the bank
+    if source_entry(co, 'PYPAY:' || p_run_id) is null then
+      select nvl(sum(n.amount), 0), max(b.book_date) into paid, day_
+      from py_run_emp re
+      join py_result n on n.run_id = re.run_id and n.employee_id = re.employee_id and n.item_code = net_item
+      join bk_entry b on b.id = re.entry_id
+      where re.run_id = p_run_id;
+      if paid > 0 then
+        d := py_account(co, net_item, 'N', 'D');
+        c := py_account(co, net_item, 'N', 'C');
+        if d is null or c is null then
+          fail(66, 'Τα καθαρά (στοιχείο ' || net_item || ') δεν έχουν λογαριασμούς (Αντιστοίχιση στοιχείων)');
+        end if;
+        e := new_entry(co, 'BNK', day_, 'Πληρωμή μισθοδοσίας ' || what_, null, p_user,
+                       next_source(co, 'PYPAY:' || p_run_id));
+        add_line(e, d, paid, 0);
+        add_line(e, c, 0, paid);
+        post(e, p_user);
+        made := made + 1;
+      end if;
+    end if;
+    return made;
+  end;
 end gl_core;
 /
+
+-- the runs of the payroll of the employers with a company, and their entries standing (accrual, payment)
+create or replace view gl_py_run_v as
+select c.id company_id, r.id run_id, r.year, r.month, r.type_code, t.descr type_descr, r.status,
+       (select nvl(sum(n.amount), 0) from py_result n where n.run_id = r.id and n.item_code = t.net_item) net,
+       gl_core.source_entry(c.id, 'PY:' || r.id) accrual_id,
+       gl_core.source_entry(c.id, 'PYPAY:' || r.id) payment_id
+from py_run r join py_type t on t.code = r.type_code
+join gl_company c on c.employer_id = r.employer_id;
 
 -- an entry with its sums and the entry that reversed it
 create or replace view gl_entry_v as

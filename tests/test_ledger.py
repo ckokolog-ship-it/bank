@@ -121,7 +121,7 @@ def test_the_rest_of_the_ledger():
                  'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {'):
         assert call in j, call
     # what writes: MANAGER, each one
-    assert j.count('need(u);') == 11
+    assert j.count('need(u);') == 15
 
 
 def test_the_pages_of_the_ledger():
@@ -276,3 +276,95 @@ def test_the_card_of_an_account():
     assert "e.status = 'P' and e.period between ? and ? and \" + UNDER" in j
     assert 'private static final int MAX_LINES = 5000;' in j
     assert "bal = bal.add(dec(l.get(\"debit\"))).subtract(dec(l.get(\"credit\")));" in j
+
+
+# --- the payroll into the books (C) ---
+
+def base_py_map():
+    return re.findall(r"select (null|[0-9]+)(?: item)?, (?:'([EDCN])'(?: kind)?|null), '([0-9.]+)'(?: dr)?, '([0-9.]+)'(?: cr)? "
+                      r"from dual", read('GL_BASE.sql'))
+
+
+def test_the_payroll_map_of_the_base():
+    """each kind once; each account of it in the chart and with no children; each item one of PY_BASE"""
+    rows = base_py_map()
+    codes = {r[0] for r in base_accounts()}
+    kinds = [r[1] for r in rows if r[0] == 'null']
+    assert sorted(kinds) == ['C', 'D', 'E', 'N']
+    items = set(re.findall(r"^  \(([0-9]+), '", read('PY_BASE.sql'), re.M))
+    for item, kind, dr, cr in rows:
+        for a in (dr, cr):
+            assert a in codes, a
+            assert not any(c.startswith(a + '.') for c in codes), a
+        assert item == 'null' or item in items, item
+    # (the earnings to the expense and the payable, the deductions out of it, the net paid from the bank)
+    by = {(r[0], r[1]): (r[2], r[3]) for r in rows}
+    assert by[('null', 'E')] == ('60.00.00', '53.00.00') and by[('null', 'N')] == ('53.00.00', '38.03.00')
+    assert by[('310', '')] == ('53.00.00', '55.00.00') and by[('400', '')] == ('53.00.00', '54.03.00')
+    assert by[('null', 'C')] == ('60.03.00', '55.00.01')
+
+
+def test_the_payroll_into_the_books():
+    t = read('GL_TABLES.sql')
+    assert 'create table if not exists gl_py_map (' in t
+    assert "create unique index if not exists gl_py_map_ux on gl_py_map (nvl(company_id, 0), nvl(item_code, -1), nvl(kind, '-'));" in t
+    u = read('UNINSTALL.sql')
+    assert u.index('gl_py_map purge') < u.index('gl_company purge') and 'drop view if exists gl_py_run_v;' in u
+    c = read('GL_CORE.sql')
+    for f in ('function post_payroll(', 'procedure set_py_map(', 'function py_account(', 'procedure set_company(',
+              'function source_entry('):
+        assert c.count(f) == 2, f
+    # (only a paid run: its amounts do not change after; its accrual in PAY, its payment in BNK; once each)
+    assert "if r.status <> 'P' then" in c
+    assert "e := new_entry(co, 'PAY', last_day(" in c and "e := new_entry(co, 'BNK', day_," in c
+    assert "if source_entry(co, 'PY:' || p_run_id) is null then" in c
+    assert "if source_entry(co, 'PYPAY:' || p_run_id) is null then" in c
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    for call in ('gl_core.post_payroll', 'gl_core.set_py_map', 'gl_core.set_company', 'from gl_py_run_v',
+                 'gl_core.py_account(?, w.item_code, w.of_kind'):
+        assert call in j, call
+    js = src('resources', 'web', 'ledger.js')
+    for call in ("gl('payroll?company=", "gl('payroll/post'", "'/post', {})", "gl('payroll-map?company=",
+                 "gl('payroll-map', body(", "gl('companies/' + C.c.id"):
+        assert call in js, call
+
+
+def test_db_a_paid_run_into_the_books(cur):
+    """a paid run (PY_DEMO.sql): its accrual and its payment; the payable back to 0, each account its items"""
+    run = cur.execute("select id, employer_id from py_run where status = 'P' order by id fetch first 1 rows only").fetchone()
+    if not run:
+        pytest.skip('no paid run (PY_DEMO.sql)')
+    rid, er = run
+    co = cur.execute('select max(id) from gl_company where employer_id = :1', [er]).fetchone()[0]
+    if co is None:
+        co = cur.callfunc('gl_core.new_company', int, ['Εργοδότης δοκιμής', None, er])
+    year = cur.execute('select year from py_run where id = :1', [rid]).fetchone()[0]
+    cur.callproc('gl_core.open_year', [co, year])
+    # (the standing ones reversed: in this transaction only)
+    for src_ in ('PY:', 'PYPAY:'):
+        e = cur.callfunc('gl_core.source_entry', int, [co, src_ + str(rid)])
+        if e:
+            cur.callfunc('gl_core.reverse', int, [e, None, 'test'])
+    assert cur.callfunc('gl_core.post_payroll', int, [rid, 'test']) == 2
+    assert cur.callfunc('gl_core.post_payroll', int, [rid, 'test']) == 0
+    acc = cur.callfunc('gl_core.source_entry', int, [co, 'PY:' + str(rid)])
+    pay = cur.callfunc('gl_core.source_entry', int, [co, 'PYPAY:' + str(rid)])
+
+    def side(entry, account):
+        return cur.execute('select nvl(sum(debit), 0) - nvl(sum(credit), 0) from gl_line where entry_id = :1 '
+                           'and account_code = :2', [entry, account]).fetchone()[0]
+
+    def item(code):
+        return cur.execute('select nvl(sum(amount), 0) from py_result where run_id = :1 and item_code = :2',
+                           [rid, code]).fetchone()[0]
+
+    net = item(900)
+    assert side(acc, '53.00.00') == -net and side(pay, '53.00.00') == net and side(pay, '38.03.00') == -net
+    assert side(acc, '55.00.00') == -item(310) and side(acc, '54.03.00') == -item(400)
+    assert side(acc, '55.00.01') == -item(320) and side(acc, '60.03.00') == item(320)
+    assert cur.execute("select count(*) from gl_entry where id in (:1, :2) and status = 'P'", [acc, pay]).fetchone()[0] == 2
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+    # (an account that does not take lines: refused)
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.callproc('gl_core.set_py_map', [co, 100, None, '60.00', '53.00.00'])
+    assert 'GL-465' in str(x.value)

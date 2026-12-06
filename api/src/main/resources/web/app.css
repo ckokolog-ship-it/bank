@@ -129,6 +129,8 @@ td.lvl2 { padding-left: 20px; } td.lvl3 { padding-left: 32px; } td.lvl4 { paddin
 td.lvl5 { padding-left: 56px; } td.lvl6 { padding-left: 68px; }
 tr.grp-row td { font-weight: 600; }
 tbody tr.tot td { font-weight: 700; }
+td.click { cursor: pointer; }
+td.click:hover { background: var(--accent-bg); }
 tr.draft td { color: var(--warn); }
 .periods { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
 button.period { display: grid; gap: 2px; text-align: left; padding: 8px 10px; }
