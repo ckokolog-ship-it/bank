@@ -1,0 +1,290 @@
+package bk.api;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The general ledger (db/GL_*.sql), under /api/ledger. Everything that writes goes through GL_CORE (its errors
+ * GL-4xx as 400, with their words). M: the role MANAGER.
+ *
+ * <pre>
+ *   GET  /api/ledger/companies                    the companies (their years)
+ *   POST /api/ledger/companies {name, afm, employer_id}   a new one (M)
+ *   GET  /api/ledger/accounts                     the chart: each account, its level, its kind, whether lines go
+ *                                                 on it (postable: active, no children)
+ *   POST /api/ledger/accounts {code, descr, kind}  a new one: its parent the code before its last part (M)
+ *   POST /api/ledger/accounts/{code} {descr, active, kind}   (M)
+ *   GET  /api/ledger/journals                     POST /api/ledger/journals {code, descr} (M)
+ *   GET  /api/ledger/periods?company=             its years and their periods 0-13 (O open, C closed)
+ *   POST /api/ledger/years {company_id, year}     a year opened: its periods 0-13 (M)
+ *   POST /api/ledger/periods {company_id, year, period, status}   a period closed (C) or opened again (O) (M)
+ *   GET  /api/ledger/entries?company=&year=&period=&journal=&status=&account=   the entries (the last 500)
+ *   GET  /api/ledger/entries/{id}                 one: its lines
+ *   POST /api/ledger/entries {company_id, journal, entry_date, period, descr, lines: [{account, debit, credit,
+ *                                                 descr}], post}   a new one: a draft, or posted (post: true) (M)
+ *   POST /api/ledger/entries/{id} {entry_date, period, descr, lines, post}   a draft again, all its lines (M)
+ *   POST /api/ledger/entries/{id}/post            posted: its number (M)
+ *   POST /api/ledger/entries/{id}/remove          a draft deleted (M)
+ *   POST /api/ledger/entries/{id}/reverse {entry_date}   a posted one reversed: a new entry, posted (M)
+ *   GET  /api/ledger/trial?company=&year=&from=1&to=12&level=   the trial balance: each account up to the level
+ *                                                 (none: all), its balance before the period from, its debits and
+ *                                                 credits from to, its balance
+ *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
+ * </pre>
+ */
+final class Ledger {
+    private static final String ENTRY_COLS = "select id, company_id, journal_code, year, period, no, entry_date, "
+            + "descr, status, reverses_id, reversed_by, source, created_by, created_at, posted_by, posted_at, debit, "
+            + "credit, lines from gl_entry_v";
+
+    private Ledger() {
+    }
+
+    static Object route(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,
+                        Map<String, Object> in) throws SQLException {
+        String what = p.length > 1 ? p[1] : "";
+        switch (what) {
+            case "companies" -> {
+                if (get && p.length == 2) {
+                    return Db.rows(c, "select c.id, c.name, c.afm, c.employer_id, e.name employer, "
+                            + "(select listagg(distinct year, ',') within group (order by year) from gl_period g "
+                            + "where g.company_id = c.id) years from gl_company c "
+                            + "left join py_employer e on e.id = c.employer_id order by c.id");
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    long id = Db.fn(c, "gl_core.new_company(?, ?, ?)", Http.text(in, "name", true),
+                            Http.text(in, "afm", false), Http.longValue(in, "employer_id"));
+                    return Db.row(c, "select id, name, afm, employer_id from gl_company where id = ?", id);
+                }
+            }
+            case "accounts" -> {
+                if (get && p.length == 2) {
+                    return accounts(c);
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Db.exec(c, "begin gl_core.new_account(?, ?, ?); end;", Http.text(in, "code", true),
+                            Http.text(in, "descr", true), Http.text(in, "kind", false));
+                    return accounts(c);
+                }
+                if (!get && p.length == 3) {
+                    need(u);
+                    Db.exec(c, "begin gl_core.set_account(?, ?, ?, ?); end;", p[2], Http.text(in, "descr", true),
+                            Http.text(in, "active", false), Http.text(in, "kind", false));
+                    return accounts(c);
+                }
+            }
+            case "journals" -> {
+                if (get && p.length == 2) {
+                    return Db.rows(c, "select code, descr from gl_journal order by code");
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Db.exec(c, "begin gl_core.new_journal(?, ?); end;", Http.text(in, "code", true),
+                            Http.text(in, "descr", true));
+                    return Db.rows(c, "select code, descr from gl_journal order by code");
+                }
+            }
+            case "periods" -> {
+                if (get && p.length == 2) {
+                    return periods(c, Http.id(q.getOrDefault("company", "")));
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    long company = Http.longValue(in, "company_id");
+                    Db.exec(c, "begin gl_core.set_period(?, ?, ?, ?); end;", company, Http.longValue(in, "year"),
+                            Http.longValue(in, "period"), Http.text(in, "status", true));
+                    return periods(c, company);
+                }
+            }
+            case "years" -> {
+                if (!get && p.length == 2) {
+                    need(u);
+                    Long company = Http.longValue(in, "company_id");
+                    Db.exec(c, "begin gl_core.open_year(?, ?); end;", company, Http.longValue(in, "year"));
+                    return periods(c, company == null ? 0 : company);
+                }
+            }
+            case "entries" -> {
+                return entries(c, u, get, p, q, in);
+            }
+            case "trial" -> {
+                if (get && p.length == 2) {
+                    return trial(c, q);
+                }
+            }
+            case "check" -> {
+                if (get && p.length == 2) {
+                    return Db.rows(c, "select what, ref, detail from gl_check order by what, ref");
+                }
+            }
+            default -> {
+                // below
+            }
+        }
+        throw new Http.Fail(404, "not_found", "Δεν υπάρχει: /api/" + String.join("/", p));
+    }
+
+    private static void need(Auth.User u) {
+        if (!u.is("MANAGER")) {
+            throw new Http.Fail(403, "forbidden", "Χρειάζεται ρόλος MANAGER");
+        }
+    }
+
+    private static List<Map<String, Object>> accounts(Connection c) throws SQLException {
+        return Db.rows(c, "select a.code, a.parent_code, a.descr, a.kind, a.active, gl_core.level_of(a.code) lvl, "
+                + "gl_core.postable(a.code) postable, "
+                + "(select count(*) from gl_line l where l.account_code = a.code) lines "
+                + "from gl_account a order by nlssort(a.code, 'NLS_SORT=BINARY')");
+    }
+
+    private static List<Map<String, Object>> periods(Connection c, long company) throws SQLException {
+        return Db.rows(c, "select p.year, p.period, p.status, "
+                + "(select count(*) from gl_entry e where e.company_id = p.company_id and e.year = p.year "
+                + "and e.period = p.period and e.status = 'P') posted, "
+                + "(select count(*) from gl_entry e where e.company_id = p.company_id and e.year = p.year "
+                + "and e.period = p.period and e.status = 'D') drafts "
+                + "from gl_period p where p.company_id = ? order by p.year desc, p.period", company);
+    }
+
+    private static Object entries(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,
+                                  Map<String, Object> in) throws SQLException {
+        if (get && p.length == 2) {
+            long company = Http.id(q.getOrDefault("company", ""));
+            String year = q.getOrDefault("year", "").trim();
+            String period = q.getOrDefault("period", "").trim();
+            String journal = q.getOrDefault("journal", "").trim();
+            String status = q.getOrDefault("status", "").trim();
+            String account = q.getOrDefault("account", "").trim();
+            return Db.rows(c, ENTRY_COLS + " e where company_id = ? "
+                    + "and (? is null or year = to_number(?)) and (? is null or period = to_number(?)) "
+                    + "and (? is null or journal_code = ?) and (? is null or status = ?) "
+                    + "and (? is null or exists (select 1 from gl_line l where l.entry_id = e.id "
+                    + "and (l.account_code = ? or l.account_code like ? || '.%'))) "
+                    + "order by entry_date desc, id desc fetch first 500 rows only",
+                    company, blank(year), blank(year), blank(period), blank(period), blank(journal), blank(journal),
+                    blank(status), blank(status), blank(account), blank(account), blank(account));
+        }
+        if (get && p.length == 3) {
+            return entry(c, Http.id(p[2]));
+        }
+        if (!get && p.length == 2) {
+            need(u);
+            long id = Db.fn(c, "gl_core.new_entry(?, ?, ?, ?, ?, ?)", Http.longValue(in, "company_id"),
+                    Http.text(in, "journal", true), Http.dateValue(in, "entry_date"), Http.text(in, "descr", true),
+                    Http.longValue(in, "period"), u.username());
+            lines(c, id, in);
+            if (Boolean.TRUE.equals(in.get("post"))) {
+                Db.exec(c, "begin gl_core.post(?, ?); end;", id, u.username());
+            }
+            return entry(c, id);
+        }
+        if (!get && p.length == 3) {
+            need(u);
+            long id = Http.id(p[2]);
+            Db.exec(c, "begin gl_core.set_entry(?, ?, ?, ?); end;", id, Http.dateValue(in, "entry_date"),
+                    Http.text(in, "descr", true), Http.longValue(in, "period"));
+            lines(c, id, in);
+            if (Boolean.TRUE.equals(in.get("post"))) {
+                Db.exec(c, "begin gl_core.post(?, ?); end;", id, u.username());
+            }
+            return entry(c, id);
+        }
+        if (!get && p.length == 4 && "post".equals(p[3])) {
+            need(u);
+            Db.exec(c, "begin gl_core.post(?, ?); end;", Http.id(p[2]), u.username());
+            return entry(c, Http.id(p[2]));
+        }
+        if (!get && p.length == 4 && "remove".equals(p[3])) {
+            need(u);
+            Db.exec(c, "begin gl_core.remove_entry(?); end;", Http.id(p[2]));
+            return Map.of("ok", true);
+        }
+        if (!get && p.length == 4 && "reverse".equals(p[3])) {
+            need(u);
+            long id = Db.fn(c, "gl_core.reverse(?, ?, ?)", Http.id(p[2]), Http.dateValue(in, "entry_date"),
+                    u.username());
+            return entry(c, id);
+        }
+        throw new Http.Fail(404, "not_found", "Δεν υπάρχει: /api/" + String.join("/", p));
+    }
+
+    private static String blank(String s) {
+        return s == null || s.isEmpty() ? null : s;
+    }
+
+    /** the lines of an entry, in their order: each through gl_core.add_line */
+    @SuppressWarnings("unchecked")
+    private static void lines(Connection c, long id, Map<String, Object> in) throws SQLException {
+        Object v = in.get("lines");
+        if (v == null) {
+            return;
+        }
+        if (!(v instanceof List<?> l) || l.stream().anyMatch(x -> !(x instanceof Map))) {
+            throw new Http.Fail(400, "bad_lines", "lines: a list of {account, debit, credit, descr}");
+        }
+        for (Map<String, Object> line : (List<Map<String, Object>>) l) {
+            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?); end;", id, Http.text(line, "account", true),
+                    Http.decimal(line, "debit", BigDecimal.ZERO), Http.decimal(line, "credit", BigDecimal.ZERO),
+                    Http.text(line, "descr", false));
+        }
+    }
+
+    private static Map<String, Object> entry(Connection c, long id) throws SQLException {
+        Map<String, Object> e = Db.row(c, ENTRY_COLS + " where id = ?", id);
+        if (e == null) {
+            throw new Http.Fail(404, "not_found", "Δεν υπάρχει άρθρο " + id);
+        }
+        Map<String, Object> r = new LinkedHashMap<>(e);
+        r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
+                + "l.descr from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
+                + "order by l.line_no", id));
+        return r;
+    }
+
+    /** the trial balance of a company in a year, its periods from to, each account up to a level */
+    private static Map<String, Object> trial(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 0, 0, 13);
+        int to = Http.number(q, "to", 13, 0, 13);
+        int level = Http.number(q, "level", 99, 1, 99);
+        List<Map<String, Object>> rows = Db.rows(c, "with mv as ("
+                + "select l.account_code, "
+                + "sum(case when e.period < ? then l.debit - l.credit else 0 end) opening, "
+                + "sum(case when e.period >= ? then l.debit else 0 end) debit, "
+                + "sum(case when e.period >= ? then l.credit else 0 end) credit "
+                + "from gl_line l join gl_entry e on e.id = l.entry_id "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period <= ? "
+                + "group by l.account_code) "
+                + "select a.code, a.descr, a.kind, gl_core.level_of(a.code) lvl, gl_core.postable(a.code) postable, "
+                + "sum(mv.opening) opening, sum(mv.debit) debit, sum(mv.credit) credit, "
+                + "sum(mv.opening + mv.debit - mv.credit) balance "
+                + "from gl_account a join mv on mv.account_code = a.code or mv.account_code like a.code || '.%' "
+                + "or (length(a.code) = 1 and substr(mv.account_code, 1, 1) = a.code) "
+                + "where gl_core.level_of(a.code) <= ? "
+                + "group by a.code, a.descr, a.kind "
+                + "order by nlssort(a.code, 'NLS_SORT=BINARY')", from, from, from, company, year, to, level);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("level", level);
+        r.put("rows", rows);
+        // (the sums: of the groups, each line once)
+        r.put("total", Db.row(c, "select nvl(sum(case when e.period < ? then l.debit - l.credit end), 0) opening, "
+                + "nvl(sum(case when e.period >= ? then l.debit end), 0) debit, "
+                + "nvl(sum(case when e.period >= ? then l.credit end), 0) credit "
+                + "from gl_line l join gl_entry e on e.id = l.entry_id "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period <= ?",
+                from, from, from, company, year, to));
+        return r;
+    }
+}

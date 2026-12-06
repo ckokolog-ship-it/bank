@@ -1,0 +1,249 @@
+"""test_ledger.py -- the general ledger (db/GL_*.sql): installed and uninstalled, its chart of accounts (each code
+its parent, as gl_core.parent_of), its REST and its pages; with BANK_DSN, in the database: an account under a
+missing one refused, an entry that does not balance refused, posted its number, never changed again (whoever
+tries it), reversed, a closed period refused, GL_CHECK empty."""
+import datetime
+import os
+import re
+
+import pytest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DB = os.path.join(HERE, '..', 'db')
+SRC = os.path.join(HERE, '..', 'api', 'src', 'main')
+
+
+def read(name):
+    return open(os.path.join(DB, name), encoding='utf-8').read()
+
+
+def src(*path):
+    return open(os.path.join(SRC, *path), encoding='utf-8').read()
+
+
+def parent_of(code):
+    """gl_core.parent_of: 5 > 54 > 54.03 > 54.03.00"""
+    if len(code) == 1:
+        return None
+    if '.' not in code:
+        return code[0]
+    return code[:code.rindex('.')]
+
+
+def level_of(code):
+    return 1 if len(code) == 1 else 2 + code.count('.')
+
+
+CODE = re.compile(r'^([0-9]|[0-9]{2}(\.[0-9]{1,6})*)$')
+
+
+def base_accounts():
+    return re.findall(r"^  a\('([0-9.]+)', '((?:[^']|'')+)'(?:, '([A-Z])')?\);", read('GL_BASE.sql'), re.M)
+
+
+def test_the_parent_and_the_level():
+    assert [parent_of(c) for c in ('5', '54', '54.03', '54.03.00')] == [None, '5', '54', '54.03']
+    assert [level_of(c) for c in ('5', '54', '54.03', '54.03.00')] == [1, 2, 3, 4]
+    for c in ('5', '54', '54.03', '54.03.00', '38.03.000001'):
+        assert CODE.match(c), c
+    for c in ('540', '5.4', '54.', '54..03', 'Α1', '54.0000000'):
+        assert not CODE.match(c), c
+    c = read('GL_CORE.sql')
+    assert "'^([0-9]|[0-9]{2}(\\.[0-9]{1,6})*)$'" in c
+    assert "'^([0-9]|[0-9]{2}(\\.[0-9]{1,6})*)$'" in read('GL_TABLES.sql')
+
+
+def test_the_chart_of_the_base():
+    """each code valid, once, after its parent; the groups 0-8; the accounts the payroll will need"""
+    rows = base_accounts()
+    codes = [r[0] for r in rows]
+    assert len(codes) == len(set(codes)) > 100
+    seen = set()
+    for c in codes:
+        assert CODE.match(c), c
+        assert parent_of(c) is None or parent_of(c) in seen, c
+        seen.add(c)
+    assert {c for c in codes if len(c) == 1} == set('012345678')
+    for c in ('38.00.00', '38.03.00', '53.00.00', '54.03.00', '55.00.00', '55.00.01', '60.00.00', '60.03.00',
+              '42.00.00', '86.99.00', '54.00.70', '54.00.29'):
+        assert c in seen, c
+    s = read('GL_BASE.sql')
+    for j in ('GEN', 'BNK', 'PAY', 'SAL', 'PUR', 'OPN', 'CLS'):
+        assert "'%s'" % j in s, j
+    # (no name of a real bank)
+    assert 'τράπεζα του lab' in s
+
+
+def test_installed_and_uninstalled():
+    i = read('INSTALL.sql')
+    assert i.index('@PY_BASE.sql') < i.index('@GL_TABLES.sql') < i.index('@GL_CORE.sql') < i.index('@GL_BASE.sql') \
+        < i.index('@&auth_file')
+    assert "where name = 'GL_CORE' and attribute = 'ERROR'" in i
+    u = read('UNINSTALL.sql')
+    for t in ('gl_line', 'gl_entry', 'gl_counter', 'gl_period', 'gl_journal', 'gl_account', 'gl_company'):
+        assert 'drop table if exists %s purge;' % t in u, t
+    # (before the payroll: its companies read its employers; the lines before their entries)
+    assert u.index('gl_company purge') < u.index('drop package if exists py_core')
+    assert u.index('gl_line purge') < u.index('gl_entry purge') < u.index('gl_company purge')
+    for v in ('gl_check', 'gl_entry_v'):
+        assert 'drop view if exists %s;' % v in u
+    t = read('GL_TABLES.sql')
+    # a posted entry and its lines: never changed, whoever tries it
+    assert 'before update or delete on gl_entry for each row\nwhen (old.status = \'P\')' in t
+    assert 'before insert or update or delete on gl_line for each row' in t
+    assert 'on delete cascade' not in t
+    c = read('GL_CORE.sql')
+    for f in ('function new_company(', 'procedure new_account(', 'procedure set_account(', 'procedure new_journal(',
+              'procedure open_year(', 'procedure set_period(', 'function new_entry(', 'procedure set_entry(',
+              'procedure add_line(', 'procedure post(', 'procedure remove_entry(', 'function reverse('):
+        assert c.count(f) == 2, f          # (in the spec and in the body)
+    assert "raise_application_error(-20400 - p_no, 'GL-' || to_char(400 + p_no) || ': ' || p_text);" in c
+
+
+def test_the_rest_of_the_ledger():
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    a = src('java', 'bk', 'api', 'Api.java')
+    h = src('java', 'bk', 'api', 'Http.java')
+    assert 'case "ledger" -> {\n                return Ledger.route(c, u, get, p, q, in);' in a
+    assert 'Pattern.compile("((?:BK-1|PY-3|GL-4)\\\\d\\\\d): ([^\\\\n]*)")' in h
+    for call in ('gl_core.new_company', 'gl_core.new_account', 'gl_core.set_account', 'gl_core.new_journal',
+                 'gl_core.open_year', 'gl_core.set_period', 'gl_core.new_entry', 'gl_core.set_entry',
+                 'gl_core.add_line', 'gl_core.post', 'gl_core.remove_entry', 'gl_core.reverse', 'from gl_check',
+                 'from gl_entry_v'):
+        assert call in j, call
+    # what writes: MANAGER, each one
+    assert j.count('need(u);') == 11
+
+
+def test_the_pages_of_the_ledger():
+    w = src('java', 'bk', 'api', 'Web.java')
+    assert '"ledger.html", "text/html; charset=utf-8"' in w and '"ledger.js", "text/javascript; charset=utf-8"' in w
+    assert 'path.startsWith("/ledger/") ? "ledger"' in w
+    assert '&& !name.startsWith("ledger.")' in w
+    html = src('resources', 'web', 'ledger.html')
+    js = src('resources', 'web', 'ledger.js')
+    assert '<link rel="stylesheet" href="/web/app.css">' in html and '<script src="ledger.js" defer></script>' in html
+    assert '<script>' not in html and 'style=' not in html and 'style:' not in js
+    assert "const gl = (path, body) => api('ledger/' + path, body);" in js
+    for call in ("gl('companies'", "gl('accounts'", "gl('journals'", "gl('periods'", "gl('years'", "gl('entries?",
+                 "'/reverse'", "'/remove'", "gl('trial?", "gl('check')"):
+        assert call in js, call
+    assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
+
+
+# --- in the database (BANK_DSN) ---
+
+oracledb = pytest.importorskip('oracledb') if os.environ.get('BANK_DSN') else None
+
+
+@pytest.fixture(scope='module')
+def cur():
+    if not os.environ.get('BANK_DSN'):
+        pytest.skip('BANK_DSN not set')
+    conn = oracledb.connect(os.environ['BANK_DSN'])
+    if not conn.cursor().execute("select count(*) from user_objects where object_name = 'GL_CORE'").fetchone()[0]:
+        pytest.skip('INSTALL.sql first (GL_CORE)')
+    c = conn.cursor()
+    yield c
+    conn.rollback()
+
+
+def fails(cur, code, call, *args, fn=None):
+    with pytest.raises(oracledb.DatabaseError) as e:
+        if fn:
+            cur.callfunc(call, fn, list(args))
+        else:
+            cur.callproc(call, list(args))
+    assert code in str(e.value), str(e.value)
+
+
+@pytest.fixture()
+def books(cur):
+    """a company, its year 2026 open"""
+    cid = cur.callfunc('gl_core.new_company', int, ['Δοκιμή ΑΕ', '123456789', None])
+    cur.callproc('gl_core.open_year', [cid, 2026])
+    yield cid
+    cur.connection.rollback()
+
+
+def entry(cur, cid, day, lines, journal='GEN', period=None, post=True):
+    e = cur.callfunc('gl_core.new_entry', int, [cid, journal, day, 'δοκιμή', period, 'test', None])
+    for acc, d, c in lines:
+        cur.callproc('gl_core.add_line', [e, acc, d, c, None])
+    if post:
+        cur.callproc('gl_core.post', [e, 'test'])
+    return e
+
+
+def test_db_the_parent_of_the_package(cur):
+    for c in ('5', '54', '54.03', '54.03.00'):
+        assert cur.callfunc('gl_core.parent_of', str, [c]) == parent_of(c)
+        assert cur.callfunc('gl_core.level_of', int, [c]) == level_of(c)
+
+
+def test_db_an_account(cur, books):
+    fails(cur, 'GL-413', 'gl_core.new_account', '99.01', 'χωρίς γονέα')
+    fails(cur, 'GL-410', 'gl_core.new_account', '540', 'λάθος')
+    fails(cur, 'GL-412', 'gl_core.new_account', '38.00.00', 'υπάρχει')
+    cur.callproc('gl_core.new_account', ['38.03.01', 'Δεύτερη τράπεζα', None])
+    assert cur.execute("select kind, parent_code from gl_account where code = '38.03.01'").fetchone() == ('A', '38.03')
+    # (a parent with lines: no child under it)
+    entry(cur, books, datetime.date(2026, 2, 1), [('38.03.01', 100, 0), ('40.00.00', 0, 100)])
+    fails(cur, 'GL-414', 'gl_core.new_account', '38.03.01.01', 'υπό κινημένο')
+    # (an account with children: no line on it)
+    e = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', datetime.date(2026, 2, 1), 'x', None, 'test', None])
+    fails(cur, 'GL-451', 'gl_core.add_line', e, '38.03', 10, 0, None)
+
+
+def test_db_an_entry_posted_numbered_reversed(cur, books):
+    day = datetime.date(2026, 3, 15)
+    e = entry(cur, books, day, [('38.03.00', 1000, 0), ('70.00.00', 0, 806.45), ('54.00.70', 0, 193.54)], post=False)
+    fails(cur, 'GL-455', 'gl_core.post', e, 'test')
+    cur.callproc('gl_core.add_line', [e, '75.98.00', 0, 0.01, None])
+    cur.callproc('gl_core.post', [e, 'test'])
+    e2 = entry(cur, books, day, [('64.98.00', 50, 0), ('38.00.00', 0, 50)])
+    nos = cur.execute('select no from gl_entry where id in (:1, :2) order by id', [e, e2]).fetchall()
+    assert nos == [(1,), (2,)]
+    # posted: never changed, by GL_CORE or by hand
+    fails(cur, 'GL-445', 'gl_core.add_line', e, '38.00.00', 1, 0, None)
+    fails(cur, 'GL-445', 'gl_core.remove_entry', e)
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.execute('update gl_line set debit = 1 where entry_id = :1', [e])
+    assert 'GL-499' in str(x.value)
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.execute('delete from gl_entry where id = :1', [e])
+    assert 'GL-499' in str(x.value)
+    # one line: a debit or a credit
+    d = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', day, 'x', None, 'test', None])
+    fails(cur, 'GL-453', 'gl_core.add_line', d, '38.00.00', 10, 10, None)
+    fails(cur, 'GL-452', 'gl_core.add_line', d, '38.00.00', -10, 0, None)
+    fails(cur, 'GL-454', 'gl_core.post', d, 'test')
+    cur.callproc('gl_core.remove_entry', [d])
+    # a reversal: the lines the other way, posted, its number the next one; once
+    r = cur.callfunc('gl_core.reverse', int, [e, datetime.date(2026, 3, 31), 'test'])
+    got = cur.execute('select account_code, debit, credit from gl_line where entry_id = :1 order by line_no', [r]).fetchall()
+    assert got == [('38.03.00', 0, 1000), ('70.00.00', 806.45, 0), ('54.00.70', 193.54, 0), ('75.98.00', 0.01, 0)]
+    assert cur.execute('select status, no, reverses_id from gl_entry where id = :1', [r]).fetchone() == ('P', 3, e)
+    fails(cur, 'GL-457', 'gl_core.reverse', e, None, 'test', fn=int)
+    fails(cur, 'GL-458', 'gl_core.reverse', r, None, 'test', fn=int)
+    sums = cur.execute("select sum(l.debit), sum(l.credit) from gl_line l join gl_entry e on e.id = l.entry_id "
+                       "where e.company_id = :1 and l.account_code like '38%'", [books]).fetchone()
+    assert sums == (1000, 1050)          # (1000 in, 50 out, the 1000 back)
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_db_the_periods(cur, books):
+    fails(cur, 'GL-441', 'gl_core.new_entry', books, 'GEN', datetime.date(2026, 3, 15), 'x', 0, 'test', None, fn=int)
+    fails(cur, 'GL-441', 'gl_core.new_entry', books, 'GEN', datetime.date(2026, 3, 15), 'x', 4, 'test', None, fn=int)
+    fails(cur, 'GL-442', 'gl_core.new_entry', books, 'GEN', datetime.date(2027, 1, 5), 'x', None, 'test', None, fn=int)
+    o = entry(cur, books, datetime.date(2026, 1, 1), [('38.00.00', 500, 0), ('40.00.00', 0, 500)], journal='OPN',
+              period=0)
+    assert cur.execute('select period from gl_entry where id = :1', [o]).fetchone() == (0,)
+    d = entry(cur, books, datetime.date(2026, 4, 2), [('38.00.00', 5, 0), ('75.98.00', 0, 5)], post=False)
+    fails(cur, 'GL-433', 'gl_core.set_period', books, 2026, 4, 'C')
+    cur.callproc('gl_core.remove_entry', [d])
+    cur.callproc('gl_core.set_period', [books, 2026, 4, 'C'])
+    fails(cur, 'GL-443', 'gl_core.new_entry', books, 'GEN', datetime.date(2026, 4, 2), 'x', None, 'test', None, fn=int)
+    cur.callproc('gl_core.set_period', [books, 2026, 4, 'O'])
+    entry(cur, books, datetime.date(2026, 4, 2), [('38.00.00', 5, 0), ('75.98.00', 0, 5)])
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0

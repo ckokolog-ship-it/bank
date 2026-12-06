@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="el">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Γενική λογιστική</title>
+  <link rel="stylesheet" href="/web/app.css">
+  <script src="ledger.js" defer></script>
+</head>
+<body>
+  <div id="login" class="login hidden">
+    <form id="login-form" class="card login-card">
+      <h1>📒 Γενική λογιστική</h1>
+      <p class="muted">Με τον χρήστη της τράπεζας.</p>
+      <label>Χρήστης <input id="login-user" autocomplete="username" required></label>
+      <label>Κωδικός <input id="login-pw" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Είσοδος</button>
+      <p id="login-msg" class="error"></p>
+    </form>
+  </div>
+  <div id="app" class="hidden">
+    <header class="top">
+      <button id="menu-btn" class="menu-btn" aria-label="Μενού" aria-expanded="false" aria-controls="side">☰</button>
+      <div class="brand">📒 Γενική λογιστική</div>
+      <div class="who"><a class="link" href="/web/">🏦 Τράπεζα</a><a class="link" href="/payroll/">💼 Μισθοδοσία</a><span id="who"></span>
+        <button id="logout" class="link">Έξοδος</button></div>
+    </header>
+    <div class="shell">
+      <aside id="side" class="side"><nav id="nav" aria-label="Μενού"></nav></aside>
+      <main id="main"></main>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+</body>
+</html>

@@ -1,0 +1,604 @@
+// ledger.js -- the pages of the general ledger (/ledger/): they speak to /api/ledger/ (bk-api) with the token of the
+// login of the bank (the same users; what writes: MANAGER). No library; the rules are all in the database
+// (GL_CORE): its errors (GL-4xx) are shown as they come.
+'use strict';
+
+const S = { token: null, me: null, company: null, filter: {} };
+const ROLES = ['TELLER', 'MANAGER', 'ADMIN'];
+const KIND = { A: 'Ενεργητικό', L: 'Υποχρεώσεις', Q: 'Καθαρή θέση', X: 'Έξοδα', R: 'Έσοδα', S: 'Αποτελέσματα', O: 'Τάξεως' };
+const STATUS = { D: 'Πρόχειρο', P: 'Καταχωρημένο' };
+const PERIOD = (p) => p === 0 ? '0 · Άνοιγμα' : p === 13 ? '13 · Κλείσιμο' : String(p).padStart(2, '0');
+const LEVELS = { 1: '1 · Ομάδες', 2: '2 · Πρωτοβάθμιοι', 3: '3 · Δευτεροβάθμιοι', 4: '4 · Τριτοβάθμιοι', 99: 'Όλοι' };
+
+// ---------------------------------------------------------------------------------------------
+// the elements (as payroll.js)
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'value') e.value = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return e;
+}
+const $ = (id) => document.getElementById(id);
+const money = (v) => v == null ? '' : Number(v).toLocaleString('el-GR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money0 = (v) => Number(v) ? money(v) : '';
+const date = (v) => v ? v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) : '';
+const dateTime = (v) => v ? date(v) + ' ' + v.slice(11, 16) : '';
+const can = (role) => S.me && ROLES.indexOf(S.me.role) >= ROLES.indexOf(role);
+const td = (v, cls) => h('td', { class: cls }, v);
+const tdn = (v) => h('td', { class: 'num' }, v);
+const today = () => new Date().toISOString().slice(0, 10);
+// an amount as typed: 1.234,56 or 1234.56
+function amount(s) {
+  s = String(s || '').replace(/\s/g, '');
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
+function toast(text, bad) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = 'toast' + (bad ? ' bad' : '');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.add('hidden'), bad ? 6000 : 3000);
+}
+
+function table(heads, rows, foot, cls) {
+  return h('div', { class: 'table-wrap' }, h('table', { class: cls || null },
+    h('thead', null, h('tr', null, heads.map((x) => h('th', { class: x.startsWith('#') ? 'num' : null }, x.replace(/^#/, ''))))),
+    h('tbody', null, rows.length ? rows : h('tr', null, h('td', { colspan: heads.length, class: 'muted' }, 'Τίποτα'))),
+    foot ? h('tfoot', null, foot) : null));
+}
+
+function field(label, input) {
+  return h('label', null, label, input);
+}
+
+function form(fields, onsubmit, button) {
+  const f = h('form', { class: 'row' }, fields, h('button', { type: 'submit', class: 'primary' }, button || 'Αποθήκευση'));
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const b = f.querySelector('button[type=submit]');
+    b.disabled = true;
+    try { await onsubmit(f); } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+  });
+  return f;
+}
+
+function values(f) {
+  const o = {};
+  for (const e of f.querySelectorAll('[name]')) {
+    const v = e.value.trim();
+    o[e.name] = v === '' ? null : (e.dataset.num ? Number(v.replace(',', '.')) : v);
+  }
+  return o;
+}
+
+function sel(name, options, value) {
+  return h('select', { name }, Object.entries(options).map(([k, v]) => h('option', { value: k, selected: String(k) === String(value) }, v)));
+}
+
+function btn(text, cls, onclick) {
+  const b = h('button', { type: 'button', class: cls || null }, text);
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try { await onclick(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; }
+  });
+  return b;
+}
+
+const numInput = (name, value, attrs) => h('input', Object.assign({ name, value, inputmode: 'decimal', 'data-num': '1' }, attrs || {}));
+
+// ---------------------------------------------------------------------------------------------
+// the service
+async function api(path, body) {
+  const opt = { method: body === undefined ? 'GET' : 'POST', headers: {} };
+  if (S.token) opt.headers.Authorization = 'Bearer ' + S.token;
+  if (body !== undefined) {
+    opt.headers['Content-Type'] = 'application/json';
+    opt.body = JSON.stringify(body);
+  }
+  const r = await fetch('/api/' + path, opt);
+  const j = await r.json().catch(() => ({ message: 'Λάθος απάντηση (' + r.status + ')' }));
+  if (r.status === 401 && S.token) logout(true);
+  if (!r.ok) throw new Error(j.message || ('Λάθος ' + r.status));
+  return j;
+}
+const gl = (path, body) => api('ledger/' + path, body);
+const qs = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+
+// ---------------------------------------------------------------------------------------------
+// the login (the token of the bank: the same in its pages, in this tab)
+function showLogin() {
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  $('login-user').focus();
+}
+
+async function start() {
+  try { S.token = sessionStorage.getItem('bk-token'); } catch (e) { S.token = null; }
+  try { S.company = Number(sessionStorage.getItem('gl-company')) || null; } catch (e) { S.company = null; }
+  if (S.token) {
+    try {
+      S.me = await api('auth/me');
+      return enter();
+    } catch (e) { S.token = null; }
+  }
+  showLogin();
+}
+
+function enter() {
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('who').textContent = S.me.full_name + ' · ' + S.me.role;
+  nav();
+  route();
+}
+
+function logout(expired) {
+  if (S.token && !expired) api('auth/logout', {}).catch(() => {});
+  S.token = null;
+  S.me = null;
+  try { sessionStorage.removeItem('bk-token'); } catch (e) { /* none */ }
+  showLogin();
+  if (expired) $('login-msg').textContent = 'Η σύνδεση έληξε: ξανά είσοδος';
+}
+
+$('login-form').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  $('login-msg').textContent = '';
+  try {
+    const r = await api('auth/login', { username: $('login-user').value, password: $('login-pw').value });
+    S.token = r.token;
+    try { sessionStorage.setItem('bk-token', r.token); } catch (e) { /* none */ }
+    $('login-pw').value = '';
+    S.me = await api('auth/me');
+    enter();
+  } catch (e) { $('login-msg').textContent = e.message; }
+});
+$('logout').addEventListener('click', () => logout(false));
+
+// ---------------------------------------------------------------------------------------------
+// the menu (as payroll.js: an accordion, one group open)
+const MENU = [
+  { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['trial', 'Ισοζύγιο'], ['check', 'Έλεγχος']] },
+  { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
+    ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια']] }];
+const MENU_OF = { entry: 'entries' };
+
+function nav() {
+  const n = $('nav');
+  n.replaceChildren(...MENU.map((g) => {
+    const d = h('details', { class: 'grp', 'data-key': g.key }, h('summary', null, g.title),
+      h('div', { class: 'grp-items' }, g.items.map(([href, text]) => h('a', { href: '#/' + href, 'data-page': href }, text))));
+    d.addEventListener('toggle', () => {
+      if (!d.open) return;
+      for (const o of n.querySelectorAll('details.grp')) if (o !== d) o.open = false;
+    });
+    return d;
+  }));
+}
+
+function menu(open) {
+  $('side').classList.toggle('open', open);
+  $('scrim').classList.toggle('open', open);
+  $('menu-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+function markMenu(page) {
+  const here = MENU_OF[page] || page;
+  for (const g of document.querySelectorAll('#nav details.grp')) {
+    let on = false;
+    for (const a of g.querySelectorAll('a')) {
+      a.classList.toggle('on', a.dataset.page === here);
+      on = on || a.dataset.page === here;
+    }
+    g.classList.toggle('has-on', on);
+    if (on) g.open = true;
+  }
+}
+
+document.body.append(h('div', { id: 'scrim', class: 'scrim', onclick: () => menu(false) }));
+$('menu-btn').addEventListener('click', () => menu(!$('side').classList.contains('open')));
+$('nav').addEventListener('click', (ev) => { if (ev.target.closest('a')) menu(false); });
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') menu(false); });
+window.addEventListener('hashchange', route);
+
+async function route() {
+  if (!S.me) return;
+  const [page, id] = (location.hash.replace(/^#\/?/, '') || 'entries').split('/');
+  markMenu(page);
+  const m = $('main');
+  m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
+  try {
+    const f = { companies, accounts, years, journals, entries, entry, trial, check }[page] || entries;
+    m.replaceChildren(await f(id));
+  } catch (e) {
+    m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// the company of the books (one at a time: chosen here, kept in this tab)
+async function company() {
+  const list = await gl('companies');
+  let c = list.find((x) => x.id === S.company);
+  if (!c && list.length) {
+    c = list[0];
+    choose(c.id);
+  }
+  return { list, c, years: c && c.years ? String(c.years).split(',').map(Number) : [] };
+}
+
+function choose(id) {
+  S.company = Number(id);
+  try { sessionStorage.setItem('gl-company', String(id)); } catch (e) { /* none */ }
+}
+
+function companyBar(C) {
+  if (!C.c) {
+    return h('div', { class: 'card' }, h('p', null, 'Δεν υπάρχει εταιρεία ακόμη: ', h('a', { href: '#/companies' }, 'νέα εταιρεία'), '.'));
+  }
+  const s = sel('company', Object.fromEntries(C.list.map((x) => [x.id, x.name + (x.afm ? ' · ' + x.afm : '')])), C.c.id);
+  s.addEventListener('change', () => { choose(s.value); route(); });
+  return h('div', { class: 'card noprint' }, h('div', { class: 'row' }, field('Εταιρεία', s)));
+}
+
+// ---------------------------------------------------------------------------------------------
+// the companies
+async function companies() {
+  const [C, employers] = await Promise.all([company(), api('payroll/employers').catch(() => [])]);
+  const box = h('div');
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Εταιρείες'),
+    h('p', { class: 'muted' }, 'Κάθε εταιρεία κρατά τα δικά της βιβλία. Το λογιστικό σχέδιο είναι κοινό. Κλικ: η εταιρεία των σελίδων.'),
+    table(['#Κωδ.', 'Επωνυμία', 'ΑΦΜ', 'Εργοδότης μισθοδοσίας', 'Χρήσεις', ''],
+      C.list.map((x) => h('tr', { class: 'click', onclick: () => { choose(x.id); location.hash = '#/entries'; } },
+        tdn(x.id), td(x.name), td(x.afm, 'mono'), td(x.employer), td(x.years),
+        td(x.id === S.company ? '✓ επιλεγμένη' : '', 'muted'))))));
+  if (can('MANAGER')) {
+    const emp = Object.assign({ '': '—' }, Object.fromEntries(employers.map((e) => [e.id, e.name])));
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Νέα εταιρεία'), form([
+      field('Επωνυμία', h('input', { name: 'name', required: true })),
+      field('ΑΦΜ', h('input', { name: 'afm', inputmode: 'numeric', maxlength: 9 })),
+      field('Εργοδότης μισθοδοσίας (για τη λογιστικοποίηση)', sel('employer_id', emp, ''))],
+    async (f) => {
+      const v = values(f);
+      const c = await gl('companies', v);
+      choose(c.id);
+      toast('Η εταιρεία ' + c.name + ' καταχωρίστηκε: τώρα άνοιγμα χρήσης');
+      location.hash = '#/years';
+    }, 'Καταχώριση')));
+  }
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the chart of accounts
+async function accounts() {
+  const rows = await gl('accounts');
+  const box = h('div');
+  const find = h('input', { type: 'search', placeholder: 'Κωδικός ή περιγραφή' });
+  const body = h('tbody');
+  const edit = h('div');
+  const show = () => {
+    const t = find.value.trim().toLowerCase();
+    body.replaceChildren(...rows.filter((a) => !t || a.code.startsWith(t) || a.descr.toLowerCase().includes(t)).map((a) =>
+      h('tr', { class: (a.postable === 'Y' ? '' : 'grp-row ') + (can('MANAGER') ? 'click' : ''), onclick: () => editor(a) },
+        td(a.code, 'mono lvl' + Math.min(a.lvl, 6)), td(a.descr), td(KIND[a.kind] || a.kind),
+        td(a.active === 'Y' ? '' : 'ανενεργός', 'muted'), td(a.postable === 'Y' ? '✓' : ''), tdn(a.lines || ''))));
+  };
+  find.addEventListener('input', show);
+  function editor(a) {
+    if (!can('MANAGER')) return;
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, 'Λογαριασμός ' + a.code), form([
+      field('Περιγραφή', h('input', { name: 'descr', value: a.descr, required: true })),
+      field('Είδος', sel('kind', KIND, a.kind)),
+      field('Ενεργός', sel('active', { Y: 'Ναι', N: 'Όχι' }, a.active))],
+    async (f) => {
+      await gl('accounts/' + a.code, values(f));
+      toast('Αποθηκεύτηκε');
+      route();
+    })));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  show();
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Λογιστικό σχέδιο'),
+    h('p', { class: 'muted' }, 'Ομάδα (1 ψηφίο), πρωτοβάθμιος (2 ψηφία), μετά τα μέρη με τελεία: 5 › 54 › 54.03 › 54.03.00. Κινούνται μόνο οι λογαριασμοί χωρίς αναλυτικούς (✓).'),
+    h('div', { class: 'row noprint' }, field('Αναζήτηση', find)),
+    h('div', { class: 'table-wrap' }, h('table', null,
+      h('thead', null, h('tr', null, ['Κωδικός', 'Περιγραφή', 'Είδος', '', 'Κινείται'].map((x) => h('th', null, x)), h('th', { class: 'num' }, 'Γραμμές'))),
+      body))));
+  box.append(edit);
+  if (can('MANAGER')) {
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Νέος λογαριασμός'),
+      h('p', { class: 'muted' }, 'Ο γονέας του (ο κωδικός πριν από το τελευταίο μέρος) πρέπει να υπάρχει και να μην έχει κινήσεις. Είδος: κενό, του γονέα.'),
+      form([
+        field('Κωδικός', h('input', { name: 'code', required: true, placeholder: '38.03.01', class: 'mono' })),
+        field('Περιγραφή', h('input', { name: 'descr', required: true })),
+        field('Είδος', sel('kind', Object.assign({ '': '— του γονέα' }, KIND), ''))],
+      async (f) => {
+        await gl('accounts', values(f));
+        toast('Ο λογαριασμός καταχωρίστηκε');
+        route();
+      }, 'Καταχώριση')));
+  }
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the years and their periods
+async function years() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const rows = await gl('periods?company=' + C.c.id);
+  const by = {};
+  for (const r of rows) (by[r.year] = by[r.year] || []).push(r);
+  const mgr = can('MANAGER');
+  const card = h('div', { class: 'card' }, h('h2', null, 'Χρήσεις και περίοδοι · ' + C.c.name),
+    h('p', { class: 'muted' }, 'Περίοδος 0: άνοιγμα (1/1), 1-12: οι μήνες, 13: κλείσιμο (31/12). Σε κλειστή περίοδο δεν καταχωρείται άρθρο.' + (mgr ? ' Κλικ: κλείνει ή ανοίγει.' : '')));
+  for (const [y, ps] of Object.entries(by).sort((a, b) => b[0] - a[0])) {
+    card.append(h('h3', null, 'Χρήση ' + y), h('div', { class: 'periods' }, ps.map((p) =>
+      h('button', {
+        type: 'button', class: 'period ' + (p.status === 'O' ? 'open' : 'closed'), disabled: !mgr,
+        title: p.posted + ' καταχωρημένα, ' + p.drafts + ' πρόχειρα',
+        onclick: async () => {
+          const to = p.status === 'O' ? 'C' : 'O';
+          if (!confirm((to === 'C' ? 'Κλείσιμο' : 'Άνοιγμα') + ' της περιόδου ' + PERIOD(p.period) + '/' + y + ';')) return;
+          try {
+            await gl('periods', { company_id: C.c.id, year: Number(y), period: p.period, status: to });
+            route();
+          } catch (e) { toast(e.message, true); }
+        }
+      }, h('b', null, PERIOD(p.period)), h('span', null, p.status === 'O' ? 'ανοιχτή' : 'κλειστή'),
+      h('small', null, p.posted + (p.drafts ? ' + ' + p.drafts + ' πρόχ.' : ''))))));
+  }
+  if (!rows.length) card.append(h('p', null, 'Καμία χρήση ακόμη.'));
+  box.append(card);
+  if (mgr) {
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Άνοιγμα χρήσης'), form([
+      field('Έτος', numInput('year', new Date().getFullYear(), { required: true }))],
+    async (f) => {
+      await gl('years', { company_id: C.c.id, year: values(f).year });
+      toast('Η χρήση άνοιξε');
+      route();
+    }, 'Άνοιγμα')));
+  }
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the journals
+async function journals() {
+  const rows = await gl('journals');
+  const box = h('div');
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Ημερολόγια'),
+    h('p', { class: 'muted' }, 'Κάθε ημερολόγιο αριθμεί τα άρθρα του ανά εταιρεία και χρήση (1, 2, 3 ...) όταν καταχωρούνται.'),
+    table(['Κωδικός', 'Περιγραφή'], rows.map((j) => h('tr', null, td(j.code, 'mono'), td(j.descr))))));
+  if (can('MANAGER')) {
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Νέο ημερολόγιο'), form([
+      field('Κωδικός (έως 6 λατινικά)', h('input', { name: 'code', required: true, maxlength: 6, class: 'mono' })),
+      field('Περιγραφή', h('input', { name: 'descr', required: true }))],
+    async (f) => { await gl('journals', values(f)); toast('Καταχωρίστηκε'); route(); }, 'Καταχώριση')));
+  }
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the entries
+function statusOf(e) {
+  return e.status === 'D' ? 'Πρόχειρο' : e.reversed_by ? 'Αντιλογίστηκε' : e.reverses_id ? 'Αντιλογισμός' : 'Καταχωρημένο';
+}
+
+async function entries() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const js = await gl('journals');
+  const F = S.filter;
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const f = form([
+    field('Χρήση', sel('year', Object.fromEntries((C.years.length ? C.years : [F.year]).map((y) => [y, y])), F.year)),
+    field('Περίοδος', sel('period', Object.assign({ '': 'Όλες' }, Object.fromEntries([...Array(14).keys()].map((p) => [p, PERIOD(p)]))), F.period ?? '')),
+    field('Ημερολόγιο', sel('journal', Object.assign({ '': 'Όλα' }, Object.fromEntries(js.map((j) => [j.code, j.code + ' · ' + j.descr]))), F.journal || '')),
+    field('Κατάσταση', sel('status', { '': 'Όλα', D: 'Πρόχειρα', P: 'Καταχωρημένα' }, F.status || '')),
+    field('Λογαριασμός', h('input', { name: 'account', value: F.account || '', class: 'mono', placeholder: '38 ή 38.03.00' }))],
+  async (x) => { Object.assign(F, values(x)); route(); }, 'Αναζήτηση');
+  const rows = await gl('entries?' + qs({ company: C.c.id, year: F.year, period: F.period, journal: F.journal, status: F.status, account: F.account }));
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Άρθρα · ' + C.c.name),
+    f,
+    can('MANAGER') ? h('div', { class: 'actions' }, h('a', { class: 'button primary', href: '#/entry/new' }, '+ Νέο άρθρο')) : null,
+    table(['Ημερομηνία', 'Ημερολόγιο / αρ.', 'Περίοδος', 'Αιτιολογία', '#Ποσό', 'Κατάσταση'],
+      rows.map((e) => h('tr', { class: 'click' + (e.status === 'D' ? ' draft' : ''), onclick: () => { location.hash = '#/entry/' + e.id; } },
+        td(date(e.entry_date)), td(e.journal_code + (e.no ? ' / ' + e.no : ''), 'mono'), td(PERIOD(e.period)), td(e.descr),
+        tdn(money(e.debit)), td(statusOf(e)))))));
+  return box;
+}
+
+// one entry: a draft (written, posted) or posted (seen, reversed)
+async function entry(id) {
+  const C = await company();
+  if (!C.c) return companyBar(C);
+  const [js, accs] = await Promise.all([gl('journals'), gl('accounts')]);
+  const e = id && id !== 'new' ? await gl('entries/' + id) : null;
+  const box = h('div');
+  const title = e ? 'Άρθρο ' + (e.no ? e.journal_code + ' / ' + e.no : '#' + e.id + ' (πρόχειρο)') : 'Νέο άρθρο';
+  if (e && (e.status === 'P' || !can('MANAGER'))) {
+    box.append(h('div', { class: 'card' }, h('h2', null, title),
+      h('p', null, date(e.entry_date) + ' · περίοδος ' + PERIOD(e.period) + ' · ' + statusOf(e)),
+      h('p', null, h('b', null, e.descr)),
+      table(['Λογαριασμός', 'Περιγραφή', '#Χρέωση', '#Πίστωση'],
+        e.lines_of.map((l) => h('tr', null, td(l.account_code, 'mono'), td(l.descr || l.account_descr),
+          tdn(money0(l.debit)), tdn(money0(l.credit)))),
+        h('tr', { class: 'tot' }, td('Σύνολα'), td(''), tdn(money(e.debit)), tdn(money(e.credit)))),
+      h('p', { class: 'muted' }, 'Από ' + (e.created_by || '—') + ' ' + dateTime(e.created_at)
+        + (e.posted_at ? ' · καταχωρίστηκε από ' + (e.posted_by || '—') + ' ' + dateTime(e.posted_at) : '')
+        + (e.source ? ' · πηγή ' + e.source : '')),
+      e.reverses_id ? h('p', null, 'Αντιλογίζει το ', h('a', { href: '#/entry/' + e.reverses_id }, 'άρθρο #' + e.reverses_id)) : null,
+      e.reversed_by ? h('p', null, 'Αντιλογίστηκε από το ', h('a', { href: '#/entry/' + e.reversed_by }, 'άρθρο #' + e.reversed_by)) : null));
+    if (e.status === 'P' && can('MANAGER') && !e.reversed_by && !e.reverses_id) {
+      const d = h('input', { type: 'date', value: e.entry_date.slice(0, 10) });
+      box.append(h('div', { class: 'card noprint' }, h('h3', null, 'Αντιλογισμός'),
+        h('p', { class: 'muted' }, 'Ένα νέο άρθρο, καταχωρημένο, με τις γραμμές ανάποδα. Το καταχωρημένο άρθρο δεν αλλάζει ποτέ.'),
+        h('div', { class: 'row' }, field('Ημερομηνία', d)),
+        h('div', { class: 'actions' }, btn('↩ Αντιλογισμός', 'danger', async () => {
+          if (!confirm('Αντιλογισμός του άρθρου ' + e.journal_code + ' / ' + e.no + ';')) return;
+          const r = await gl('entries/' + e.id + '/reverse', { entry_date: d.value });
+          toast('Αντιλογίστηκε: άρθρο ' + r.journal_code + ' / ' + r.no);
+          location.hash = '#/entry/' + r.id;
+        }))));
+    }
+    box.append(h('div', { class: 'actions noprint' }, h('a', { class: 'button', href: '#/entries' }, '← Άρθρα'),
+      btn('🖨 Εκτύπωση', null, () => window.print())));
+    return box;
+  }
+  // the editor
+  const postable = accs.filter((a) => a.postable === 'Y');
+  const name = Object.fromEntries(accs.map((a) => [a.code, a.descr]));
+  const list = h('datalist', { id: 'acc-list' }, postable.map((a) => h('option', { value: a.code }, a.code + ' · ' + a.descr)));
+  const journal = sel('journal', Object.fromEntries(js.map((j) => [j.code, j.code + ' · ' + j.descr])), e ? e.journal_code : 'GEN');
+  if (e) journal.disabled = true;
+  const day = h('input', { type: 'date', value: e ? e.entry_date.slice(0, 10) : today(), required: true });
+  const per = sel('period', { '': 'Ο μήνας της ημερομηνίας', 0: '0 · Άνοιγμα (1/1)', 13: '13 · Κλείσιμο (31/12)' },
+    e && (e.period === 0 || e.period === 13) ? e.period : '');
+  const descr = h('input', { value: e ? e.descr : '', required: true, maxlength: 200 });
+  const L = e ? e.lines_of.map((l) => ({ account: l.account_code, descr: l.descr || '', debit: money0(l.debit), credit: money0(l.credit) }))
+    : [{ account: '', descr: '', debit: '', credit: '' }, { account: '', descr: '', debit: '', credit: '' }];
+  const body = h('tbody');
+  const foot = h('tfoot');
+  function sums() {
+    let d = 0;
+    let c = 0;
+    for (const l of L) { d += amount(l.debit) || 0; c += amount(l.credit) || 0; }
+    d = Math.round(d * 100) / 100;
+    c = Math.round(c * 100) / 100;
+    const diff = Math.round((d - c) * 100) / 100;
+    foot.replaceChildren(h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), tdn(money(d)), tdn(money(c)), td('')),
+      h('tr', { class: diff ? 'bad' : 'ok' }, td(diff ? 'Διαφορά' : 'Ισοσκελίζεται ✓'), td(''), td(''),
+        tdn(diff < 0 ? money(-diff) : ''), tdn(diff > 0 ? money(diff) : ''), td('')));
+    return diff;
+  }
+  function draw() {
+    body.replaceChildren(...L.map((l, i) => {
+      const acc = h('input', { value: l.account, list: 'acc-list', class: 'mono', size: 12 });
+      const nm = h('span', { class: 'muted' }, name[l.account] || '');
+      acc.addEventListener('input', () => { l.account = acc.value.trim(); nm.textContent = name[l.account] || ''; });
+      const ds = h('input', { value: l.descr, maxlength: 200 });
+      ds.addEventListener('input', () => { l.descr = ds.value; });
+      const dr = h('input', { value: l.debit, inputmode: 'decimal', class: 'num', size: 10 });
+      const cr = h('input', { value: l.credit, inputmode: 'decimal', class: 'num', size: 10 });
+      dr.addEventListener('input', () => { l.debit = dr.value; sums(); });
+      cr.addEventListener('input', () => { l.credit = cr.value; sums(); });
+      // (the rest: the difference so far, on the side it is missing)
+      const fill = h('button', { type: 'button', class: 'link', title: 'Η διαφορά σε αυτή τη γραμμή' }, '=');
+      fill.addEventListener('click', () => {
+        l.debit = '';
+        l.credit = '';
+        const diff = sums();
+        if (diff > 0) l.credit = money(diff); else if (diff < 0) l.debit = money(-diff);
+        draw();
+      });
+      const rm = h('button', { type: 'button', class: 'link', title: 'Διαγραφή γραμμής' }, '✕');
+      rm.addEventListener('click', () => { L.splice(i, 1); draw(); });
+      return h('tr', null, td(acc), td(nm), td(ds), td(dr), td(cr), td([fill, ' ', rm]));
+    }));
+    sums();
+  }
+  draw();
+  function payload(post) {
+    const lines = [];
+    for (const [i, l] of L.entries()) {
+      if (!l.account && !l.debit && !l.credit) continue;
+      const d = amount(l.debit);
+      const c = amount(l.credit);
+      if (Number.isNaN(d) || Number.isNaN(c)) throw new Error('Γραμμή ' + (i + 1) + ': λάθος ποσό');
+      lines.push({ account: l.account, descr: l.descr || null, debit: d, credit: c });
+    }
+    return { company_id: C.c.id, journal: journal.value, entry_date: day.value, period: per.value === '' ? null : Number(per.value),
+      descr: descr.value.trim(), lines, post };
+  }
+  async function save(post) {
+    if (post && !confirm('Καταχώριση; Μετά δεν αλλάζει (μόνο αντιλογισμός).')) return;
+    const b = payload(post);
+    const r = e ? await gl('entries/' + e.id, b) : await gl('entries', b);
+    toast(post ? 'Καταχωρίστηκε: ' + r.journal_code + ' / ' + r.no : 'Αποθηκεύτηκε ως πρόχειρο');
+    if (location.hash === '#/entry/' + r.id) route(); else location.hash = '#/entry/' + r.id;
+  }
+  box.append(list, h('div', { class: 'card' }, h('h2', null, title + ' · ' + C.c.name),
+    h('div', { class: 'row' }, field('Ημερολόγιο', journal), field('Ημερομηνία', day), field('Περίοδος', per)),
+    field('Αιτιολογία', descr),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'lines' },
+      h('thead', null, h('tr', null, h('th', null, 'Λογαριασμός'), h('th', null, ''), h('th', null, 'Περιγραφή γραμμής'),
+        h('th', { class: 'num' }, 'Χρέωση'), h('th', { class: 'num' }, 'Πίστωση'), h('th', null, ''))),
+      body, foot)),
+    h('div', { class: 'actions' },
+      btn('+ Γραμμή', null, async () => { L.push({ account: '', descr: '', debit: '', credit: '' }); draw(); }),
+      btn('Αποθήκευση πρόχειρου', null, () => save(false)),
+      btn('✓ Καταχώριση', 'primary', () => save(true)),
+      e ? btn('Διαγραφή πρόχειρου', 'danger', async () => {
+        if (!confirm('Διαγραφή του πρόχειρου;')) return;
+        await gl('entries/' + e.id + '/remove', {});
+        toast('Διαγράφηκε');
+        location.hash = '#/entries';
+      }) : null,
+      h('a', { class: 'button', href: '#/entries' }, '← Άρθρα'))));
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the trial balance
+async function trial() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S.trial = S.trial || {};
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const periods = Object.fromEntries([...Array(14).keys()].map((p) => [p, PERIOD(p)]));
+  const f = form([
+    field('Χρήση', sel('year', Object.fromEntries((C.years.length ? C.years : [F.year]).map((y) => [y, y])), F.year)),
+    field('Από περίοδο', sel('from', periods, F.from ?? 1)),
+    field('Έως περίοδο', sel('to', periods, F.to ?? 12)),
+    field('Βαθμός', sel('level', LEVELS, F.level ?? 99))],
+  async (x) => { Object.assign(F, values(x)); route(); }, 'Εμφάνιση');
+  const r = await gl('trial?' + qs({ company: C.c.id, year: F.year, from: F.from ?? 1, to: F.to ?? 12, level: F.level ?? 99 }));
+  const bal = (v) => Number(v) > 0 ? money(v) : '';
+  const neg = (v) => Number(v) < 0 ? money(-v) : '';
+  const t = r.total;
+  const tb = Number(t.opening) + Number(t.debit) - Number(t.credit);
+  box.append(h('div', { class: 'card' },
+    h('h2', null, 'Ισοζύγιο · ' + C.c.name),
+    h('p', null, 'Χρήση ' + r.year + ' · περίοδοι ' + PERIOD(r.from) + ' έως ' + PERIOD(r.to) + ' · ' + (LEVELS[r.level] || r.level)
+      + (r.company && r.company.afm ? ' · ΑΦΜ ' + r.company.afm : '')),
+    h('div', { class: 'noprint' }, f),
+    table(['Κωδικός', 'Περιγραφή', '#Από μεταφορά', '#Χρέωση', '#Πίστωση', '#Υπόλοιπο χρεωστικό', '#Υπόλοιπο πιστωτικό'],
+      r.rows.map((a) => h('tr', { class: (a.postable === 'Y' ? 'click' : 'grp-row click'),
+        onclick: () => { S.filter = { year: r.year, account: a.code }; location.hash = '#/entries'; } },
+      td(a.code, 'mono lvl' + Math.min(a.lvl, 6)), td(a.descr), tdn(money0(a.opening)),
+      tdn(money0(a.debit)), tdn(money0(a.credit)), tdn(bal(a.balance)), tdn(neg(a.balance)))),
+      h('tr', { class: 'tot' }, td('Σύνολα'), td(''), tdn(money(t.opening)), tdn(money(t.debit)), tdn(money(t.credit)),
+        tdn(bal(tb)), tdn(neg(tb))), 'trial'),
+    h('p', { class: 'muted noprint' }, 'Από μεταφορά: το υπόλοιπο πριν από την περίοδο «από» (με το άνοιγμα, περίοδο 0). Μόνο καταχωρημένα άρθρα. Κλικ σε λογαριασμό: τα άρθρα του.'),
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the check (GL_CHECK)
+async function check() {
+  const rows = await gl('check');
+  return h('div', { class: 'card' }, h('h2', null, 'Έλεγχος'),
+    h('p', { class: 'muted' }, rows.length ? 'Κάτι δεν είναι σωστό:' : 'Όλα σωστά: κάθε καταχωρημένο άρθρο ισοσκελίζεται, η αρίθμηση είναι συνεχής, κάθε γραμμή είναι σε λογαριασμό που κινείται.'),
+    rows.length ? table(['Τι', 'Πού', 'Λεπτομέρειες'], rows.map((r) => h('tr', null, td(r.what), td(r.ref, 'mono'), td(r.detail)))) : null);
+}
+
+start();
