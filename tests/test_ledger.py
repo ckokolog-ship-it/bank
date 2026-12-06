@@ -304,6 +304,27 @@ def test_the_payroll_map_of_the_base():
     assert by[('null', 'C')] == ('60.03.00', '55.00.01')
 
 
+def test_the_demo_of_the_ledger():
+    """GL_DEMO: each account it writes to in the chart and with no children; its journals of the base; no real names"""
+    t = read('GL_DEMO.sql')
+    codes = {r[0] for r in base_accounts()}
+    used = set(re.findall(r"'([0-9]{2}(?:\.[0-9]{2})+)'", t))
+    assert len(used) > 15
+    for a in used:
+        assert a in codes, a
+        assert not any(c.startswith(a + '.') for c in codes), a
+    journals = set(re.findall(r"entry_\('([A-Z]{3})'", t))
+    assert journals == {'OPN', 'SAL', 'BNK', 'PUR', 'GEN'}
+    base = read('GL_BASE.sql')
+    for j in journals:
+        assert "'" + j + "'" in base, j
+    names = re.findall(r"'([^']*\(lab\))'", t)
+    assert names and all(n.endswith('(lab)') for n in names)
+    assert re.findall(r"'([0-9]{9})'", t) == ['999999990']
+    assert 'gl_core.post(e' in t and 'gl_core.reverse(e' in t and 'gl_core.post_payroll(' in t
+    assert 'from gl_check' in t
+
+
 def test_the_payroll_into_the_books():
     t = read('GL_TABLES.sql')
     assert 'create table if not exists gl_py_map (' in t
