@@ -4,8 +4,10 @@ set feedback off
 whenever sqlerror continue
 -- the general ledger (its companies read the employers of the payroll: first)
 drop view if exists gl_check;
+drop view if exists gl_py_run_v;
 drop view if exists gl_entry_v;
 drop package if exists gl_core;
+drop table if exists gl_py_map purge;
 drop table if exists gl_line purge;
 drop table if exists gl_entry purge;
 drop table if exists gl_counter purge;

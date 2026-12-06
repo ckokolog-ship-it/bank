@@ -15,6 +15,7 @@ import java.util.Map;
  * <pre>
  *   GET  /api/ledger/companies                    the companies (their years)
  *   POST /api/ledger/companies {name, afm, employer_id}   a new one (M)
+ *   POST /api/ledger/companies/{id} {name, afm, employer_id}   its data, its employer of the payroll (M)
  *   GET  /api/ledger/accounts                     the chart: each account, its level, its kind, whether lines go
  *                                                 on it (postable: active, no children)
  *   POST /api/ledger/accounts {code, descr, kind}  a new one: its parent the code before its last part (M)
@@ -34,6 +35,19 @@ import java.util.Map;
  *   GET  /api/ledger/trial?company=&year=&from=1&to=12&level=   the trial balance: each account up to the level
  *                                                 (none: all), its balance before the period from, its debits and
  *                                                 credits from to, its balance
+ *   GET  /api/ledger/card?company=&year=&from=1&to=12&account=   the ledger: each account with lines (under the
+ *                                                 account given, or all), its balance before the period from, its
+ *                                                 lines from to with the balance after each one, its sums
+ *   GET  /api/ledger/daybook?company=&year=&from=1&to=12&journal=   the journal book: the entries posted in the
+ *                                                 periods (of a journal, or all), in their order, with their lines
+ *   GET  /api/ledger/payroll?company=             the runs of the payroll of its employer, their entries (accrual,
+ *                                                 payment) standing
+ *   POST /api/ledger/payroll/{run}/post           a paid run into the books: what is missing of its entries (M)
+ *   POST /api/ledger/payroll/post {company_id}    every paid run of its employer not yet in the books (M)
+ *   GET  /api/ledger/payroll-map?company=         each item of the payroll (and each kind): its accounts, of all the
+ *                                                 companies and of this one, and those it gets
+ *   POST /api/ledger/payroll-map {company_id, item_code, kind, debit, credit}   (company_id none: of all; no
+ *                                                 debit and credit: taken away) (M)
  *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
  * </pre>
  */
@@ -55,6 +69,12 @@ final class Ledger {
                             + "(select listagg(distinct year, ',') within group (order by year) from gl_period g "
                             + "where g.company_id = c.id) years from gl_company c "
                             + "left join py_employer e on e.id = c.employer_id order by c.id");
+                }
+                if (!get && p.length == 3) {
+                    need(u);
+                    Db.exec(c, "begin gl_core.set_company(?, ?, ?, ?); end;", Http.id(p[2]), Http.text(in, "name", true),
+                            Http.text(in, "afm", false), Http.longValue(in, "employer_id"));
+                    return Db.row(c, "select id, name, afm, employer_id from gl_company where id = ?", Http.id(p[2]));
                 }
                 if (!get && p.length == 2) {
                     need(u);
@@ -97,7 +117,7 @@ final class Ledger {
                 }
                 if (!get && p.length == 2) {
                     need(u);
-                    long company = Http.longValue(in, "company_id");
+                    long company = required(in, "company_id");
                     Db.exec(c, "begin gl_core.set_period(?, ?, ?, ?); end;", company, Http.longValue(in, "year"),
                             Http.longValue(in, "period"), Http.text(in, "status", true));
                     return periods(c, company);
@@ -119,6 +139,49 @@ final class Ledger {
                     return trial(c, q);
                 }
             }
+            case "card" -> {
+                if (get && p.length == 2) {
+                    return card(c, q);
+                }
+            }
+            case "daybook" -> {
+                if (get && p.length == 2) {
+                    return daybook(c, q);
+                }
+            }
+            case "payroll" -> {
+                if (get && p.length == 2) {
+                    return payrollRuns(c, Http.id(q.getOrDefault("company", "")));
+                }
+                if (!get && p.length == 3 && "post".equals(p[2])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    int made = 0;
+                    for (Map<String, Object> r : payrollRuns(c, company)) {
+                        if ("P".equals(r.get("status")) && (r.get("accrual_id") == null || r.get("payment_id") == null)) {
+                            made += (int) Db.fn(c, "gl_core.post_payroll(?, ?)", r.get("run_id"), u.username());
+                        }
+                    }
+                    return Map.of("made", made, "runs", payrollRuns(c, company));
+                }
+                if (!get && p.length == 4 && "post".equals(p[3])) {
+                    need(u);
+                    long made = Db.fn(c, "gl_core.post_payroll(?, ?)", Http.id(p[2]), u.username());
+                    return Map.of("made", made);
+                }
+            }
+            case "payroll-map" -> {
+                if (get && p.length == 2) {
+                    return payrollMap(c, Http.id(q.getOrDefault("company", "")));
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Long company = Http.longValue(in, "company_id");
+                    Db.exec(c, "begin gl_core.set_py_map(?, ?, ?, ?, ?); end;", company, Http.longValue(in, "item_code"),
+                            Http.text(in, "kind", false), Http.text(in, "debit", false), Http.text(in, "credit", false));
+                    return payrollMap(c, company == null ? 0 : company);
+                }
+            }
             case "check" -> {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select what, ref, detail from gl_check order by what, ref");
@@ -129,6 +192,15 @@ final class Ledger {
             }
         }
         throw new Http.Fail(404, "not_found", "Δεν υπάρχει: /api/" + String.join("/", p));
+    }
+
+    /** a whole number of a POST that must be there */
+    private static long required(Map<String, Object> in, String name) {
+        Long v = Http.longValue(in, name);
+        if (v == null) {
+            throw new Http.Fail(400, "missing", name);
+        }
+        return v;
     }
 
     private static void need(Auth.User u) {
@@ -245,6 +317,189 @@ final class Ledger {
         r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
                 + "l.descr from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
                 + "order by l.line_no", id));
+        return r;
+    }
+
+    /** the runs of the payroll of the employer of a company, the numbers of their entries standing */
+    private static List<Map<String, Object>> payrollRuns(Connection c, long company) throws SQLException {
+        return Db.rows(c, "select v.run_id, v.year, v.month, v.type_code, v.type_descr, v.status, v.net, v.accrual_id, "
+                + "a.journal_code || ' / ' || a.no accrual_no, v.payment_id, b.journal_code || ' / ' || b.no payment_no "
+                + "from gl_py_run_v v left join gl_entry a on a.id = v.accrual_id left join gl_entry b on b.id = v.payment_id "
+                + "where v.company_id = ? order by v.year desc, v.month desc, v.run_id desc", company);
+    }
+
+    /** each item of the payroll that goes into the books (and each kind): its accounts of all, of the company, its own */
+    private static List<Map<String, Object>> payrollMap(Connection c, long company) throws SQLException {
+        return Db.rows(c, "with w as ("
+                + "select i.code item_code, cast(null as varchar2(1)) kind, i.descr, "
+                + "case when i.code in (select net_item from py_type) then 'N' else i.kind end of_kind, 1 grp "
+                + "from py_item i where i.kind in ('E', 'D', 'C') or i.code in (select net_item from py_type) "
+                + "union all select null, k.kind, k.descr, k.kind, 0 from (values ('E', 'Κάθε άλλη αποδοχή'), "
+                + "('D', 'Κάθε άλλη κράτηση'), ('C', 'Κάθε άλλη εισφορά εργοδότη'), ('N', 'Καθαρά που πληρώθηκαν')) "
+                + "k (kind, descr)) "
+                + "select w.item_code, w.kind, w.descr, w.of_kind, g.debit_code all_debit, g.credit_code all_credit, "
+                + "o.debit_code own_debit, o.credit_code own_credit, "
+                + "gl_core.py_account(?, w.item_code, w.of_kind, 'D') debit, "
+                + "gl_core.py_account(?, w.item_code, w.of_kind, 'C') credit "
+                + "from w left join gl_py_map g on g.company_id is null and nvl(g.item_code, -1) = nvl(w.item_code, -1) "
+                + "and nvl(g.kind, '-') = nvl(w.kind, '-') "
+                + "left join gl_py_map o on o.company_id = ? and nvl(o.item_code, -1) = nvl(w.item_code, -1) "
+                + "and nvl(o.kind, '-') = nvl(w.kind, '-') "
+                + "order by w.grp, decode(w.of_kind, 'E', 1, 'D', 2, 'C', 3, 4), w.item_code", company, company, company);
+    }
+
+    /** the most lines of a ledger or a journal book (more: the first ones, and truncated) */
+    private static final int MAX_LINES = 5000;
+    /** an account and those under it (the code given: none, all) */
+    private static final String UNDER = "(? is null or l.account_code = ? or l.account_code like ? || '.%' "
+            + "or (length(?) = 1 and substr(l.account_code, 1, 1) = ?))";
+
+    private static BigDecimal dec(Object v) {
+        return v == null ? BigDecimal.ZERO : (BigDecimal) v;
+    }
+
+    /** the ledger: each account, its balance before, its lines with the balance after each one */
+    private static Map<String, Object> card(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 0, 0, 13);
+        int to = Http.number(q, "to", 13, 0, 13);
+        String acc = blank(q.getOrDefault("account", "").trim());
+        Object[] under = {acc, acc, acc, acc, acc};
+        List<Map<String, Object>> before = Db.rows(c, "select l.account_code, sum(l.debit - l.credit) opening "
+                + "from gl_line l join gl_entry e on e.id = l.entry_id "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period < ? and " + UNDER
+                + " group by l.account_code", concat(new Object[] {company, year, from}, under));
+        List<Map<String, Object>> lines = Db.rows(c, "select l.account_code, e.id entry_id, e.entry_date, "
+                + "e.journal_code, e.no, e.period, e.descr, l.descr line_descr, l.debit, l.credit "
+                + "from gl_line l join gl_entry e on e.id = l.entry_id "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? and " + UNDER
+                + " order by nlssort(l.account_code, 'NLS_SORT=BINARY'), e.entry_date, e.period, e.journal_code, "
+                + "e.no, l.line_no fetch first " + (MAX_LINES + 1) + " rows only",
+                concat(new Object[] {company, year, from, to}, under));
+        boolean truncated = lines.size() > MAX_LINES;
+        if (truncated) {
+            lines = lines.subList(0, MAX_LINES);
+        }
+        // (each account: those with a balance before, those with lines; in the order of the chart)
+        Map<String, Map<String, Object>> cards = new java.util.TreeMap<>();
+        for (Map<String, Object> b : before) {
+            if (dec(b.get("opening")).signum() != 0) {
+                cards.computeIfAbsent((String) b.get("account_code"), k -> newCard(k)).put("opening", b.get("opening"));
+            }
+        }
+        for (Map<String, Object> l : lines) {
+            Map<String, Object> k = cards.computeIfAbsent((String) l.get("account_code"), x -> newCard(x));
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> ls = (List<Map<String, Object>>) k.get("lines");
+            ls.add(l);
+        }
+        Map<String, String> names = new java.util.HashMap<>();
+        for (Map<String, Object> a : Db.rows(c, "select code, descr from gl_account")) {
+            names.put((String) a.get("code"), (String) a.get("descr"));
+        }
+        BigDecimal td = BigDecimal.ZERO;
+        BigDecimal tc = BigDecimal.ZERO;
+        BigDecimal to_ = BigDecimal.ZERO;
+        for (Map<String, Object> k : cards.values()) {
+            k.put("descr", names.get((String) k.get("code")));
+            BigDecimal bal = dec(k.get("opening"));
+            BigDecimal d = BigDecimal.ZERO;
+            BigDecimal cr = BigDecimal.ZERO;
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> ls = (List<Map<String, Object>>) k.get("lines");
+            for (Map<String, Object> l : ls) {
+                d = d.add(dec(l.get("debit")));
+                cr = cr.add(dec(l.get("credit")));
+                bal = bal.add(dec(l.get("debit"))).subtract(dec(l.get("credit")));
+                l.put("balance", bal);
+            }
+            k.put("debit", d);
+            k.put("credit", cr);
+            k.put("balance", bal);
+            td = td.add(d);
+            tc = tc.add(cr);
+            to_ = to_.add(dec(k.get("opening")));
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("account", acc);
+        r.put("account_descr", acc == null ? null : names.get(acc));
+        r.put("truncated", truncated);
+        r.put("cards", new java.util.ArrayList<>(cards.values()));
+        r.put("total", Map.of("opening", to_, "debit", td, "credit", tc, "balance", to_.add(td).subtract(tc)));
+        return r;
+    }
+
+    private static Map<String, Object> newCard(String code) {
+        Map<String, Object> k = new LinkedHashMap<>();
+        k.put("code", code);
+        k.put("descr", null);
+        k.put("opening", BigDecimal.ZERO);
+        k.put("lines", new java.util.ArrayList<Map<String, Object>>());
+        return k;
+    }
+
+    private static Object[] concat(Object[] a, Object[] b) {
+        Object[] r = java.util.Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
+
+    /** the journal book: the entries posted, in their order, each with its lines */
+    private static Map<String, Object> daybook(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 0, 0, 13);
+        int to = Http.number(q, "to", 13, 0, 13);
+        String journal = blank(q.getOrDefault("journal", "").trim());
+        List<Map<String, Object>> rows = Db.rows(c, "select e.id, e.entry_date, e.journal_code, e.no, e.period, "
+                + "e.descr, e.reverses_id, l.line_no, l.account_code, a.descr account_descr, l.descr line_descr, "
+                + "l.debit, l.credit from gl_entry e join gl_line l on l.entry_id = e.id "
+                + "join gl_account a on a.code = l.account_code "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? "
+                + "and (? is null or e.journal_code = ?) "
+                + "order by e.entry_date, e.period, e.journal_code, e.no, l.line_no "
+                + "fetch first " + (MAX_LINES + 1) + " rows only", company, year, from, to, journal, journal);
+        boolean truncated = rows.size() > MAX_LINES;
+        if (truncated) {
+            rows = rows.subList(0, MAX_LINES);
+        }
+        List<Map<String, Object>> entries = new java.util.ArrayList<>();
+        Map<String, Object> e = null;
+        BigDecimal td = BigDecimal.ZERO;
+        BigDecimal tc = BigDecimal.ZERO;
+        for (Map<String, Object> x : rows) {
+            if (e == null || !e.get("id").equals(x.get("id"))) {
+                e = new LinkedHashMap<>();
+                for (String k : List.of("id", "entry_date", "journal_code", "no", "period", "descr", "reverses_id")) {
+                    e.put(k, x.get(k));
+                }
+                e.put("lines", new java.util.ArrayList<Map<String, Object>>());
+                entries.add(e);
+            }
+            Map<String, Object> l = new LinkedHashMap<>();
+            for (String k : List.of("line_no", "account_code", "account_descr", "line_descr", "debit", "credit")) {
+                l.put(k, x.get(k));
+            }
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> ls = (List<Map<String, Object>>) e.get("lines");
+            ls.add(l);
+            td = td.add(dec(x.get("debit")));
+            tc = tc.add(dec(x.get("credit")));
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("journal", journal);
+        r.put("truncated", truncated);
+        r.put("entries", entries);
+        r.put("total", Map.of("debit", td, "credit", tc));
         return r;
     }
 

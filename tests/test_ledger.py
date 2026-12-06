@@ -55,6 +55,7 @@ def test_the_parent_and_the_level():
 
 def test_the_chart_of_the_base():
     """each code valid, once, after its parent; the groups 0-8; the accounts the payroll will need"""
+    s = read('GL_BASE.sql')
     rows = base_accounts()
     codes = [r[0] for r in rows]
     assert len(codes) == len(set(codes)) > 100
@@ -64,10 +65,18 @@ def test_the_chart_of_the_base():
         assert parent_of(c) is None or parent_of(c) in seen, c
         seen.add(c)
     assert {c for c in codes if len(c) == 1} == set('012345678')
+    # (the whole chart: every account of the first degree of the ΕΓΛΣ)
+    first = {c for c in codes if len(c) == 2}
+    for c in ('10 11 12 13 14 15 16 18 20 21 22 23 24 25 26 28 30 31 32 33 34 35 36 38 40 41 42 43 44 45 50 51 52 53 '
+              '54 55 56 60 61 62 63 64 65 66 68 70 71 72 73 74 75 76 78 80 81 82 83 84 85 86 88 89 01 02 03 04 05 '
+              '06 07 08').split():
+        assert c in first, c
+    assert len(codes) > 280
+    # (the parents first, by their level; none under an account with lines)
+    assert 'for lv in 1 .. 6 loop' in s and 'and not exists (select 1 from gl_line where account_code = gl_core.parent_of(r(i).code))' in s
     for c in ('38.00.00', '38.03.00', '53.00.00', '54.03.00', '55.00.00', '55.00.01', '60.00.00', '60.03.00',
               '42.00.00', '86.99.00', '54.00.70', '54.00.29'):
         assert c in seen, c
-    s = read('GL_BASE.sql')
     for j in ('GEN', 'BNK', 'PAY', 'SAL', 'PUR', 'OPN', 'CLS'):
         assert "'%s'" % j in s, j
     # (no name of a real bank)
@@ -109,10 +118,10 @@ def test_the_rest_of_the_ledger():
     for call in ('gl_core.new_company', 'gl_core.new_account', 'gl_core.set_account', 'gl_core.new_journal',
                  'gl_core.open_year', 'gl_core.set_period', 'gl_core.new_entry', 'gl_core.set_entry',
                  'gl_core.add_line', 'gl_core.post', 'gl_core.remove_entry', 'gl_core.reverse', 'from gl_check',
-                 'from gl_entry_v'):
+                 'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {'):
         assert call in j, call
     # what writes: MANAGER, each one
-    assert j.count('need(u);') == 11
+    assert j.count('need(u);') == 15
 
 
 def test_the_pages_of_the_ledger():
@@ -126,7 +135,7 @@ def test_the_pages_of_the_ledger():
     assert '<script>' not in html and 'style=' not in html and 'style:' not in js
     assert "const gl = (path, body) => api('ledger/' + path, body);" in js
     for call in ("gl('companies'", "gl('accounts'", "gl('journals'", "gl('periods'", "gl('years'", "gl('entries?",
-                 "'/reverse'", "'/remove'", "gl('trial?", "gl('check')"):
+                 "'/reverse'", "'/remove'", "gl('trial?", "gl('card?", "gl('daybook?", "gl('check')"):
         assert call in js, call
     assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
 
@@ -247,3 +256,136 @@ def test_db_the_periods(cur, books):
     cur.callproc('gl_core.set_period', [books, 2026, 4, 'O'])
     entry(cur, books, datetime.date(2026, 4, 2), [('38.00.00', 5, 0), ('75.98.00', 0, 5)])
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def running(opening, lines):
+    """the card of an account: the balance after each line (debit +, credit -)"""
+    out = []
+    b = opening
+    for d, c in lines:
+        b = round(b + d - c, 2)
+        out.append(b)
+    return out
+
+
+def test_the_card_of_an_account():
+    assert running(10000, [(1240, 0), (0, 1500), (1500, 0)]) == [11240, 9740, 11240]
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    # (the balance before: the periods before from, the opening with them; only posted entries; at most 5000 lines)
+    assert "e.status = 'P' and e.period < ? and \" + UNDER" in j
+    assert "e.status = 'P' and e.period between ? and ? and \" + UNDER" in j
+    assert 'private static final int MAX_LINES = 5000;' in j
+    assert "bal = bal.add(dec(l.get(\"debit\"))).subtract(dec(l.get(\"credit\")));" in j
+
+
+# --- the payroll into the books (C) ---
+
+def base_py_map():
+    return re.findall(r"select (null|[0-9]+)(?: item)?, (?:'([EDCN])'(?: kind)?|null), '([0-9.]+)'(?: dr)?, '([0-9.]+)'(?: cr)? "
+                      r"from dual", read('GL_BASE.sql'))
+
+
+def test_the_payroll_map_of_the_base():
+    """each kind once; each account of it in the chart and with no children; each item one of PY_BASE"""
+    rows = base_py_map()
+    codes = {r[0] for r in base_accounts()}
+    kinds = [r[1] for r in rows if r[0] == 'null']
+    assert sorted(kinds) == ['C', 'D', 'E', 'N']
+    items = set(re.findall(r"^  \(([0-9]+), '", read('PY_BASE.sql'), re.M))
+    for item, kind, dr, cr in rows:
+        for a in (dr, cr):
+            assert a in codes, a
+            assert not any(c.startswith(a + '.') for c in codes), a
+        assert item == 'null' or item in items, item
+    # (the earnings to the expense and the payable, the deductions out of it, the net paid from the bank)
+    by = {(r[0], r[1]): (r[2], r[3]) for r in rows}
+    assert by[('null', 'E')] == ('60.00.00', '53.00.00') and by[('null', 'N')] == ('53.00.00', '38.03.00')
+    assert by[('310', '')] == ('53.00.00', '55.00.00') and by[('400', '')] == ('53.00.00', '54.03.00')
+    assert by[('null', 'C')] == ('60.03.00', '55.00.01')
+
+
+def test_the_demo_of_the_ledger():
+    """GL_DEMO: each account it writes to in the chart and with no children; its journals of the base; no real names"""
+    t = read('GL_DEMO.sql')
+    codes = {r[0] for r in base_accounts()}
+    used = set(re.findall(r"'([0-9]{2}(?:\.[0-9]{2})+)'", t))
+    assert len(used) > 15
+    for a in used:
+        assert a in codes, a
+        assert not any(c.startswith(a + '.') for c in codes), a
+    journals = set(re.findall(r"entry_\('([A-Z]{3})'", t))
+    assert journals == {'OPN', 'SAL', 'BNK', 'PUR', 'GEN'}
+    base = read('GL_BASE.sql')
+    for j in journals:
+        assert "'" + j + "'" in base, j
+    names = re.findall(r"'([^']*\(lab\))'", t)
+    assert names and all(n.endswith('(lab)') for n in names)
+    assert re.findall(r"'([0-9]{9})'", t) == ['999999990']
+    assert 'gl_core.post(e' in t and 'gl_core.reverse(e' in t and 'gl_core.post_payroll(' in t
+    assert 'from gl_check' in t
+
+
+def test_the_payroll_into_the_books():
+    t = read('GL_TABLES.sql')
+    assert 'create table if not exists gl_py_map (' in t
+    assert "create unique index if not exists gl_py_map_ux on gl_py_map (nvl(company_id, 0), nvl(item_code, -1), nvl(kind, '-'));" in t
+    u = read('UNINSTALL.sql')
+    assert u.index('gl_py_map purge') < u.index('gl_company purge') and 'drop view if exists gl_py_run_v;' in u
+    c = read('GL_CORE.sql')
+    for f in ('function post_payroll(', 'procedure set_py_map(', 'function py_account(', 'procedure set_company(',
+              'function source_entry('):
+        assert c.count(f) == 2, f
+    # (only a paid run: its amounts do not change after; its accrual in PAY, its payment in BNK; once each)
+    assert "if r.status <> 'P' then" in c
+    assert "e := new_entry(co, 'PAY', last_day(" in c and "e := new_entry(co, 'BNK', day_," in c
+    assert "if source_entry(co, 'PY:' || p_run_id) is null then" in c
+    assert "if source_entry(co, 'PYPAY:' || p_run_id) is null then" in c
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    for call in ('gl_core.post_payroll', 'gl_core.set_py_map', 'gl_core.set_company', 'from gl_py_run_v',
+                 'gl_core.py_account(?, w.item_code, w.of_kind'):
+        assert call in j, call
+    js = src('resources', 'web', 'ledger.js')
+    for call in ("gl('payroll?company=", "gl('payroll/post'", "'/post', {})", "gl('payroll-map?company=",
+                 "gl('payroll-map', body(", "gl('companies/' + C.c.id"):
+        assert call in js, call
+
+
+def test_db_a_paid_run_into_the_books(cur):
+    """a paid run (PY_DEMO.sql): its accrual and its payment; the payable back to 0, each account its items"""
+    run = cur.execute("select id, employer_id from py_run where status = 'P' order by id fetch first 1 rows only").fetchone()
+    if not run:
+        pytest.skip('no paid run (PY_DEMO.sql)')
+    rid, er = run
+    co = cur.execute('select max(id) from gl_company where employer_id = :1', [er]).fetchone()[0]
+    if co is None:
+        co = cur.callfunc('gl_core.new_company', int, ['Εργοδότης δοκιμής', None, er])
+    year = cur.execute('select year from py_run where id = :1', [rid]).fetchone()[0]
+    cur.callproc('gl_core.open_year', [co, year])
+    # (the standing ones reversed: in this transaction only)
+    for src_ in ('PY:', 'PYPAY:'):
+        e = cur.callfunc('gl_core.source_entry', int, [co, src_ + str(rid)])
+        if e:
+            cur.callfunc('gl_core.reverse', int, [e, None, 'test'])
+    assert cur.callfunc('gl_core.post_payroll', int, [rid, 'test']) == 2
+    assert cur.callfunc('gl_core.post_payroll', int, [rid, 'test']) == 0
+    acc = cur.callfunc('gl_core.source_entry', int, [co, 'PY:' + str(rid)])
+    pay = cur.callfunc('gl_core.source_entry', int, [co, 'PYPAY:' + str(rid)])
+
+    def side(entry, account):
+        return cur.execute('select nvl(sum(debit), 0) - nvl(sum(credit), 0) from gl_line where entry_id = :1 '
+                           'and account_code = :2', [entry, account]).fetchone()[0]
+
+    def item(code):
+        return cur.execute('select nvl(sum(amount), 0) from py_result where run_id = :1 and item_code = :2',
+                           [rid, code]).fetchone()[0]
+
+    net = item(900)
+    assert side(acc, '53.00.00') == -net and side(pay, '53.00.00') == net and side(pay, '38.03.00') == -net
+    assert side(acc, '55.00.00') == -item(310) and side(acc, '54.03.00') == -item(400)
+    assert side(acc, '55.00.01') == -item(320) and side(acc, '60.03.00') == item(320)
+    assert cur.execute("select count(*) from gl_entry where id in (:1, :2) and status = 'P'", [acc, pay]).fetchone()[0] == 2
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+    # (an account that does not take lines: refused)
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.callproc('gl_core.set_py_map', [co, 100, None, '60.00', '53.00.00'])
+    assert 'GL-465' in str(x.value)

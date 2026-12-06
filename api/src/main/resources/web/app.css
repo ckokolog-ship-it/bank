@@ -128,6 +128,9 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 td.lvl2 { padding-left: 20px; } td.lvl3 { padding-left: 32px; } td.lvl4 { padding-left: 44px; }
 td.lvl5 { padding-left: 56px; } td.lvl6 { padding-left: 68px; }
 tr.grp-row td { font-weight: 600; }
+tbody tr.tot td { font-weight: 700; }
+td.click { cursor: pointer; }
+td.click:hover { background: var(--accent-bg); }
 tr.draft td { color: var(--warn); }
 .periods { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
 button.period { display: grid; gap: 2px; text-align: left; padding: 8px 10px; }
@@ -141,10 +144,18 @@ table.lines input.num { text-align: right; min-width: 90px; }
 table.lines td { vertical-align: middle; }
 table.lines tr.ok td:first-child { color: var(--ok); font-weight: 600; }
 table.lines tr.bad td { color: var(--bad); font-weight: 600; }
+table.ledger tr.carry td { color: var(--muted); font-style: italic; }
+table.ledger { table-layout: fixed; min-width: 640px; }
+table.ledger th:nth-child(1) { width: 110px; } table.ledger th:nth-child(2) { width: 100px; }
+table.ledger th:nth-child(n+4) { width: 130px; }
+table.daybook tr.entry-head td { background: var(--row); border-top: 2px solid var(--line); }
+table.ledger td:nth-child(-n+2), table.daybook td:nth-child(-n+2) { white-space: nowrap; }
 table.trial td { white-space: nowrap; }
 table.trial td:nth-child(2) { white-space: normal; }
 @media print {
-  table.trial { font-size: 10pt; }
+  table.trial, table.ledger, table.daybook { font-size: 10pt; }
+  table.ledger th, table.ledger td, table.daybook th, table.daybook td { color: #000; background: #fff; padding: 3px 5px; }
+  .card.ledger-card { break-inside: avoid-page; margin-bottom: 14px; }
   table.trial th, table.trial td { color: #000; background: #fff; padding: 3px 5px; }
 }
 
