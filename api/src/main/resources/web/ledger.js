@@ -120,6 +120,15 @@ async function api(path, body) {
 }
 const gl = (path, body) => api('ledger/' + path, body);
 const qs = (o) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+// a report of the ledger on the Reports Server (GL_BALANCE, GL_TRIAL, GL_DAYBOOK, GL_LEDGER: reports/mkreports.py), its
+// parameters P_*: a button when its rwservlet is set (bk_setting REPORTS_URL: db/SET_REPORTS_URL.sql), else none
+let REPORTS = null;
+async function reportBtn(name, params) {
+  if (REPORTS == null) REPORTS = await gl('reports').catch(() => ({}));
+  if (!REPORTS.url) return null;
+  const href = REPORTS.url + '&report=' + name + '.rdf&destype=cache&desformat=' + (REPORTS.format || 'PDF') + '&' + qs(params);
+  return btn('📄 Oracle Reports', null, () => window.open(href, '_blank', 'noopener'));
+}
 
 // ---------------------------------------------------------------------------------------------
 // the login (the token of the bank: the same in its pages, in this tab)
@@ -661,7 +670,9 @@ async function trial() {
           tdn(sided(Number(t.opening2) + Number(t.debit2) - Number(t.credit2)))] : [])), 'trial'),
     h('p', { class: 'muted noprint' }, 'Από μεταφορά: το υπόλοιπο πριν από την περίοδο «από» (με το άνοιγμα, περίοδο 0). Μόνο καταχωρημένα άρθρα. Κλικ σε λογαριασμό: η καρτέλα του.'
       + (C2 ? ' Σε ' + C2 + ': τα ποσά των γραμμών όπως γράφτηκαν (η ισοτιμία της ημέρας κάθε άρθρου), το υπόλοιπο με την από μεταφορά.' : '')),
-    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()),
+      await reportBtn('GL_TRIAL', { P_KIND: 'T', P_COMPANY: C.c.id, P_YEAR: r.year, P_FROM: r.from, P_TO: r.to,
+        P_LEVEL: Number(r.level) < 99 ? r.level : null }))));
   return box;
 }
 
@@ -699,7 +710,8 @@ async function card() {
     list, h('div', { class: 'noprint' }, f),
     r.truncated ? h('p', { class: 'bad' }, 'Πάρα πολλές γραμμές: φαίνονται οι πρώτες 5.000 (στένεψε τον λογαριασμό ή τις περιόδους).') : null,
     r.cards.length ? null : h('p', null, 'Καμία κίνηση.'),
-    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print())));
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()),
+      await reportBtn('GL_LEDGER', { P_KIND: 'L', P_COMPANY: C.c.id, P_YEAR: r.year, P_FROM: r.from, P_TO: r.to, P_ACCOUNT: r.account })));
   box.append(head);
   for (const k of r.cards) {
     box.append(h('div', { class: 'card ledger-card' }, h('h3', null, h('span', { class: 'mono' }, k.code), ' · ', k.descr),
@@ -751,7 +763,8 @@ async function daybook() {
     table(['Ημερομηνία', 'Άρθρο', 'Λογαριασμός', 'Αιτιολογία', '#Χρέωση', '#Πίστωση', ...(C2 ? ['#Χρέωση ' + C2, '#Πίστωση ' + C2] : [])], rows,
       h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), tdn(money(r.total.debit)), tdn(money(r.total.credit)),
         ...(C2 ? [tdn(money(r.total.debit2)), tdn(money(r.total.credit2))] : [])), 'daybook'),
-    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()),
+      await reportBtn('GL_DAYBOOK', { P_KIND: 'D', P_COMPANY: C.c.id, P_YEAR: r.year, P_FROM: r.from, P_TO: r.to, P_JOURNAL: r.journal }))));
   return box;
 }
 
@@ -785,7 +798,8 @@ async function statement(kind) {
     h('p', { class: 'muted noprint' }, kind === 'B'
       ? 'Χωρίς τον ισολογισμό κλεισίματος (89.01). Πριν από το κλείσιμο, τα αποτελέσματα της χρήσης φαίνονται στην καθαρή θέση.'
       : 'Χωρίς τα άρθρα κλεισίματος 2-5. Το κόστος πωληθέντων φαίνεται όταν το κλείσιμο έχει απογραφή λήξης.'),
-    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()),
+      await reportBtn('GL_BALANCE', { P_KIND: kind, P_COMPANY: C.c.id, P_YEAR: r.year, P_TO: r.to }))));
   return box;
 }
 const balance = () => statement('B');

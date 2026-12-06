@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-from test_core import DSN, account, close_days, db  # noqa: F401  (db: the fixture)
+from test_core import DSN, account, close_days, db, oracledb  # noqa: F401  (db: the fixture)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location('mkreports', os.path.join(HERE, '..', 'reports', 'mkreports.py'))
@@ -38,6 +38,18 @@ def test_the_xml_of_a_report(name):
         # (Q_2 not linked to Q_1: the attached in the trailer, out of G_ENT -- those of the vouchers of the parameters)
         assert 'bk_report.voucher_list(:P_ENTRY, :P_DAY, :P_BRANCH, :P_FROM, :P_TO)' in sel[1]
         assert root.find('.//link') is None
+    elif name.startswith('GL_'):
+        assert [p.get('name') for p in root.iter('userParameter')] == \
+            ['P_KIND', 'P_COMPANY', 'P_YEAR', 'P_FROM', 'P_TO', 'P_ACCOUNT', 'P_JOURNAL', 'P_LEVEL']
+        assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.GL_REPORTS[name]['kind']
+        assert 'gl_report.print_rows(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, :P_JOURNAL, :P_LEVEL)' \
+            in root.find('.//select').text
+        # A4 landscape, every column in it
+        sec = root.find('.//section[@name="main"]')
+        assert (sec.get('width'), sec.get('height')) == ('11.69000', '8.27000')
+        for f in root.find('.//repeatingFrame[@name="R_ROWS"]').iter('field'):
+            g = f.find('geometryInfo')
+            assert float(g.get('x')) + float(g.get('width')) <= mkreports.GL_W + 1e-6, f.get('name')
     else:
         assert [p.get('name') for p in root.iter('userParameter')] == ['P_KIND', 'P_ACCOUNT', 'P_FROM', 'P_TO']
         assert root.find('.//userParameter[@name="P_KIND"]').get('initialValue') == mkreports.REPORTS[name]['kind']
@@ -51,6 +63,93 @@ def test_the_xml_of_a_report(name):
     # on the disk as made
     path = os.path.join(HERE, '..', 'reports', name + '.xml')
     assert open(path, encoding='ascii').read() == xml, 'python3 reports/mkreports.py'
+
+
+def test_the_reports_of_the_ledger():
+    """GL_BALANCE, GL_TRIAL, GL_DAYBOOK, GL_LEDGER: their columns, the second currency in its own; the words bold of
+    the headings and the totals (DESCR_B over DESCR); the carry-over of each page of the journal book, both currencies"""
+    assert set(mkreports.GL_REPORTS) == {'GL_BALANCE', 'GL_TRIAL', 'GL_DAYBOOK', 'GL_LEDGER'}
+    want = {'GL_BALANCE': 4, 'GL_TRIAL': 8, 'GL_DAYBOOK': 4, 'GL_LEDGER': 6}
+    for name, n in want.items():
+        root = ET.fromstring(BUILT[name])
+        r = {f.get('name'): f for f in root.find('.//repeatingFrame[@name="R_ROWS"]').iter('field')}
+        assert [k for k in r if re.match(r'F_N[0-9]$', k)] == ['F_N%d' % i for i in range(1, n + 1)], name
+        assert r['F_DESCR_B'].find('font').get('bold') == 'yes' and r['F_DESCR'].find('font').get('bold') is None
+        assert r['F_DESCR_B'].find('geometryInfo').attrib == r['F_DESCR'].find('geometryInfo').attrib
+        heads = {f.get('source') for f in root.find('.//margin').iter('field')}
+        assert {'CF_L_N%d' % i for i in range(1, n + 1)} <= heads, name
+        funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
+        assert "gl_report.label('N%d', :P_KIND, :P_COMPANY, :P_YEAR)" % n in funcs['cf_l_n%dformula' % n]
+        sums = {x.get('name'): (x.get('source'), x.get('function'), x.get('reset')) for x in root.iter('summary')}
+        if name == 'GL_DAYBOOK':
+            assert sums == dict({'CS_PF_N%d' % i: ('P%d' % i, 'first', 'page') for i in range(1, 5)},
+                                **{'CS_PL_N%d' % i: ('C%d' % i, 'last', 'page') for i in range(1, 5)})
+        else:
+            assert not sums, name
+    b = open(os.path.join(HERE, '..', 'reports', 'build_reports.sh'), encoding='utf-8').read()
+    assert 'GL_BALANCE GL_TRIAL GL_DAYBOOK\n  GL_LEDGER}' in b
+
+
+def test_db_the_rows_of_the_reports_of_the_ledger(db):
+    """print_rows: a company, its second currency, an entry: each report its rows, its sums equal; the words"""
+    c = db.conn.cursor()
+    if not c.execute("select count(*) from user_objects where object_name = 'GL_REPORT'").fetchone()[0]:
+        pytest.skip('INSTALL.sql first (GL_REPORT)')
+    if not c.execute("select count(*) from bk_fx_rate where currency = 'USD'").fetchone()[0]:
+        pytest.skip('no rates of USD')
+    d = datetime.date
+    cid = c.callfunc('gl_core.new_company', int, ['Αναφορές (lab)', '999999990', None])
+    c.callproc('gl_core.open_year', [cid, 2026])
+    c.callproc('gl_core.set_currency2', [cid, 'USD'])
+    for day, lines, j in ((d(2026, 1, 1), [('38.03.00', 5000, 0), ('40.00.00', 0, 5000)], 'OPN'),
+                          (d(2026, 2, 3), [('30.00.00', 1240, 0), ('70.00.00', 0, 1000), ('54.00.70', 0, 240)], 'SAL'),
+                          (d(2026, 3, 4), [('38.03.00', 1240, 0), ('30.00.00', 0, 1240)], 'BNK')):
+        e = c.callfunc('gl_core.new_entry', int, [cid, j, day, 'δοκιμή', 0 if j == 'OPN' else None, 'test', None])
+        for a, dr, cr in lines:
+            c.callproc('gl_core.add_line', [e, a, dr, cr, None])
+        c.callproc('gl_core.post', [e, 'test'])
+
+    def rows(kind, *more):
+        return c.execute('select style, ldate, doc, code, descr, n1, n2, n3, n4, n5, n6, n7, n8, p1, p2, c1, c2 '
+                         'from table(gl_report.print_rows(:1, :2, 2026' + ''.join(', :%d' % (i + 3) for i in range(len(more)))
+                         + ')) order by seq', [kind, cid, *more]).fetchall()
+    # the trial balance: the sums, both currencies, each balanced
+    t = rows('T', 0, 13)
+    assert t[-1][0] == 'T' and t[-1][5:7] == (0, 7480) and t[-1][7] == 7480 and t[-1][8] == 0
+    assert t[-1][10] == t[-1][11] and t[-1][10] > 0 and t[-1][12] == 0
+    assert [x[3] for x in t if x[3] in ('3', '30', '30.00.00')] == ['3', '30', '30.00.00']
+    assert [x[0] for x in t if x[3] in ('3', '30.00.00')] == ['G', 'A']
+    assert [x[3] for x in rows('T', 0, 13, None, None, 1)][:-1] == ['3', '4', '5', '7']
+    # the journal book: each entry and its lines; the carry-over: before and with each row
+    j = rows('D', 0, 13)
+    assert [x[0] for x in j] == ['E', 'A', 'A', 'E', 'A', 'A', 'A', 'E', 'A', 'A', 'T']
+    assert j[3][2] == 'SAL 1' and j[3][1].date() == d(2026, 2, 3) and '1 € = ' in j[3][4] and 'USD' in j[3][4]
+    assert j[4][3] == '30.00.00' and j[4][5] == 1240 and j[4][7] > 1240
+    assert all(x[13] + (x[5] or 0) == x[15] for x in j[:-1])
+    assert j[-1][5] == j[-1][6] == 7480 and j[-1][7] == j[-1][8] > 0
+    assert [x[0] for x in rows('D', 0, 13, None, 'BNK')] == ['E', 'A', 'A', 'T']
+    # the ledger of 30: its balance before (from 3), its lines with the balance after each, its sums
+    k = rows('L', 3, 13, '30')
+    assert [x[0] for x in k] == ['G', 'O', 'A', 'T', 'T'] and k[0][3] == '30.00.00'
+    assert k[1][7] == 1240 and k[1][10] > 0 and k[2][6] == 1240 and k[2][7] == 0 and k[3][5:8] == (0, 1240, 0)
+    k = rows('L', 0, 13, '30')
+    assert [x[0] for x in k] == ['G', 'A', 'A', 'T', 'T'] and [x[7] for x in k[1:3]] == [1240, 0]
+    assert k[1][10] > 0 and k[3][7] == 0 and k[3][10] == k[2][10] and k[4][5:7] == (1240, 1240)
+    # the balance sheet: the statement, its sides equal in both currencies
+    b = {x[4]: x[5:9] for x in rows('B', 0, 13) if x[0] == 'T'}
+    assert b['Σύνολο ενεργητικού'][0] == b['Σύνολο παθητικού'][0] == 6240
+    assert b['Σύνολο ενεργητικού'][2] == b['Σύνολο παθητικού'][2] > 0
+    # the words: the title, the line under it, the second currency in its headings
+    assert c.callfunc('gl_report.title', str, ['T', cid, 2026]) == \
+        'Ισοζύγιο λογαριασμών 2026  ·  Αναφορές (lab)  ·  ΑΦΜ 999999990'
+    assert c.callfunc('gl_report.period', str, ['L', cid, 2026, 1, 12, '30']) == \
+        'Περίοδοι 1–12  ·  λογαριασμός 30 Πελάτες  ·  δεύτερο νόμισμα USD'
+    assert c.callfunc('gl_report.label', str, ['N6', 'T', cid, 2026]) == 'Χρέωση USD'
+    assert c.callfunc('gl_report.label', str, ['N1', 'B', cid, 2026]) == 'Χρήση 2026'
+    with pytest.raises(oracledb.DatabaseError) as x:
+        rows('X')
+    assert 'GL-485' in str(x.value)
+    db.conn.rollback()
 
 
 def rows(db, kind, a, d1, d2):

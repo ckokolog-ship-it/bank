@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<report name="gl_trial" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">
+  <data>
+    <userParameter name="P_KIND" datatype="character" width="1" initialValue="T"/>
+    <userParameter name="P_COMPANY" datatype="number" width="10"/>
+    <userParameter name="P_YEAR" datatype="number" width="4"/>
+    <userParameter name="P_FROM" datatype="number" width="2" initialValue="0"/>
+    <userParameter name="P_TO" datatype="number" width="2" initialValue="13"/>
+    <userParameter name="P_ACCOUNT" datatype="character" width="30"/>
+    <userParameter name="P_JOURNAL" datatype="character" width="10"/>
+    <userParameter name="P_LEVEL" datatype="number" width="2"/>
+    <dataSource name="Q_ROWS">
+      <select>
+      <![CDATA[select seq, style, ldate, doc, code, case when style in ('A', 'O') then descr end descr, case when style not in ('A', 'O') then descr end descr_b, n1, n2, n3, n4, n5, n6, n7, n8, p1, p2, p3, p4, c1, c2, c3, c4
+from table(gl_report.print_rows(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, :P_JOURNAL, :P_LEVEL))
+order by seq]]>
+      </select>
+      <group name="G_ROWS">
+        <dataItem name="SEQ" datatype="number" columnOrder="11" width="22" defaultLabel="Seq">
+          <dataDescriptor expression="seq" descriptiveExpression="SEQ" order="1" width="22"/>
+        </dataItem>
+        <dataItem name="STYLE" datatype="vchar2" columnOrder="12" width="1" defaultLabel="Style">
+          <dataDescriptor expression="style" descriptiveExpression="STYLE" order="2" width="1"/>
+        </dataItem>
+        <dataItem name="LDATE" datatype="date" columnOrder="13" width="9" defaultLabel="Ldate">
+          <dataDescriptor expression="ldate" descriptiveExpression="LDATE" order="3" width="9"/>
+        </dataItem>
+        <dataItem name="DOC" datatype="vchar2" columnOrder="14" width="40" defaultLabel="Doc">
+          <dataDescriptor expression="doc" descriptiveExpression="DOC" order="4" width="40"/>
+        </dataItem>
+        <dataItem name="CODE" datatype="vchar2" columnOrder="15" width="30" defaultLabel="Code">
+          <dataDescriptor expression="code" descriptiveExpression="CODE" order="5" width="30"/>
+        </dataItem>
+        <dataItem name="DESCR" datatype="vchar2" columnOrder="16" width="300" defaultLabel="Descr">
+          <dataDescriptor expression="descr" descriptiveExpression="DESCR" order="6" width="300"/>
+        </dataItem>
+        <dataItem name="DESCR_B" datatype="vchar2" columnOrder="17" width="300" defaultLabel="Descr_B">
+          <dataDescriptor expression="descr_b" descriptiveExpression="DESCR_B" order="7" width="300"/>
+        </dataItem>
+        <dataItem name="N1" datatype="number" columnOrder="18" width="22" defaultLabel="N1">
+          <dataDescriptor expression="n1" descriptiveExpression="N1" order="8" width="22"/>
+        </dataItem>
+        <dataItem name="N2" datatype="number" columnOrder="19" width="22" defaultLabel="N2">
+          <dataDescriptor expression="n2" descriptiveExpression="N2" order="9" width="22"/>
+        </dataItem>
+        <dataItem name="N3" datatype="number" columnOrder="20" width="22" defaultLabel="N3">
+          <dataDescriptor expression="n3" descriptiveExpression="N3" order="10" width="22"/>
+        </dataItem>
+        <dataItem name="N4" datatype="number" columnOrder="21" width="22" defaultLabel="N4">
+          <dataDescriptor expression="n4" descriptiveExpression="N4" order="11" width="22"/>
+        </dataItem>
+        <dataItem name="N5" datatype="number" columnOrder="22" width="22" defaultLabel="N5">
+          <dataDescriptor expression="n5" descriptiveExpression="N5" order="12" width="22"/>
+        </dataItem>
+        <dataItem name="N6" datatype="number" columnOrder="23" width="22" defaultLabel="N6">
+          <dataDescriptor expression="n6" descriptiveExpression="N6" order="13" width="22"/>
+        </dataItem>
+        <dataItem name="N7" datatype="number" columnOrder="24" width="22" defaultLabel="N7">
+          <dataDescriptor expression="n7" descriptiveExpression="N7" order="14" width="22"/>
+        </dataItem>
+        <dataItem name="N8" datatype="number" columnOrder="25" width="22" defaultLabel="N8">
+          <dataDescriptor expression="n8" descriptiveExpression="N8" order="15" width="22"/>
+        </dataItem>
+        <dataItem name="P1" datatype="number" columnOrder="26" width="22" defaultLabel="P1">
+          <dataDescriptor expression="p1" descriptiveExpression="P1" order="16" width="22"/>
+        </dataItem>
+        <dataItem name="P2" datatype="number" columnOrder="27" width="22" defaultLabel="P2">
+          <dataDescriptor expression="p2" descriptiveExpression="P2" order="17" width="22"/>
+        </dataItem>
+        <dataItem name="P3" datatype="number" columnOrder="28" width="22" defaultLabel="P3">
+          <dataDescriptor expression="p3" descriptiveExpression="P3" order="18" width="22"/>
+        </dataItem>
+        <dataItem name="P4" datatype="number" columnOrder="29" width="22" defaultLabel="P4">
+          <dataDescriptor expression="p4" descriptiveExpression="P4" order="19" width="22"/>
+        </dataItem>
+        <dataItem name="C1" datatype="number" columnOrder="30" width="22" defaultLabel="C1">
+          <dataDescriptor expression="c1" descriptiveExpression="C1" order="20" width="22"/>
+        </dataItem>
+        <dataItem name="C2" datatype="number" columnOrder="31" width="22" defaultLabel="C2">
+          <dataDescriptor expression="c2" descriptiveExpression="C2" order="21" width="22"/>
+        </dataItem>
+        <dataItem name="C3" datatype="number" columnOrder="32" width="22" defaultLabel="C3">
+          <dataDescriptor expression="c3" descriptiveExpression="C3" order="22" width="22"/>
+        </dataItem>
+        <dataItem name="C4" datatype="number" columnOrder="33" width="22" defaultLabel="C4">
+          <dataDescriptor expression="c4" descriptiveExpression="C4" order="23" width="22"/>
+        </dataItem>
+      </group>
+    </dataSource>
+    <formula name="CF_TITLE" source="cf_titleformula" datatype="character" width="300"/>
+    <formula name="CF_PERIOD" source="cf_periodformula" datatype="character" width="300"/>
+    <formula name="CF_L_CODE" source="cf_l_codeformula" datatype="character" width="100"/>
+    <formula name="CF_L_DESCR" source="cf_l_descrformula" datatype="character" width="100"/>
+    <formula name="CF_L_N1" source="cf_l_n1formula" datatype="character" width="100"/>
+    <formula name="CF_L_N2" source="cf_l_n2formula" datatype="character" width="100"/>
+    <formula name="CF_L_N3" source="cf_l_n3formula" datatype="character" width="100"/>
+    <formula name="CF_L_N4" source="cf_l_n4formula" datatype="character" width="100"/>
+    <formula name="CF_L_N5" source="cf_l_n5formula" datatype="character" width="100"/>
+    <formula name="CF_L_N6" source="cf_l_n6formula" datatype="character" width="100"/>
+    <formula name="CF_L_N7" source="cf_l_n7formula" datatype="character" width="100"/>
+    <formula name="CF_L_N8" source="cf_l_n8formula" datatype="character" width="100"/>
+    <formula name="CF_L_PAGE" source="cf_l_pageformula" datatype="character" width="100"/>
+  </data>
+  <layout>
+  <section name="main" width="11.69000" height="8.27000">
+    <body width="10.89000" height="6.37000">
+      <location x="0.40000" y="1.35000"/>
+      <frame name="M_ROWS">
+        <geometryInfo x="0.00000" y="0.00000" width="10.89000" height="1.02000"/>
+        <generalLayout verticalElasticity="variable"/>
+        <repeatingFrame name="R_ROWS" source="G_ROWS" printDirection="down" minWidowRecords="1" columnMode="no">
+          <geometryInfo x="0.00000" y="0.00000" width="10.89000" height="0.17000"/>
+          <generalLayout verticalElasticity="expand"/>
+          <field name="F_CODE" source="CODE" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="0.00000" y="0.00000" width="0.85000" height="0.17000"/>
+          </field>
+          <field name="F_DESCR" source="DESCR" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="0.88000" y="0.00000" width="2.70000" height="0.17000"/>
+          </field>
+          <field name="F_DESCR_B" source="DESCR_B" minWidowLines="1" spacing="0" alignment="start">
+            <font face="Helvetica" size="7" bold="yes"/>
+            <geometryInfo x="0.88000" y="0.00000" width="2.70000" height="0.17000"/>
+          </field>
+          <field name="F_N1" source="N1" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="3.61000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N2" source="N2" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="4.52000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N3" source="N3" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="5.43000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N4" source="N4" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="6.34000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N5" source="N5" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="7.25000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N6" source="N6" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="8.16000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N7" source="N7" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="9.07000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+          <field name="F_N8" source="N8" minWidowLines="1" spacing="0" alignment="end" formatMask="NNNGNNNGNN0D00MI">
+            <font face="Helvetica" size="7"/>
+            <geometryInfo x="9.98000" y="0.00000" width="0.88000" height="0.17000"/>
+          </field>
+        </repeatingFrame>
+      </frame>
+    </body>
+    <margin>
+        <field name="F_TITLE" source="CF_TITLE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="12" bold="yes"/>
+          <geometryInfo x="0.40000" y="0.30000" width="9.29000" height="0.24000"/>
+        </field>
+        <field name="F_PERIOD" source="CF_PERIOD" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="0.40000" y="0.58000" width="10.89000" height="0.20000"/>
+        </field>
+        <field name="F_L_PAGE" source="CF_L_PAGE" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="9.79000" y="0.30000" width="0.90000" height="0.20000"/>
+        </field>
+        <field name="F_PAGE" source="PageNumber" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="9"/>
+          <geometryInfo x="10.74000" y="0.30000" width="0.55000" height="0.20000"/>
+        </field>
+        <field name="F_H_CODE" source="CF_L_CODE" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="0.40000" y="0.88000" width="0.85000" height="0.17000"/>
+        </field>
+        <field name="F_H_DESCR" source="CF_L_DESCR" minWidowLines="1" spacing="0" alignment="start">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="1.28000" y="0.88000" width="2.70000" height="0.17000"/>
+        </field>
+        <field name="F_H_N1" source="CF_L_N1" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="4.01000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N2" source="CF_L_N2" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="4.92000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N3" source="CF_L_N3" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="5.83000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N4" source="CF_L_N4" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="6.74000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N5" source="CF_L_N5" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="7.65000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N6" source="CF_L_N6" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="8.56000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N7" source="CF_L_N7" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="9.47000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+        <field name="F_H_N8" source="CF_L_N8" minWidowLines="1" spacing="0" alignment="end">
+          <font face="Helvetica" size="8" bold="yes"/>
+          <geometryInfo x="10.38000" y="0.88000" width="0.88000" height="0.17000"/>
+        </field>
+    </margin>
+  </section>
+  </layout>
+  <programUnits>
+    <function name="cf_titleformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_titleformula return Char is
+begin
+  return gl_report.title(:P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_periodformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_periodformula return Char is
+begin
+  return gl_report.period(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, :P_JOURNAL, :P_LEVEL);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_codeformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_codeformula return Char is
+begin
+  return gl_report.label('CODE', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_descrformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_descrformula return Char is
+begin
+  return gl_report.label('DESCR', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n1formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n1formula return Char is
+begin
+  return gl_report.label('N1', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n2formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n2formula return Char is
+begin
+  return gl_report.label('N2', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n3formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n3formula return Char is
+begin
+  return gl_report.label('N3', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n4formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n4formula return Char is
+begin
+  return gl_report.label('N4', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n5formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n5formula return Char is
+begin
+  return gl_report.label('N5', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n6formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n6formula return Char is
+begin
+  return gl_report.label('N6', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n7formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n7formula return Char is
+begin
+  return gl_report.label('N7', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_n8formula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_n8formula return Char is
+begin
+  return gl_report.label('N8', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+    <function name="cf_l_pageformula" returnType="character">
+      <textSource>
+      <![CDATA[function cf_l_pageformula return Char is
+begin
+  return gl_report.label('PAGE', :P_KIND, :P_COMPANY, :P_YEAR);
+end;]]>
+      </textSource>
+    </function>
+  </programUnits>
+  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>
+</report>

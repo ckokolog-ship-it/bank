@@ -57,6 +57,9 @@ import java.util.Map;
  *                                                 debit and credit: taken away) (M)
  *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
  *   GET  /api/ledger/currencies                   the currencies of the bank but the base one (a second currency)
+ *   GET  /api/ledger/reports                      where the reports of the ledger open (GL_BALANCE, GL_TRIAL,
+ *                                                 GL_DAYBOOK, GL_LEDGER of the Reports Server): the rwservlet of
+ *                                                 bk_setting REPORTS_URL and its format (none: not set)
  *
  * The second currency of a company (currency2 of companies: its entries again in it, gl_core.set_currency2): an entry
  * its rate2 (of its day, from the rates of the bank; given: that one), each line its debit2 and credit2; the trial
@@ -119,6 +122,15 @@ final class Ledger {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select code, name, decimals from bk_currency where active = 'Y' "
                             + "and code <> bk_core.base_currency order by code");
+                }
+            }
+            case "reports" -> {
+                if (get && p.length == 2) {
+                    Map<String, Object> r = new LinkedHashMap<>();
+                    r.put("url", Db.row(c, "select max(value) v from bk_setting where name = 'REPORTS_URL'").get("v"));
+                    Object fmt = Db.row(c, "select max(value) v from bk_setting where name = 'REPORTS_FORMAT'").get("v");
+                    r.put("format", fmt == null ? "PDF" : fmt);
+                    return r;
                 }
             }
             case "journals" -> {
