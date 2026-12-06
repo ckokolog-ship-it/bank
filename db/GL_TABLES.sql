@@ -14,6 +14,8 @@
 --   * GL_LINE        its lines: an account, a debit or a credit (one of the two); posted only when the debits equal
 --                    the credits
 --   * GL_PY_MAP      the payroll into the books: each item of a run (or each kind of items) on its accounts
+-- The second currency (CURRENCY2 of a company, one of BK_CURRENCY): each entry its rate of its day (RATE2: of 1 in the
+-- base currency, from BK_FX_RATE, as the bank), each line its debit and credit in it too (DEBIT2, CREDIT2)
 -- Its rules in GL_CORE (GL_CORE.sql, its errors GL-4xx), its checks in the view GL_CHECK.
 -- A second run is safe: what exists stays (UNINSTALL.sql removes everything).
 
@@ -113,11 +115,37 @@ create table if not exists gl_py_map (
 create unique index if not exists gl_py_map_ux on gl_py_map (nvl(company_id, 0), nvl(item_code, -1), nvl(kind, '-'));
 
 -- a posted entry: never changed or deleted (its lines neither), whoever tries it (not only GL_CORE)
+-- the second currency: added to the tables of the first versions
+declare
+  procedure col(p_table varchar2, p_col varchar2, p_def varchar2) is
+    n number;
+  begin
+    select count(*) into n from user_tab_columns where table_name = upper(p_table) and column_name = upper(p_col);
+    if n = 0 then
+      execute immediate 'alter table ' || p_table || ' add (' || p_col || ' ' || p_def || ')';
+    end if;
+  end;
+begin
+  col('gl_company', 'currency2', 'varchar2(3) constraint gl_company_cur2_fk references bk_currency');
+  col('gl_entry', 'currency2', 'varchar2(3) constraint gl_entry_cur2_fk references bk_currency');
+  col('gl_entry', 'rate2', 'number(18, 8) constraint gl_entry_rate2_ck check (rate2 > 0)');
+  col('gl_line', 'debit2', 'number(15, 2)');
+  col('gl_line', 'credit2', 'number(15, 2)');
+end;
+/
+
+-- a posted entry: never changed (only its second currency, again, by gl_core.set_currency2)
 create or replace trigger gl_entry_posted
 before update or delete on gl_entry for each row
 when (old.status = 'P')
 begin
-  raise_application_error(-20499, 'GL-499: Το άρθρο ' || :old.id || ' είναι καταχωρημένο: δεν αλλάζει (αντιλογισμός)');
+  if deleting or not (:new.company_id = :old.company_id and :new.journal_code = :old.journal_code
+                      and :new.year = :old.year and :new.period = :old.period and :new.no = :old.no
+                      and :new.entry_date = :old.entry_date and :new.descr = :old.descr and :new.status = :old.status
+                      and (:new.reverses_id = :old.reverses_id or (:new.reverses_id is null and :old.reverses_id is null))
+                      and (:new.source = :old.source or (:new.source is null and :old.source is null))) then
+    raise_application_error(-20499, 'GL-499: Το άρθρο ' || :old.id || ' είναι καταχωρημένο: δεν αλλάζει (αντιλογισμός)');
+  end if;
 end;
 /
 
@@ -127,7 +155,10 @@ declare
   s varchar2(1);
 begin
   select max(status) into s from gl_entry where id = nvl(:new.entry_id, :old.entry_id);
-  if s = 'P' then
+  if s = 'P' and not (updating and :new.entry_id = :old.entry_id and :new.line_no = :old.line_no
+                      and :new.account_code = :old.account_code and :new.debit = :old.debit
+                      and :new.credit = :old.credit
+                      and (:new.descr = :old.descr or (:new.descr is null and :old.descr is null))) then
     raise_application_error(-20499, 'GL-499: Το άρθρο ' || nvl(:new.entry_id, :old.entry_id)
                             || ' είναι καταχωρημένο: οι γραμμές του δεν αλλάζουν');
   end if;

@@ -3,8 +3,8 @@
 -- expenses, receipts from customers, payments to suppliers, rent, electricity, telephone, fees of the bank, cash;
 -- some drafts in its last month and one reversal. Then each employer of the payroll gets a company (if it has
 -- none), its year opened, its paid runs into its books. All through GL_CORE (its rules as always), GL_CHECK after.
--- Names and numbers made up. Again: the company of the demo is not filled a second time; the payroll only what is
--- missing.
+-- Its second currency USD (the rates of the bank). Names and numbers made up. Again: the company of the demo is
+-- not filled a second time; the payroll only what is missing.
 --
 --   NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus /@BK_DB @GL_DEMO.sql        (after PY_DEMO.sql, for the payroll)
 set serveroutput on size unlimited
@@ -72,6 +72,17 @@ begin
     co := gl_core.new_company('Εμπορική Δοκιμής (lab)', '999999990');
   end if;
   gl_core.open_year(co, y);
+  -- its second currency: the dollar (its entries, if any, again in it)
+  select count(*) into n from gl_company where id = co and currency2 is null;
+  if n > 0 then
+    begin
+      gl_core.set_currency2(co, 'USD');
+      dbms_output.put_line('== Εμπορική Δοκιμής (lab): δεύτερο νόμισμα USD');
+    exception
+      when others then
+        dbms_output.put_line('   δεύτερο νόμισμα: ' || sqlerrm);
+    end;
+  end if;
   select count(*) into n from gl_entry where company_id = co;
   if n > 0 then
     dbms_output.put_line('== η εταιρεία Εμπορική Δοκιμής (lab) έχει ήδη ' || n || ' άρθρα: δεν ξαναγεμίζει');
