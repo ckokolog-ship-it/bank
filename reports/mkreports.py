@@ -32,9 +32,9 @@ second currency of the company beside, its columns empty when it has none):
   GL_BALANCE    the balance sheet (P_KIND B) or the results (R) to the period P_TO, the year before beside
   GL_TRIAL      the trial balance (ισοζύγιο) of the periods P_FROM-P_TO, each account up to P_LEVEL (none: all)
   GL_DAYBOOK    the journal book (ημερολόγιο): each entry and its lines (of the journal P_JOURNAL, or all); the
-                carry-over of each page, in both currencies
+                carry-over of each page, in both currencies; a line in a foreign currency: its amount and rate (FX)
   GL_LEDGER     the ledger (αναλυτικό καθολικό): each account (P_ACCOUNT and those under it, or all), its balance
-                before, its lines with the balance after each one, its sums
+                before, its lines with the balance after each one (in a foreign currency: its amount and rate), its sums
 
 Their parameters: P_KIND, P_COMPANY, P_YEAR, P_FROM, P_TO (periods 0-13), P_ACCOUNT, P_JOURNAL, P_LEVEL.
 
@@ -891,11 +891,11 @@ GL_PARAMS = [('P_KIND', 'character', 1), ('P_COMPANY', 'number', 10), ('P_YEAR',
              ('P_FROM', 'number', 2), ('P_TO', 'number', 2), ('P_ACCOUNT', 'character', 30),
              ('P_JOURNAL', 'character', 10), ('P_LEVEL', 'number', 2)]
 GL_ITEMS = ([('SEQ', 'number', 22), ('STYLE', 'vchar2', 1), ('LDATE', 'date', 9), ('DOC', 'vchar2', 40),
-             ('CODE', 'vchar2', 30), ('DESCR', 'vchar2', 300), ('DESCR_B', 'vchar2', 300)]
+             ('CODE', 'vchar2', 30), ('DESCR', 'vchar2', 300), ('DESCR_B', 'vchar2', 300), ('FX', 'vchar2', 60)]
             + [('N%d' % i, 'number', 22) for i in range(1, 9)]
             + [('%s%d' % (c, i), 'number', 22) for c in 'PC' for i in range(1, 5)])
 GL_QUERY = ("select seq, style, ldate, doc, code, case when style in ('A', 'O') then descr end descr, "
-            "case when style not in ('A', 'O') then descr end descr_b, n1, n2, n3, n4, n5, n6, n7, n8, "
+            "case when style not in ('A', 'O') then descr end descr_b, fx, n1, n2, n3, n4, n5, n6, n7, n8, "
             "p1, p2, p3, p4, c1, c2, c3, c4\n"
             "from table(gl_report.print_rows(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, :P_JOURNAL, "
             ":P_LEVEL))\norder by seq")
@@ -905,7 +905,7 @@ def gl_cols(spec):
     """(item, width) from the left, 0.03 between: (item, x, width, alignment)"""
     out, x = [], 0.0
     for c, w in spec:
-        out.append((c, round(x, 2), w, 'end' if c.startswith('N') else 'start'))
+        out.append((c, round(x, 2), w, 'end' if c.startswith('N') or c == 'FX' else 'start'))
         x += w + 0.03
     assert x - 0.03 <= GL_W + 1e-6, spec
     return out
@@ -914,9 +914,10 @@ def gl_cols(spec):
 GL_REPORTS = {
     'GL_BALANCE': dict(kind='B', cols=gl_cols([('CODE', 0.60), ('DESCR', 4.50)] + [('N%d' % i, 1.35) for i in range(1, 5)])),
     'GL_TRIAL': dict(kind='T', cols=gl_cols([('CODE', 0.85), ('DESCR', 2.70)] + [('N%d' % i, 0.88) for i in range(1, 9)])),
-    'GL_DAYBOOK': dict(kind='D', carry=4, cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('CODE', 0.85), ('DESCR', 3.70)]
+    'GL_DAYBOOK': dict(kind='D', carry=4, cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('CODE', 0.85), ('DESCR', 2.30),
+                                                        ('FX', 1.37)]
                                                        + [('N%d' % i, 1.13) for i in range(1, 5)])),
-    'GL_LEDGER': dict(kind='L', cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('DESCR', 3.20)]
+    'GL_LEDGER': dict(kind='L', cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('DESCR', 1.83), ('FX', 1.34)]
                                              + [('N%d' % i, 1.00) for i in range(1, 7)])),
 }
 

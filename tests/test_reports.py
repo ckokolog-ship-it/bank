@@ -76,6 +76,8 @@ def test_the_reports_of_the_ledger():
         assert [k for k in r if re.match(r'F_N[0-9]$', k)] == ['F_N%d' % i for i in range(1, n + 1)], name
         assert r['F_DESCR_B'].find('font').get('bold') == 'yes' and r['F_DESCR'].find('font').get('bold') is None
         assert r['F_DESCR_B'].find('geometryInfo').attrib == r['F_DESCR'].find('geometryInfo').attrib
+        # a line in a foreign currency: its amount and rate in a column of the journal book and of the ledger
+        assert ('F_FX' in r) == (name in ('GL_DAYBOOK', 'GL_LEDGER')), name
         heads = {f.get('source') for f in root.find('.//margin').iter('field')}
         assert {'CF_L_N%d' % i for i in range(1, n + 1)} <= heads, name
         funcs = {f.get('name'): f.find('textSource').text for f in root.iter('function')}
@@ -135,6 +137,18 @@ def test_db_the_rows_of_the_reports_of_the_ledger(db):
     k = rows('L', 0, 13, '30')
     assert [x[0] for x in k] == ['G', 'A', 'A', 'T', 'T'] and [x[7] for x in k[1:3]] == [1240, 0]
     assert k[1][10] > 0 and k[3][7] == 0 and k[3][10] == k[2][10] and k[4][5:7] == (1240, 1240)
+    # a line in a foreign currency: its amount and rate (FX) in the journal book and in the ledger
+    e = c.callfunc('gl_core.new_entry', int, [cid, 'PUR', d(2026, 3, 9), 'USD', None, 'test', None])
+    c.callproc('gl_core.add_line', [e, '50.01', None, None, None, None, None, 'USD', -1000, 1.085])
+    c.callproc('gl_core.add_line', [e, '64.98.00', 921.66, 0, None])
+    c.callproc('gl_core.post', [e, 'test'])
+    fx = c.execute("select fx from table(gl_report.print_rows('D', :1, 2026)) where code = '50.01'", [cid]).fetchall()
+    assert fx == [('USD 1.000,00 @ 1,085',)]
+    fx = c.execute("select fx from table(gl_report.print_rows('L', :1, 2026, 0, 13, '50.01')) where style = 'A'",
+                   [cid]).fetchall()
+    assert fx == [('USD 1.000,00 @ 1,085',)]
+    assert c.callfunc('gl_report.label', str, ['FX', 'D', cid, 2026]) == 'Σε νόμισμα'
+    c.callfunc('gl_core.reverse', int, [e, None, 'test'])
     # the balance sheet: the statement, its sides equal in both currencies
     b = {x[4]: x[5:9] for x in rows('B', 0, 13) if x[0] == 'T'}
     assert b['Σύνολο ενεργητικού'][0] == b['Σύνολο παθητικού'][0] == 6240
