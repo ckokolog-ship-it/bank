@@ -27,6 +27,10 @@
 -- those taken (IN_Y('LEAVE_D')), + LEAVE_CARRY (days of the year before still owed) -- 621; their pay (630: 1/25 of
 -- the salary a day, x 6 / C('DAYS_WEEK', 5)) and the leave allowance of them (631, as type 6, less LEAVE_ALW_PAID
 -- paid already); ΕΦΚΑ and the tax as the gifts (added to the income of the year)
+-- The back pay (type 9): the difference of a month (RETRO_DIFF, or the salary now less the one paid then,
+-- RETRO_OLD) x its months (RETRO_MONTHS, + RETRO_GIFTS: the salaries of the gifts and the leave allowance of them,
+-- e.g. 0.5 for a half year); ΕΦΚΑ as the regular; its tax RETRO_TAX (20%) withheld -- its final tax in the year
+-- it is of (a tax return of that year), not here
 -- The maternity (type 1, MAT_D the days of 30 of its leave in the month, UNPAID_D days without pay -- the special
 -- leave of 9 months, paid by the ΔΥΠΑ): the days taken away (190, 189); the employer pays the days of MAT_LIMIT by
 -- SERVICE_DAYS less those of the 12 months before (IN_12M: 191) less the allowance of the e-ΕΦΚΑ for them (192:
@@ -76,6 +80,7 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('MAT_EFKA_MEMBER', 0.1, 'Μητρότητα: προσαύξηση επιδόματος ανά προστατευόμενο μέλος', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
   ('MAT_EFKA_MEMBER_MAX', 0.4, 'Μητρότητα: ανώτατη προσαύξηση για προστατευόμενα μέλη', 'ν. 4808/2021, e-ΕΦΚΑ επίδομα κυοφορίας-λοχείας 2026 (50% τεκμαρτού ημερομισθίου, +10% ανά προστατευόμενο μέλος έως 40%) -- να επιβεβαιωθεί'),
   ('LEAVE_ALW_MAX', 0.5, 'Επίδομα αδείας: ανώτατο, μέρος του μισθού (μισός μισθός)', 'ν. 4504/1966, ΑΝ 539/1945 (επίδομα αδείας ίσο με τις αποδοχές αδείας, έως μισό μισθό; kepea.gr) -- να επιβεβαιωθεί'),
+  ('RETRO_TAX', 0.2, 'Αναδρομικά: συντελεστής παρακράτησης φόρου (ο οριστικός με τροποποιητική δήλωση του έτους τους)', 'ν. 4172/2013 άρθρο 60 (παρακράτηση 20% στα αναδρομικά) -- να επιβεβαιωθεί'),
   ('SICK_EFKA_DAY2', 34.20, 'Ασθένεια: επίδομα e-ΕΦΚΑ ημέρας, από τη 16η ημέρα (ανώτατο)', 'ν. 4558/1930, ΑΚ 657-658, e-ΕΦΚΑ εγκύκλιος 1/2026 (hli.gov.gr, kepea.gr, taxheaven.gr 51852) -- να επιβεβαιωθεί')
 ) v (name, value, descr, source)
 where not exists (select 1 from py_param p where p.name = v.name and p.year = 2026);
@@ -229,6 +234,9 @@ select v.code, v.descr, v.kind from (values
   (620, 'Άδεια: ημέρες αναλογίας του έτους', 'I'),
   (621, 'Άδεια: ημέρες που οφείλονται', 'I'),
   (630, 'Αποζημίωση αδείας που δεν ελήφθη', 'E'),
+  (700, 'Αναδρομικά: διαφορά μηνός', 'I'),
+  (705, 'Αναδρομικά: μήνες (με τα δώρα)', 'I'),
+  (710, 'Αναδρομικά', 'E'),
   (631, 'Επίδομα αδείας αναλογίας', 'E'),
   (500, 'Αποζημίωση απόλυσης', 'E'),
   (501, 'Αποζημίωση: μηνιαίες αποδοχές (× 14/12)', 'I'),
@@ -255,7 +263,8 @@ select v.code, v.descr from (values
   (5, 'Δώρο Πάσχα'),
   (6, 'Επίδομα αδείας'),
   (7, 'Αποζημίωση απόλυσης'),
-  (8, 'Αποζημίωση αδείας (αποχώρηση)')
+  (8, 'Αποζημίωση αδείας (αποχώρηση)'),
+  (9, 'Αναδρομικά')
 ) v (code, descr)
 where not exists (select 1 from py_type t where t.code = v.code);
 
@@ -365,7 +374,18 @@ select v.t, v.i, v.f from (values
   (8, 350, q'[[200] - [310]]'),
   (8, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
   (8, 900, q'[[200] - [310] - [400]]'),
-  (8, 910, q'[[200] + [320]]')
+  (8, 910, q'[[200] + [320]]'),
+  (9, 700, q'[ROUND(IN('RETRO_DIFF') + CASE WHEN IN('RETRO_OLD') > 0 THEN SALARY - IN('RETRO_OLD') ELSE 0 END, 2)]'),
+  (9, 705, q'[IN('RETRO_MONTHS') + IN('RETRO_GIFTS')]'),
+  (9, 710, q'[ROUND([700] * [705], 2)]'),
+  (9, 200, q'[[710]]'),
+  (9, 210, q'[[200]]'),
+  (9, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
+  (9, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
+  (9, 350, q'[[200] - [310]]'),
+  (9, 400, q'[ROUND([350] * P('RETRO_TAX'), 2)]'),
+  (9, 900, q'[[200] - [310] - [400]]'),
+  (9, 910, q'[[200] + [320]]')
 ) v (t, i, f)
 where not exists (select 1 from py_type_item x where x.type_code = v.t and x.item_code = v.i);
 

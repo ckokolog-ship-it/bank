@@ -146,7 +146,7 @@ def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
     # the regular 34 items (7 of the sickness, 7 of the maternity, 7 of the leave), the overtime 10, the rest 9
     # (the leave allowance 10: its days of leave), the severance pay 12, the leave not taken 12
-    assert [len(by_type[t]) for t in range(1, 9)] == [34, 10, 9, 9, 9, 10, 12, 12]
+    assert [len(by_type[t]) for t in range(1, 10)] == [34, 10, 9, 9, 9, 10, 12, 12, 11]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -747,3 +747,22 @@ def test_the_leave_not_taken():
     b = read('PY_BASE.sql')
     assert "(8, 'Αποζημίωση αδείας (αποχώρηση)')" in b
     assert "(8, 621, q'[(GREATEST(0, [620] - IN_Y('LEAVE_D') - IN('LEAVE_D')) + IN('LEAVE_CARRY')) * IN('LEAVE_END')]')," in b
+
+
+def retro(salary, old, months, gifts=0, diff=0):
+    """type 9 (PY_BASE), by hand: (710, 310, 400, 900)"""
+    d = round(diff + (salary - old if old > 0 else 0), 2)
+    gross = round(d * (months + gifts), 2)
+    efka = round(min(gross, 7761.94) * 0.1337, 2)
+    tax = round((gross - efka) * 0.2, 2)
+    return gross, efka, tax, round(gross - efka - tax, 2)
+
+
+def test_the_back_pay():
+    """1.300 now, 1.200 paid for 6 months, the gifts of them half a salary: 100 x 6,5 = 650; ΕΦΚΑ 86,91; 20% of
+    the rest 112,62; net 450,47"""
+    assert retro(1300, 1200, 6, gifts=0.5) == (650, 86.91, 112.62, 450.47)
+    assert retro(1300, 0, 3, diff=40)[0] == 120
+    assert retro(1300, 0, 0)[0] == 0
+    b = read('PY_BASE.sql')
+    assert "(9, 'Αναδρομικά')" in b and "(9, 400, q'[ROUND([350] * P('RETRO_TAX'), 2)]')," in b
