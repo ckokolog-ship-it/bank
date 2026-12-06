@@ -70,10 +70,23 @@ create table if not exists gl_entry (
   created_at  timestamp     default systimestamp not null,
   posted_by   varchar2(30),
   posted_at   timestamp,
-  constraint gl_entry_no_uk unique (company_id, journal_code, year, no),
   constraint gl_entry_posted_ck check ((status = 'P' and no is not null) or (status = 'D' and no is null))
 );
 create index if not exists gl_entry_company_ix on gl_entry (company_id, year, period);
+-- its number once in its journal and year: of the posted ones only (a unique constraint with NO null in its drafts
+-- let only one draft a journal and year: Oracle compares the columns not null of a key)
+declare
+  n number;
+begin
+  select count(*) into n from user_constraints where constraint_name = 'GL_ENTRY_NO_UK';
+  if n > 0 then
+    execute immediate 'alter table gl_entry drop constraint gl_entry_no_uk drop index';
+  end if;
+end;
+/
+create unique index if not exists gl_entry_no_ux on gl_entry (
+  case when no is not null then company_id end, case when no is not null then journal_code end,
+  case when no is not null then year end, no);
 -- (a source once in a company: only the entries with one)
 create unique index if not exists gl_entry_source_ux on gl_entry (
   case when source is not null then company_id end, source);

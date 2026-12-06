@@ -98,6 +98,7 @@ def test_installed_and_uninstalled():
         assert 'drop view if exists %s;' % v in u
     assert u.index('drop package if exists gl_report;') < u.index('drop package if exists gl_core;')
     t = read('GL_TABLES.sql')
+    assert 'create unique index if not exists gl_entry_no_ux on gl_entry (' in t and 'gl_entry_no_uk unique' not in t
     # a posted entry and its lines: never changed, whoever tries it
     assert 'before update or delete on gl_entry for each row\nwhen (old.status = \'P\')' in t
     assert 'before insert or update or delete on gl_line for each row' in t
@@ -491,6 +492,21 @@ def test_db_a_year_closed_and_opened_again(cur, books):
     assert cur.execute("select count(*) from gl_entry where company_id = :1 and source like 'CLOSE:2026:B#2'",
                        [books]).fetchone()[0] == 1
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_db_two_drafts_in_a_journal(cur, books):
+    """drafts have no number: many in a journal and year (a unique key with their NO null let only one); a number
+    once among the posted"""
+    d = datetime.date
+    a = entry(cur, books, d(2026, 3, 1), [('64.98.00', 10, 0), ('38.00.00', 0, 10)], post=False)
+    b = entry(cur, books, d(2026, 3, 2), [('64.98.00', 20, 0), ('38.00.00', 0, 20)], post=False)
+    for e in (a, b):
+        cur.callproc('gl_core.post', [e, 'test'])
+    assert [r[0] for r in cur.execute('select no from gl_entry where id in (:1, :2) order by id', [a, b])] == [1, 2]
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.execute('update gl_counter set last_no = 0 where company_id = :1', [books])
+        entry(cur, books, d(2026, 3, 3), [('64.98.00', 5, 0), ('38.00.00', 0, 5)])
+    assert 'GL_ENTRY_NO_UX' in str(x.value)
 
 
 def test_db_a_line_in_a_foreign_currency(cur, books):

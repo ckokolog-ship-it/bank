@@ -174,6 +174,7 @@ begin
   -- the rate of that day (its exchange difference by itself), the rest open (valued at the closing)
   select count(*) into n from gl_line l join gl_entry x on x.id = l.entry_id where x.company_id = co and l.currency is not null;
   if n = 0 then
+    savepoint fx;
     begin
       n := 0;
       for m in 1 .. extract(month from d) loop
@@ -218,7 +219,8 @@ begin
                            || ' με συναλλαγματική διαφορά');
     exception
       when others then
-        dbms_output.put_line('   ξένα νομίσματα: ' || sqlerrm);
+        rollback to fx;
+        dbms_output.put_line('   ξένα νομίσματα (κανένα): ' || sqlerrm);
     end;
   end if;
 
