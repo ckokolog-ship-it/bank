@@ -34,6 +34,11 @@ import java.util.Map;
  *   GET  /api/ledger/trial?company=&year=&from=1&to=12&level=   the trial balance: each account up to the level
  *                                                 (none: all), its balance before the period from, its debits and
  *                                                 credits from to, its balance
+ *   GET  /api/ledger/card?company=&year=&from=1&to=12&account=   the ledger: each account with lines (under the
+ *                                                 account given, or all), its balance before the period from, its
+ *                                                 lines from to with the balance after each one, its sums
+ *   GET  /api/ledger/daybook?company=&year=&from=1&to=12&journal=   the journal book: the entries posted in the
+ *                                                 periods (of a journal, or all), in their order, with their lines
  *   GET  /api/ledger/check                        the rows of GL_CHECK (none: all is right)
  * </pre>
  */
@@ -117,6 +122,16 @@ final class Ledger {
             case "trial" -> {
                 if (get && p.length == 2) {
                     return trial(c, q);
+                }
+            }
+            case "card" -> {
+                if (get && p.length == 2) {
+                    return card(c, q);
+                }
+            }
+            case "daybook" -> {
+                if (get && p.length == 2) {
+                    return daybook(c, q);
                 }
             }
             case "check" -> {
@@ -245,6 +260,161 @@ final class Ledger {
         r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
                 + "l.descr from gl_line l join gl_account a on a.code = l.account_code where l.entry_id = ? "
                 + "order by l.line_no", id));
+        return r;
+    }
+
+    /** the most lines of a ledger or a journal book (more: the first ones, and truncated) */
+    private static final int MAX_LINES = 5000;
+    /** an account and those under it (the code given: none, all) */
+    private static final String UNDER = "(? is null or l.account_code = ? or l.account_code like ? || '.%' "
+            + "or (length(?) = 1 and substr(l.account_code, 1, 1) = ?))";
+
+    private static BigDecimal dec(Object v) {
+        return v == null ? BigDecimal.ZERO : (BigDecimal) v;
+    }
+
+    /** the ledger: each account, its balance before, its lines with the balance after each one */
+    private static Map<String, Object> card(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 0, 0, 13);
+        int to = Http.number(q, "to", 13, 0, 13);
+        String acc = blank(q.getOrDefault("account", "").trim());
+        Object[] under = {acc, acc, acc, acc, acc};
+        List<Map<String, Object>> before = Db.rows(c, "select l.account_code, sum(l.debit - l.credit) opening "
+                + "from gl_line l join gl_entry e on e.id = l.entry_id "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period < ? and " + UNDER
+                + " group by l.account_code", concat(new Object[] {company, year, from}, under));
+        List<Map<String, Object>> lines = Db.rows(c, "select l.account_code, e.id entry_id, e.entry_date, "
+                + "e.journal_code, e.no, e.period, e.descr, l.descr line_descr, l.debit, l.credit "
+                + "from gl_line l join gl_entry e on e.id = l.entry_id "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? and " + UNDER
+                + " order by nlssort(l.account_code, 'NLS_SORT=BINARY'), e.entry_date, e.period, e.journal_code, "
+                + "e.no, l.line_no fetch first " + (MAX_LINES + 1) + " rows only",
+                concat(new Object[] {company, year, from, to}, under));
+        boolean truncated = lines.size() > MAX_LINES;
+        if (truncated) {
+            lines = lines.subList(0, MAX_LINES);
+        }
+        // (each account: those with a balance before, those with lines; in the order of the chart)
+        Map<String, Map<String, Object>> cards = new java.util.TreeMap<>();
+        for (Map<String, Object> b : before) {
+            if (dec(b.get("opening")).signum() != 0) {
+                cards.computeIfAbsent((String) b.get("account_code"), k -> newCard(k)).put("opening", b.get("opening"));
+            }
+        }
+        for (Map<String, Object> l : lines) {
+            Map<String, Object> k = cards.computeIfAbsent((String) l.get("account_code"), x -> newCard(x));
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> ls = (List<Map<String, Object>>) k.get("lines");
+            ls.add(l);
+        }
+        Map<String, String> names = new java.util.HashMap<>();
+        for (Map<String, Object> a : Db.rows(c, "select code, descr from gl_account")) {
+            names.put((String) a.get("code"), (String) a.get("descr"));
+        }
+        BigDecimal td = BigDecimal.ZERO;
+        BigDecimal tc = BigDecimal.ZERO;
+        BigDecimal to_ = BigDecimal.ZERO;
+        for (Map<String, Object> k : cards.values()) {
+            k.put("descr", names.get((String) k.get("code")));
+            BigDecimal bal = dec(k.get("opening"));
+            BigDecimal d = BigDecimal.ZERO;
+            BigDecimal cr = BigDecimal.ZERO;
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> ls = (List<Map<String, Object>>) k.get("lines");
+            for (Map<String, Object> l : ls) {
+                d = d.add(dec(l.get("debit")));
+                cr = cr.add(dec(l.get("credit")));
+                bal = bal.add(dec(l.get("debit"))).subtract(dec(l.get("credit")));
+                l.put("balance", bal);
+            }
+            k.put("debit", d);
+            k.put("credit", cr);
+            k.put("balance", bal);
+            td = td.add(d);
+            tc = tc.add(cr);
+            to_ = to_.add(dec(k.get("opening")));
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("account", acc);
+        r.put("account_descr", acc == null ? null : names.get(acc));
+        r.put("truncated", truncated);
+        r.put("cards", new java.util.ArrayList<>(cards.values()));
+        r.put("total", Map.of("opening", to_, "debit", td, "credit", tc, "balance", to_.add(td).subtract(tc)));
+        return r;
+    }
+
+    private static Map<String, Object> newCard(String code) {
+        Map<String, Object> k = new LinkedHashMap<>();
+        k.put("code", code);
+        k.put("descr", null);
+        k.put("opening", BigDecimal.ZERO);
+        k.put("lines", new java.util.ArrayList<Map<String, Object>>());
+        return k;
+    }
+
+    private static Object[] concat(Object[] a, Object[] b) {
+        Object[] r = java.util.Arrays.copyOf(a, a.length + b.length);
+        System.arraycopy(b, 0, r, a.length, b.length);
+        return r;
+    }
+
+    /** the journal book: the entries posted, in their order, each with its lines */
+    private static Map<String, Object> daybook(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 0, 0, 13);
+        int to = Http.number(q, "to", 13, 0, 13);
+        String journal = blank(q.getOrDefault("journal", "").trim());
+        List<Map<String, Object>> rows = Db.rows(c, "select e.id, e.entry_date, e.journal_code, e.no, e.period, "
+                + "e.descr, e.reverses_id, l.line_no, l.account_code, a.descr account_descr, l.descr line_descr, "
+                + "l.debit, l.credit from gl_entry e join gl_line l on l.entry_id = e.id "
+                + "join gl_account a on a.code = l.account_code "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.period between ? and ? "
+                + "and (? is null or e.journal_code = ?) "
+                + "order by e.entry_date, e.period, e.journal_code, e.no, l.line_no "
+                + "fetch first " + (MAX_LINES + 1) + " rows only", company, year, from, to, journal, journal);
+        boolean truncated = rows.size() > MAX_LINES;
+        if (truncated) {
+            rows = rows.subList(0, MAX_LINES);
+        }
+        List<Map<String, Object>> entries = new java.util.ArrayList<>();
+        Map<String, Object> e = null;
+        BigDecimal td = BigDecimal.ZERO;
+        BigDecimal tc = BigDecimal.ZERO;
+        for (Map<String, Object> x : rows) {
+            if (e == null || !e.get("id").equals(x.get("id"))) {
+                e = new LinkedHashMap<>();
+                for (String k : List.of("id", "entry_date", "journal_code", "no", "period", "descr", "reverses_id")) {
+                    e.put(k, x.get(k));
+                }
+                e.put("lines", new java.util.ArrayList<Map<String, Object>>());
+                entries.add(e);
+            }
+            Map<String, Object> l = new LinkedHashMap<>();
+            for (String k : List.of("line_no", "account_code", "account_descr", "line_descr", "debit", "credit")) {
+                l.put(k, x.get(k));
+            }
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> ls = (List<Map<String, Object>>) e.get("lines");
+            ls.add(l);
+            td = td.add(dec(x.get("debit")));
+            tc = tc.add(dec(x.get("credit")));
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("journal", journal);
+        r.put("truncated", truncated);
+        r.put("entries", entries);
+        r.put("total", Map.of("debit", td, "credit", tc));
         return r;
     }
 

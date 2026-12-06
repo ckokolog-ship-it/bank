@@ -171,7 +171,8 @@ $('logout').addEventListener('click', () => logout(false));
 // ---------------------------------------------------------------------------------------------
 // the menu (as payroll.js: an accordion, one group open)
 const MENU = [
-  { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['trial', 'Ισοζύγιο'], ['check', 'Έλεγχος']] },
+  { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['daybook', 'Ημερολόγιο'], ['trial', 'Ισοζύγιο'],
+    ['card', 'Καθολικό - καρτέλα'], ['check', 'Έλεγχος']] },
   { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
     ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια']] }];
 const MENU_OF = { entry: 'entries' };
@@ -221,7 +222,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { companies, accounts, years, journals, entries, entry, trial, check }[page] || entries;
+    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, check }[page] || entries;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -438,7 +439,8 @@ async function entry(id) {
       h('p', null, date(e.entry_date) + ' · περίοδος ' + PERIOD(e.period) + ' · ' + statusOf(e)),
       h('p', null, h('b', null, e.descr)),
       table(['Λογαριασμός', 'Περιγραφή', '#Χρέωση', '#Πίστωση'],
-        e.lines_of.map((l) => h('tr', null, td(l.account_code, 'mono'), td(l.descr || l.account_descr),
+        e.lines_of.map((l) => h('tr', null, td(h('a', { href: '#/card', onclick: () => { S.card = { year: e.year, from: 0, to: 13, account: l.account_code }; } }, l.account_code), 'mono'),
+          td(l.descr || l.account_descr),
           tdn(money0(l.debit)), tdn(money0(l.credit)))),
         h('tr', { class: 'tot' }, td('Σύνολα'), td(''), tdn(money(e.debit)), tdn(money(e.credit)))),
       h('p', { class: 'muted' }, 'Από ' + (e.created_by || '—') + ' ' + dateTime(e.created_at)
@@ -582,12 +584,92 @@ async function trial() {
     h('div', { class: 'noprint' }, f),
     table(['Κωδικός', 'Περιγραφή', '#Από μεταφορά', '#Χρέωση', '#Πίστωση', '#Υπόλοιπο χρεωστικό', '#Υπόλοιπο πιστωτικό'],
       r.rows.map((a) => h('tr', { class: (a.postable === 'Y' ? 'click' : 'grp-row click'),
-        onclick: () => { S.filter = { year: r.year, account: a.code }; location.hash = '#/entries'; } },
+        onclick: () => { S.card = { year: r.year, from: r.from, to: r.to, account: a.code }; location.hash = '#/card'; } },
       td(a.code, 'mono lvl' + Math.min(a.lvl, 6)), td(a.descr), tdn(money0(a.opening)),
       tdn(money0(a.debit)), tdn(money0(a.credit)), tdn(bal(a.balance)), tdn(neg(a.balance)))),
       h('tr', { class: 'tot' }, td('Σύνολα'), td(''), tdn(money(t.opening)), tdn(money(t.debit)), tdn(money(t.credit)),
         tdn(bal(tb)), tdn(neg(tb))), 'trial'),
-    h('p', { class: 'muted noprint' }, 'Από μεταφορά: το υπόλοιπο πριν από την περίοδο «από» (με το άνοιγμα, περίοδο 0). Μόνο καταχωρημένα άρθρα. Κλικ σε λογαριασμό: τα άρθρα του.'),
+    h('p', { class: 'muted noprint' }, 'Από μεταφορά: το υπόλοιπο πριν από την περίοδο «από» (με το άνοιγμα, περίοδο 0). Μόνο καταχωρημένα άρθρα. Κλικ σε λογαριασμό: η καρτέλα του.'),
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+  return box;
+}
+
+// ---------------------------------------------------------------------------------------------
+// the ledger (a card for each account: under the account given, or all) and the journal book
+function periodsForm(C, F, extra, onsubmit, button) {
+  const periods = Object.fromEntries([...Array(14).keys()].map((p) => [p, PERIOD(p)]));
+  return form([
+    field('Χρήση', sel('year', Object.fromEntries((C.years.length ? C.years : [F.year]).map((y) => [y, y])), F.year)),
+    field('Από περίοδο', sel('from', periods, F.from ?? 1)),
+    field('Έως περίοδο', sel('to', periods, F.to ?? 12)), extra],
+  onsubmit, button || 'Εμφάνιση');
+}
+
+const entryLink = (id, text) => h('a', { href: '#/entry/' + id }, text);
+
+async function card() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S.card = S.card || {};
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const accs = await gl('accounts');
+  const list = h('datalist', { id: 'acc-all' }, accs.map((a) => h('option', { value: a.code }, a.code + ' · ' + a.descr)));
+  const f = periodsForm(C, F, field('Λογαριασμός (κενό: όλοι)', h('input', { name: 'account', value: F.account || '', list: 'acc-all', class: 'mono' })),
+    async (x) => { Object.assign(F, values(x)); route(); });
+  const r = await gl('card?' + qs({ company: C.c.id, year: F.year, from: F.from ?? 1, to: F.to ?? 12, account: F.account }));
+  const side = (v, debit) => (debit ? Number(v) > 0 : Number(v) < 0) ? money(Math.abs(v)) : '';
+  const bal = (v) => Number(v) ? money(Math.abs(v)) + (Number(v) > 0 ? ' Χ' : ' Π') : '0,00';
+  const head = h('div', { class: 'card' },
+    h('h2', null, (r.account ? 'Καρτέλα ' + r.account + ' · ' + (r.account_descr || '') : 'Καθολικό') + ' · ' + C.c.name),
+    h('p', null, 'Χρήση ' + r.year + ' · περίοδοι ' + PERIOD(r.from) + ' έως ' + PERIOD(r.to) + (r.company && r.company.afm ? ' · ΑΦΜ ' + r.company.afm : '')),
+    list, h('div', { class: 'noprint' }, f),
+    r.truncated ? h('p', { class: 'bad' }, 'Πάρα πολλές γραμμές: φαίνονται οι πρώτες 5.000 (στένεψε τον λογαριασμό ή τις περιόδους).') : null,
+    r.cards.length ? null : h('p', null, 'Καμία κίνηση.'),
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print())));
+  box.append(head);
+  for (const k of r.cards) {
+    box.append(h('div', { class: 'card ledger-card' }, h('h3', null, h('span', { class: 'mono' }, k.code), ' · ', k.descr),
+      table(['Ημερομηνία', 'Άρθρο', 'Αιτιολογία', '#Χρέωση', '#Πίστωση', '#Υπόλοιπο'], [
+        h('tr', { class: 'carry' }, td(''), td(''), td('Από μεταφορά'), tdn(side(k.opening, true)), tdn(side(k.opening, false)), tdn(bal(k.opening))),
+        ...k.lines.map((l) => h('tr', null, td(date(l.entry_date)), td(entryLink(l.entry_id, l.journal_code + ' / ' + l.no), 'mono'),
+          td(l.line_descr ? [l.descr, h('br'), h('span', { class: 'muted' }, l.line_descr)] : l.descr),
+          tdn(money0(l.debit)), tdn(money0(l.credit)), tdn(bal(l.balance))))],
+      h('tr', { class: 'tot' }, td('Σύνολα περιόδων'), td(''), td(''), tdn(money(k.debit)), tdn(money(k.credit)), tdn(bal(k.balance))), 'ledger')));
+  }
+  if (r.cards.length > 1) {
+    const t = r.total;
+    box.append(h('div', { class: 'card' }, table(['', '#Από μεταφορά', '#Χρέωση', '#Πίστωση', '#Υπόλοιπο'],
+      [h('tr', { class: 'tot' }, td('Σύνολα (' + r.cards.length + ' λογαριασμοί)'), tdn(bal(t.opening)), tdn(money(t.debit)), tdn(money(t.credit)), tdn(bal(t.balance)))])));
+  }
+  return box;
+}
+
+async function daybook() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S.daybook = S.daybook || {};
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const js = await gl('journals');
+  const f = periodsForm(C, F, field('Ημερολόγιο', sel('journal', Object.assign({ '': 'Όλα' }, Object.fromEntries(js.map((j) => [j.code, j.code + ' · ' + j.descr]))), F.journal || '')),
+    async (x) => { Object.assign(F, values(x)); route(); });
+  const r = await gl('daybook?' + qs({ company: C.c.id, year: F.year, from: F.from ?? 1, to: F.to ?? 12, journal: F.journal }));
+  const rows = [];
+  for (const e of r.entries) {
+    rows.push(h('tr', { class: 'entry-head' }, td(date(e.entry_date)), td(entryLink(e.id, e.journal_code + ' / ' + e.no), 'mono'),
+      h('td', { colspan: 4 }, h('b', null, e.descr), e.period === 0 || e.period === 13 ? h('span', { class: 'muted' }, ' · περίοδος ' + PERIOD(e.period)) : null)));
+    for (const l of e.lines) {
+      rows.push(h('tr', null, td(''), td(''), td(l.account_code, 'mono'), td(l.line_descr || l.account_descr), tdn(money0(l.debit)), tdn(money0(l.credit))));
+    }
+  }
+  box.append(h('div', { class: 'card' },
+    h('h2', null, 'Ημερολόγιο' + (r.journal ? ' ' + r.journal : '') + ' · ' + C.c.name),
+    h('p', null, 'Χρήση ' + r.year + ' · περίοδοι ' + PERIOD(r.from) + ' έως ' + PERIOD(r.to) + ' · ' + r.entries.length + ' άρθρα' + (r.company && r.company.afm ? ' · ΑΦΜ ' + r.company.afm : '')),
+    h('div', { class: 'noprint' }, f),
+    r.truncated ? h('p', { class: 'bad' }, 'Πάρα πολλές γραμμές: φαίνονται οι πρώτες 5.000 (στένεψε τις περιόδους ή το ημερολόγιο).') : null,
+    table(['Ημερομηνία', 'Άρθρο', 'Λογαριασμός', 'Αιτιολογία', '#Χρέωση', '#Πίστωση'], rows,
+      h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), tdn(money(r.total.debit)), tdn(money(r.total.credit))), 'daybook'),
     h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
   return box;
 }
