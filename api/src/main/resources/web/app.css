@@ -110,6 +110,18 @@ details.src { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10
 .src-text { white-space: pre-wrap; font-size: 13px; color: var(--muted); margin-top: 6px; }
 tr.rowon td { background: var(--accent-bg); font-weight: 600; }   /* (a row picked out: the item of a formula tried) */
 
+/* the calculator of a salary: the form, its result beside it (under it on a phone) */
+.calc-grid { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 800px) { .calc-grid { grid-template-columns: minmax(0, 1fr); } }
+form.calc { display: grid; gap: 10px; }
+.picks { display: flex; gap: 20px; flex-wrap: wrap; }
+label.pick { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; cursor: pointer; }
+label.pick input { width: auto; margin: 0; }
+.calc-res { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+table.calc-out { width: 100%; border-collapse: collapse; }
+table.calc-out td { padding: 12px 6px; border-bottom: 1px solid var(--line); }
+table.calc-out tr.tot td { font-weight: 700; font-size: 1.1em; }
+
 /* the payslips as a PDF (the browser: print, save as PDF): one a page, only the payslips (one: print-one) */
 .printonly { display: none; }
 @media print {

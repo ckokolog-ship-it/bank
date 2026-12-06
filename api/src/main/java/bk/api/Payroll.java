@@ -64,6 +64,9 @@ import java.util.Map;
  *   POST /api/payroll/runs/{id}/calculate         (again, while not paid)
  *   POST /api/payroll/runs/{id}/pay               the net into the accounts (M)
  *   GET  /api/payroll/check                       the rows of PY_CHECK (none: all is right)
+ *   GET  /api/payroll/calc?year=&amount=&from=gross|net&periods=14&children=0&age=&model=1
+ *                                                 a salary of a month: its gross, ΕΦΚΑ, tax, net (from the gross
+ *                                                 or from the net)
  * </pre>
  */
 final class Payroll {
@@ -114,6 +117,11 @@ final class Payroll {
                     Db.exec(c, "begin py_core.set_formula(?, ?, ?, ?); end;", Http.id(p[2]), Http.id(p[4]),
                             Http.text(in, "formula", false), Http.dateValue(in, "valid_from"));
                     return types(c, model);
+                }
+            }
+            case "calc" -> {
+                if (get && p.length == 2) {
+                    return calc(c, q);
                 }
             }
             case "contracts" -> {
@@ -578,6 +586,36 @@ final class Payroll {
             return run(c, cols, id);
         }
         throw new Http.Fail(404, "not_found", "Δεν υπάρχει αυτή η κλήση");
+    }
+
+    // the calculator: a gross (or the gross of a net), its ΕΦΚΑ of the employee and its tax by the scale of the year
+    private static Map<String, Object> calc(Connection c, Map<String, String> q) throws SQLException {
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 9999);
+        int periods = Http.number(q, "periods", 14, 12, 14);
+        int children = Http.number(q, "children", 0, 0, 20);
+        int model = Http.number(q, "model", 1, 1, 9999);
+        String a = q.getOrDefault("age", "").trim();
+        Integer age = a.isEmpty() ? null : Http.number(q, "age", 40, 15, 99);
+        BigDecimal amount;
+        try {
+            amount = new BigDecimal(q.getOrDefault("amount", "").trim().replace(',', '.'));
+        } catch (NumberFormatException e) {
+            throw new Http.Fail(400, "bad_request", "Το ποσό: ένας αριθμός");
+        }
+        if (amount.signum() <= 0 || amount.compareTo(new BigDecimal(1000000)) > 0) {
+            throw new Http.Fail(400, "bad_request", "Το ποσό: από 0 έως 1.000.000");
+        }
+        boolean fromNet = "net".equals(q.getOrDefault("from", "gross"));
+        Map<String, Object> r = Db.row(c, "select g gross, efka, tax, 0 solidarity, g - efka - tax net from ("
+                + "select g, py_core.calc_efka(?, g, ?) efka, py_core.calc_tax(?, g, ?, ?, ?, ?) tax from ("
+                + "select case when ? = 1 then py_core.calc_gross(?, ?, ?, ?, ?, ?) else ? end g from dual))",
+                year, model, year, periods, children, age, model,
+                fromNet ? 1 : 0, year, amount, periods, children, age, model, amount);
+        r.put("year", year);
+        r.put("periods", periods);
+        r.put("children", children);
+        r.put("age", age);
+        return r;
     }
 
     private static Map<String, Object> run(Connection c, String cols, long id) throws SQLException {

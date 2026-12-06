@@ -766,3 +766,46 @@ def test_the_back_pay():
     assert retro(1300, 0, 0)[0] == 0
     b = read('PY_BASE.sql')
     assert "(9, 'Αναδρομικά')" in b and "(9, 400, q'[ROUND([350] * P('RETRO_TAX'), 2)]')," in b
+
+
+def fmy_young(x, children, age):
+    """py_core.fmy_annual with an age, by hand: the bands under 20.000 at no more than 0% (up to 25), 9% (26 - 30)"""
+    scale, red = scale_2026()
+    rows = scale[min(children, max(scale))]
+    yr = 0 if age is not None and age <= 25 else 0.09 if age is not None and age <= 30 else None
+    tax = 0
+    for i, (b, r) in enumerate(rows):
+        to = rows[i + 1][0] if i + 1 < len(rows) else x
+        if x > b:
+            tax += (min(r, yr) if yr is not None and b < 20000 else r) * (min(x, to) - b)
+    rd = max(0, red[min(children, max(red))] - max(0, x - 12000) * 0.02)
+    return round(max(0, tax - rd), 2)
+
+
+def calc(gross, periods=14, children=0, age=None):
+    """py_core.calc_efka, calc_tax, by hand: (ΕΦΚΑ, tax, net)"""
+    efka = round(min(gross, 7761.94) * 0.1337, 2)
+    tax = round(fmy_young((gross - efka) * periods, children, age) / periods + 1e-9, 2)
+    return efka, tax, round(gross - efka - tax, 2)
+
+
+def test_the_calculator_of_a_salary():
+    """3.400 gross, 14 pays, 2 children, over 30: 454,58, 574,77, net 2.370,65 (as a calculator of the net); the
+    net back to its gross; the young ones less"""
+    assert calc(3400, children=2) == (454.58, 574.77, 2370.65)
+    # the gross of a net: the least gross of whole cents with that net or more
+    lo, hi = 0, 300 * 237065
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if calc(mid / 100, children=2)[2] >= 2370.65:
+            hi = mid
+        else:
+            lo = mid + 1
+    assert abs(lo / 100 - 3400) <= 0.02
+    assert calc(1500, age=25)[1] == 0 and calc(1500, age=28)[1] < calc(1500)[1]
+    c = read('PY_CORE.sql')
+    for f in ('function calc_efka(', 'function calc_tax(', 'function calc_gross('):
+        assert c.count(f) == 2, f
+    assert 'then least(b.rate, yrate) else b.rate end' in c
+    j = open(os.path.join(HERE, '..', 'api', 'src', 'main', 'java', 'bk', 'api', 'Payroll.java'), encoding='utf-8').read()
+    assert 'case "calc" -> {' in j and 'py_core.calc_gross(?, ?, ?, ?, ?, ?)' in j

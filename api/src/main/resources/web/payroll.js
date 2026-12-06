@@ -176,7 +176,7 @@ $('logout').addEventListener('click', () => logout(false));
 // the menu (as app.js: an accordion, one group open)
 const MENU = [
   { key: 'people', title: '👥 Εργοδότες και εργαζόμενοι', items: [['employers', 'Εργοδότες'], ['employees', 'Εργαζόμενοι']] },
-  { key: 'runs', title: '🧾 Μισθοδοσίες', items: [['runs', 'Μισθοδοσίες'], ['check', 'Έλεγχος']] },
+  { key: 'runs', title: '🧾 Μισθοδοσίες', items: [['runs', 'Μισθοδοσίες'], ['check', 'Έλεγχος'], ['calc', 'Υπολογιστής μισθού']] },
   { key: 'models', title: '🧩 Μοντέλα και φόρμουλες', items: [['models', 'Μοντέλα'], ['items', 'Στοιχεία'],
     ['params', 'Γενικές παράμετροι']] }];
 const MENU_OF = { employer: 'employers', employee: 'employees', run: 'runs', model: 'models', type: 'models' };
@@ -226,7 +226,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { employers, employees, employee, runs, run, check, models, model, type, items, params }[page] || runs;
+    const f = { employers, employees, employee, runs, run, check, calc, models, model, type, items, params }[page] || runs;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -544,6 +544,47 @@ function printSlips(card) {
   };
   window.addEventListener('afterprint', done);
   window.print();
+}
+
+// ---------------------------------------------------------------------------------------------
+// the calculator: a gross to its net, or a net to its gross (ΕΦΚΑ, tax by the scale of the year)
+async function calc() {
+  const y = new Date().getFullYear();
+  const out = h('div', { class: 'calc-res' }, h('p', { class: 'muted' }, 'Συμπλήρωσε τα στοιχεία και πάτα «Υπολογισμός».'));
+  const radio = (name, value, text, on) => h('label', { class: 'pick' }, h('input', { type: 'radio', name, value, checked: on }), h('span', null, text));
+  const f = h('form', { class: 'calc' },
+    field('Έτος', sel('year', Object.fromEntries([y - 1, y, y + 1].map((x) => [x, x])), y)),
+    h('div', { class: 'picks' }, radio('from', 'gross', 'Από τα μικτά', true), radio('from', 'net', 'Από τα καθαρά', false)),
+    field('Ποσό του μήνα', numInput('amount', null, { required: true, placeholder: '1.200,00' })),
+    field('Περίοδοι απασχόλησης', sel('periods', { 14: '14 (με δώρα και επίδομα αδείας)', 12: '12' }, 14)),
+    field('Αριθμός παιδιών', sel('children', Object.fromEntries([...Array(11).keys()].map((x) => [x, x])), 0)),
+    field('Ηλικία', sel('age', { 25: 'Έως 25 ετών', 30: 'Από 26 έως 30 ετών', '': 'Από 31 ετών και άνω' }, '')),
+    h('button', { type: 'submit', class: 'primary' }, 'Υπολογισμός'));
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const v = values(f);
+    const from = f.querySelector('input[name=from]:checked').value;
+    const raw = String(f.amount.value).trim();
+    const amount = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
+    const qs = new URLSearchParams({ year: v.year, amount, from, periods: v.periods, children: v.children, age: v.age || '' });
+    try {
+      const r = await py('calc?' + qs);
+      const row = (k, val, cls) => h('tr', { class: cls }, td(k), tdn(money(val)));
+      out.replaceChildren(h('h3', null, 'Αποτέλεσμα ' + r.year),
+        h('table', { class: 'calc-out' }, h('tbody', null,
+          row('Μικτές αποδοχές', r.gross),
+          row('Ασφαλιστικές εισφορές (ΕΦΚΑ εργαζομένου)', r.efka),
+          row('Φόρος (ΦΜΥ)', r.tax),
+          row('Εισφορά αλληλεγγύης', r.solidarity),
+          row('Καθαρές αποδοχές', r.net, 'tot'))),
+        h('p', { class: 'muted' }, 'Ο φόρος: το φορολογητέο του μήνα × ' + r.periods + ', ο φόρος του έτους με την κλίμακα και τη μείωση για '
+          + r.children + ' παιδιά' + (r.age ? ', με τον συντελεστή των νέων' : '') + ', / ' + r.periods
+          + '. Οι παράμετροι του έτους: Μοντέλα → Γενικές παράμετροι. Ενδεικτικό.'));
+    } catch (e) { toast(e.message, true); }
+  });
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Υπολογισμός καθαρού ή μικτού μισθού'),
+    h('p', { class: 'muted' }, 'Ο καθαρός μισθός από τον μικτό ή αντίστροφα: εισφορές, φόρος, εισφορά αλληλεγγύης, με τις παραμέτρους της μισθοδοσίας.'),
+    h('div', { class: 'calc-grid' }, f, out)));
 }
 
 // ---------------------------------------------------------------------------------------------
