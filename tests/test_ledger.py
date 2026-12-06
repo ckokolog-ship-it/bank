@@ -55,6 +55,7 @@ def test_the_parent_and_the_level():
 
 def test_the_chart_of_the_base():
     """each code valid, once, after its parent; the groups 0-8; the accounts the payroll will need"""
+    s = read('GL_BASE.sql')
     rows = base_accounts()
     codes = [r[0] for r in rows]
     assert len(codes) == len(set(codes)) > 100
@@ -64,10 +65,18 @@ def test_the_chart_of_the_base():
         assert parent_of(c) is None or parent_of(c) in seen, c
         seen.add(c)
     assert {c for c in codes if len(c) == 1} == set('012345678')
+    # (the whole chart: every account of the first degree of the ΕΓΛΣ)
+    first = {c for c in codes if len(c) == 2}
+    for c in ('10 11 12 13 14 15 16 18 20 21 22 23 24 25 26 28 30 31 32 33 34 35 36 38 40 41 42 43 44 45 50 51 52 53 '
+              '54 55 56 60 61 62 63 64 65 66 68 70 71 72 73 74 75 76 78 80 81 82 83 84 85 86 88 89 01 02 03 04 05 '
+              '06 07 08').split():
+        assert c in first, c
+    assert len(codes) > 280
+    # (the parents first, by their level; none under an account with lines)
+    assert 'for lv in 1 .. 6 loop' in s and 'and not exists (select 1 from gl_line where account_code = gl_core.parent_of(r(i).code))' in s
     for c in ('38.00.00', '38.03.00', '53.00.00', '54.03.00', '55.00.00', '55.00.01', '60.00.00', '60.03.00',
               '42.00.00', '86.99.00', '54.00.70', '54.00.29'):
         assert c in seen, c
-    s = read('GL_BASE.sql')
     for j in ('GEN', 'BNK', 'PAY', 'SAL', 'PUR', 'OPN', 'CLS'):
         assert "'%s'" % j in s, j
     # (no name of a real bank)
