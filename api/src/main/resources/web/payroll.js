@@ -551,11 +551,22 @@ function printSlips(card) {
 async function calc() {
   const y = new Date().getFullYear();
   const out = h('div', { class: 'calc-res' }, h('p', { class: 'muted' }, 'Συμπλήρωσε τα στοιχεία και πάτα «Υπολογισμός».'));
+  const branch = sel('branch', { ika: 'ΙΚΑ (κοινών επιχειρήσεων, παροχής υπηρεσιών)', other: 'ΑΛΛΟ' }, 'ika');
+  const rateIn = numInput('rate', null, { placeholder: 'π.χ. 16,37' });
+  const rateBox = h('div', { class: 'hidden' }, field('Ποσοστό εισφορών εργαζομένου (%)', rateIn));
+  branch.addEventListener('change', () => {
+    const other = branch.value === 'other';
+    rateBox.classList.toggle('hidden', !other);
+    rateIn.required = other;
+    if (other) rateIn.focus();
+  });
   const radio = (name, value, text, on) => h('label', { class: 'pick' }, h('input', { type: 'radio', name, value, checked: on }), h('span', null, text));
   const f = h('form', { class: 'calc' },
     field('Έτος', sel('year', Object.fromEntries([y - 1, y, y + 1].map((x) => [x, x])), y)),
     h('div', { class: 'picks' }, radio('from', 'gross', 'Από τα μικτά', true), radio('from', 'net', 'Από τα καθαρά', false)),
     field('Ποσό του μήνα', numInput('amount', null, { required: true, placeholder: '1.200,00' })),
+    field('Κλάδος ασφάλισης', branch),
+    rateBox,
     field('Περίοδοι απασχόλησης', sel('periods', { 14: '14 (με δώρα και επίδομα αδείας)', 12: '12' }, 14)),
     field('Αριθμός παιδιών', sel('children', Object.fromEntries([...Array(11).keys()].map((x) => [x, x])), 0)),
     field('Ηλικία', sel('age', { 25: 'Έως 25 ετών', 30: 'Από 26 έως 30 ετών', '': 'Από 31 ετών και άνω' }, '')),
@@ -566,20 +577,21 @@ async function calc() {
     const from = f.querySelector('input[name=from]:checked').value;
     const raw = String(f.amount.value).trim();
     const amount = raw.includes(',') ? raw.replace(/\./g, '').replace(',', '.') : raw;
-    const qs = new URLSearchParams({ year: v.year, amount, from, periods: v.periods, children: v.children, age: v.age || '' });
+    const qs = new URLSearchParams({ year: v.year, amount, from, periods: v.periods, children: v.children, age: v.age || '',
+      rate: branch.value === 'other' ? String(rateIn.value).trim().replace(',', '.') : '' });
     try {
       const r = await py('calc?' + qs);
       const row = (k, val, cls) => h('tr', { class: cls }, td(k), tdn(money(val)));
       out.replaceChildren(h('h3', null, 'Αποτέλεσμα ' + r.year),
         h('table', { class: 'calc-out' }, h('tbody', null,
           row('Μικτές αποδοχές', r.gross),
-          row('Ασφαλιστικές εισφορές (ΕΦΚΑ εργαζομένου)', r.efka),
+          row('Ασφαλιστικές εισφορές' + (r.rate != null ? ' (' + num(r.rate, 4) + '%)' : ' (ΕΦΚΑ εργαζομένου)'), r.efka),
           row('Φόρος (ΦΜΥ)', r.tax),
           row('Εισφορά αλληλεγγύης', r.solidarity),
           row('Καθαρές αποδοχές', r.net, 'tot'))),
         h('p', { class: 'muted' }, 'Ο φόρος: το φορολογητέο του μήνα × ' + r.periods + ', ο φόρος του έτους με την κλίμακα και τη μείωση για '
           + r.children + ' παιδιά' + (r.age ? ', με τον συντελεστή των νέων' : '') + ', / ' + r.periods
-          + '. Οι παράμετροι του έτους: Μοντέλα → Γενικές παράμετροι. Ενδεικτικό.'));
+          + '. Οι εισφορές έως το πλαφόν (EFKA_CEIL). Οι παράμετροι του έτους: Μοντέλα → Γενικές παράμετροι. Ενδεικτικό.'));
     } catch (e) { toast(e.message, true); }
   });
   return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Υπολογισμός καθαρού ή μικτού μισθού'),
