@@ -85,17 +85,18 @@ def test_the_chart_of_the_base():
 
 def test_installed_and_uninstalled():
     i = read('INSTALL.sql')
-    assert i.index('@PY_BASE.sql') < i.index('@GL_TABLES.sql') < i.index('@GL_CORE.sql') < i.index('@GL_BASE.sql') \
-        < i.index('@&auth_file')
-    assert "where name = 'GL_CORE' and attribute = 'ERROR'" in i
+    assert i.index('@PY_BASE.sql') < i.index('@GL_TABLES.sql') < i.index('@GL_CORE.sql') < i.index('@GL_REPORT.sql') \
+        < i.index('@GL_BASE.sql') < i.index('@&auth_file')
+    assert "where name in ('GL_CORE', 'GL_REPORT') and attribute = 'ERROR'" in i
     u = read('UNINSTALL.sql')
     for t in ('gl_line', 'gl_entry', 'gl_counter', 'gl_period', 'gl_journal', 'gl_account', 'gl_company'):
         assert 'drop table if exists %s purge;' % t in u, t
     # (before the payroll: its companies read its employers; the lines before their entries)
     assert u.index('gl_company purge') < u.index('drop package if exists py_core')
     assert u.index('gl_line purge') < u.index('gl_entry purge') < u.index('gl_company purge')
-    for v in ('gl_check', 'gl_entry_v'):
+    for v in ('gl_check', 'gl_entry_v', 'gl_year_v'):
         assert 'drop view if exists %s;' % v in u
+    assert u.index('drop package if exists gl_report;') < u.index('drop package if exists gl_core;')
     t = read('GL_TABLES.sql')
     # a posted entry and its lines: never changed, whoever tries it
     assert 'before update or delete on gl_entry for each row\nwhen (old.status = \'P\')' in t
@@ -104,7 +105,8 @@ def test_installed_and_uninstalled():
     c = read('GL_CORE.sql')
     for f in ('function new_company(', 'procedure new_account(', 'procedure set_account(', 'procedure new_journal(',
               'procedure open_year(', 'procedure set_period(', 'function new_entry(', 'procedure set_entry(',
-              'procedure add_line(', 'procedure post(', 'procedure remove_entry(', 'function reverse('):
+              'procedure add_line(', 'procedure post(', 'procedure remove_entry(', 'function reverse(',
+              'function close_year(', 'function reopen_year(', 'function year_closed('):
         assert c.count(f) == 2, f          # (in the spec and in the body)
     assert "raise_application_error(-20400 - p_no, 'GL-' || to_char(400 + p_no) || ': ' || p_text);" in c
 
@@ -118,10 +120,11 @@ def test_the_rest_of_the_ledger():
     for call in ('gl_core.new_company', 'gl_core.new_account', 'gl_core.set_account', 'gl_core.new_journal',
                  'gl_core.open_year', 'gl_core.set_period', 'gl_core.new_entry', 'gl_core.set_entry',
                  'gl_core.add_line', 'gl_core.post', 'gl_core.remove_entry', 'gl_core.reverse', 'from gl_check',
-                 'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {'):
+                 'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {', 'gl_core.close_year',
+                 'gl_core.reopen_year', 'from gl_year_v', 'gl_report.statement'):
         assert call in j, call
     # what writes: MANAGER, each one
-    assert j.count('need(u);') == 15
+    assert j.count('need(u);') == 17
 
 
 def test_the_pages_of_the_ledger():
@@ -135,9 +138,27 @@ def test_the_pages_of_the_ledger():
     assert '<script>' not in html and 'style=' not in html and 'style:' not in js
     assert "const gl = (path, body) => api('ledger/' + path, body);" in js
     for call in ("gl('companies'", "gl('accounts'", "gl('journals'", "gl('periods'", "gl('years'", "gl('entries?",
-                 "'/reverse'", "'/remove'", "gl('trial?", "gl('card?", "gl('daybook?", "gl('check')"):
+                 "'/reverse'", "'/remove'", "gl('trial?", "gl('card?", "gl('daybook?", "gl('check')",
+                 "gl('statement?", "'/close'", "'/reopen'", "gl('years?company="):
         assert call in js, call
     assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
+
+
+def test_the_closing_of_a_year():
+    """its accounts in the chart, postable; its steps in their order; the statement without what it says"""
+    codes = {r[0] for r in base_accounts()}
+    for a in ('80.00', '86.99.00', '88.00.00', '42.00.00', '42.01.00', '89.00', '89.01', '20.00.00'):
+        assert a in codes, a
+        assert not any(c.startswith(a + '.') for c in codes), a
+    c = read('GL_CORE.sql')
+    body = c[c.index('function close_year(', c.index('package body')):]
+    steps = [body.index("'%s'" % k) for k in ('2', '3', '4', '5', 'B')]
+    assert steps == sorted(steps)
+    assert "update gl_period set status = 'C' where company_id = p_company_id and year = p_year;" in body
+    r = read('GL_REPORT.sql')
+    assert "'^CLOSE:[0-9]+:B'" in r and "'^CLOSE:[0-9]+:[2-5B]'" in r
+    # (a reversal goes with what it reverses)
+    assert '(select o.source from gl_entry o where o.id = e.reverses_id)' in r
 
 
 # --- in the database (BANK_DSN) ---
@@ -389,3 +410,52 @@ def test_db_a_paid_run_into_the_books(cur):
     with pytest.raises(oracledb.DatabaseError) as x:
         cur.callproc('gl_core.set_py_map', [co, 100, None, '60.00', '53.00.00'])
     assert 'GL-465' in str(x.value)
+
+
+def test_db_a_year_closed_and_opened_again(cur, books):
+    d = datetime.date
+    entry(cur, books, d(2026, 1, 1), [('38.03.00', 5000, 0), ('20.00.00', 2000, 0), ('40.00.00', 0, 7000)], 'OPN', 0)
+    entry(cur, books, d(2026, 2, 10), [('20.01', 3000, 0), ('54.00.29', 720, 0), ('50.00.00', 0, 3720)], 'PUR')
+    entry(cur, books, d(2026, 3, 10), [('30.00.00', 6200, 0), ('70.00.00', 0, 5000), ('54.00.70', 0, 1200)], 'SAL')
+    entry(cur, books, d(2026, 4, 5), [('62.04.00', 800, 0), ('38.03.00', 0, 800)], 'PUR')
+    def st(kind, y=2026):
+        return {(r[0], r[1]): r[2:] for r in cur.execute(
+            'select style, descr, amount, prior_amount from table(gl_report.statement(:1, :2, :3)) order by seq',
+            [books, y, kind])}
+    b = st('B')
+    assert b[('T', 'Σύνολο ενεργητικού')] == b[('T', 'Σύνολο παθητικού')] == (4200 + 5000 + 6200, 0)    # (the VAT 54.00.29: group 5)
+    assert st('R')[('T', 'Καθαρά αποτελέσματα χρήσης')] == (5000 - 800, 0)
+    # a draft, the year before not closed, a negative stock: no closing
+    e = entry(cur, books, d(2026, 5, 5), [('64.98.00', 1, 0), ('38.00.00', 0, 1)], post=False)
+    fails(cur, 'GL-471', 'gl_core.close_year', books, 2026, None, 'test', fn=int)
+    cur.callproc('gl_core.remove_entry', [e])
+    fails(cur, 'GL-473', 'gl_core.close_year', books, 2026, -1, 'test', fn=int)
+    # the stock of the end 1500: the cost of the goods sold 2000 + 3000 - 1500
+    assert cur.callfunc('gl_core.close_year', int, [books, 2026, 1500, 'test']) == 7
+    assert cur.callfunc('gl_core.year_closed', str, [books, 2026]) == 'Y'
+    r = st('R')
+    assert r[('A', 'Κόστος πωληθέντων')] == (3500, 0)
+    assert r[('T', 'Καθαρά αποτελέσματα χρήσης')] == (5000 - 3500 - 800, 0)
+    def bal(code, y):
+        return cur.execute('select nvl(sum(l.debit - l.credit), 0) from gl_line l join gl_entry e on e.id = l.entry_id '
+                           'where e.company_id = :1 and e.year = :2 and l.account_code like :3',
+                           [books, y, code + '%']).fetchone()[0]
+    # 2026: every account at zero (its balance sheet closed); 2027: opened, the profit in 42
+    assert cur.execute('select count(*) from (select l.account_code from gl_line l join gl_entry e on e.id = l.entry_id '
+                       'where e.company_id = :1 and e.year = 2026 group by l.account_code '
+                       'having sum(l.debit - l.credit) <> 0)', [books]).fetchone()[0] == 0
+    assert bal('42.00.00', 2027) == -700 and bal('20.00.00', 2027) == 1500 and bal('89', 2027) == 0
+    b27 = st('B', 2027)
+    assert b27[('T', 'Σύνολο ενεργητικού')] == b27[('T', 'Σύνολο παθητικού')] == (4200 + 1500 + 6200,) * 2
+    fails(cur, 'GL-470', 'gl_core.close_year', books, 2026, None, 'test', fn=int)
+    fails(cur, 'GL-443', 'gl_core.new_entry', books, 'GEN', d(2026, 6, 1), 'x', None, 'test', None, fn=int)
+    # undone: the same balances again, the periods open; closed again (its sources #2)
+    assert cur.callfunc('gl_core.reopen_year', int, [books, 2026, 'test']) == 7
+    assert cur.callfunc('gl_core.year_closed', str, [books, 2026]) == 'N'
+    assert st('B') == b and bal('42', 2027) == 0
+    fails(cur, 'GL-476', 'gl_core.reopen_year', books, 2026, 'test', fn=int)
+    fails(cur, 'GL-472', 'gl_core.close_year', books, 2027, None, 'test', fn=int)
+    assert cur.callfunc('gl_core.close_year', int, [books, 2026, None, 'test']) == 6
+    assert cur.execute("select count(*) from gl_entry where company_id = :1 and source like 'CLOSE:2026:B#2'",
+                       [books]).fetchone()[0] == 1
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0

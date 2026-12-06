@@ -172,7 +172,7 @@ $('logout').addEventListener('click', () => logout(false));
 // the menu (as payroll.js: an accordion, one group open)
 const MENU = [
   { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['daybook', 'Ημερολόγιο'], ['trial', 'Ισοζύγιο'],
-    ['card', 'Καθολικό - καρτέλα'], ['check', 'Έλεγχος']] },
+    ['card', 'Καθολικό - καρτέλα'], ['balance', 'Ισολογισμός'], ['results', 'Αποτελέσματα χρήσης'], ['check', 'Έλεγχος']] },
   { key: 'payroll', title: '💼 Μισθοδοσία', items: [['payroll', 'Λογιστικοποίηση'], ['pmap', 'Αντιστοίχιση στοιχείων']] },
   { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
     ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια']] }];
@@ -223,7 +223,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, payroll, pmap, check }[page] || entries;
+    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, payroll, pmap, check }[page] || entries;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -352,14 +352,17 @@ async function years() {
   const C = await company();
   const box = h('div', null, companyBar(C));
   if (!C.c) return box;
-  const rows = await gl('periods?company=' + C.c.id);
+  const [rows, ys] = await Promise.all([gl('periods?company=' + C.c.id), gl('years?company=' + C.c.id)]);
+  const yearOf = Object.fromEntries(ys.map((y) => [y.year, y]));
   const by = {};
   for (const r of rows) (by[r.year] = by[r.year] || []).push(r);
   const mgr = can('MANAGER');
   const card = h('div', { class: 'card' }, h('h2', null, 'Χρήσεις και περίοδοι · ' + C.c.name),
     h('p', { class: 'muted' }, 'Περίοδος 0: άνοιγμα (1/1), 1-12: οι μήνες, 13: κλείσιμο (31/12). Σε κλειστή περίοδο δεν καταχωρείται άρθρο.' + (mgr ? ' Κλικ: κλείνει ή ανοίγει.' : '')));
   for (const [y, ps] of Object.entries(by).sort((a, b) => b[0] - a[0])) {
-    card.append(h('h3', null, 'Χρήση ' + y), h('div', { class: 'periods' }, ps.map((p) =>
+    const Y = yearOf[y] || {};
+    card.append(h('h3', null, 'Χρήση ' + y, Y.closed === 'Y' ? h('span', { class: 'badge' }, 'κλεισμένη') : null),
+      h('div', { class: 'periods' }, ps.map((p) =>
       h('button', {
         type: 'button', class: 'period ' + (p.status === 'O' ? 'open' : 'closed'), disabled: !mgr,
         title: p.posted + ' καταχωρημένα, ' + p.drafts + ' πρόχειρα',
@@ -373,6 +376,7 @@ async function years() {
         }
       }, h('b', null, PERIOD(p.period)), h('span', null, p.status === 'O' ? 'ανοιχτή' : 'κλειστή'),
       h('small', null, p.posted + (p.drafts ? ' + ' + p.drafts + ' πρόχ.' : ''))))));
+    if (mgr) card.append(closing(C, Number(y), Y));
   }
   if (!rows.length) card.append(h('p', null, 'Καμία χρήση ακόμη.'));
   box.append(card);
@@ -386,6 +390,29 @@ async function years() {
     }, 'Άνοιγμα')));
   }
   return box;
+}
+
+// the closing of a year (its results to 42, its balance sheet, the next year opened), or its undoing
+function closing(C, y, Y) {
+  if (Y.closed === 'Y') {
+    return h('div', { class: 'actions' }, btn('↩ Αναίρεση κλεισίματος ' + y, null, async () => {
+      if (!confirm('Αναίρεση του κλεισίματος της χρήσης ' + y + ';\nΤα άρθρα του κλεισίματος και το άνοιγμα της ' + (y + 1) + ' αντιλογίζονται, οι περίοδοι ξανανοίγουν.')) return;
+      try {
+        const r = await gl('years/' + y + '/reopen', { company_id: C.c.id });
+        toast('Αναίρεση: ' + r.made + ' αντιλογισμοί');
+        route();
+      } catch (e) { toast(e.message, true); }
+    }));
+  }
+  return form([
+    field('Απογραφή λήξης (εμπορεύματα, για το κόστος πωληθέντων · κενό: χωρίς)', numInput('stock', '', { placeholder: 'π.χ. 25000,00' }))],
+  async (f) => {
+    const v = values(f);
+    if (!confirm('Κλείσιμο της χρήσης ' + y + ';\nΤα αποτελέσματα πηγαίνουν στο 42, ο ισολογισμός κλείνει στο 89.01 και ανοίγει η ' + (y + 1) + '. Οι περίοδοι κλείνουν.')) return;
+    const r = await gl('years/' + y + '/close', { company_id: C.c.id, stock: v.stock === '' ? null : v.stock });
+    toast('Η χρήση ' + y + ' έκλεισε: ' + r.made + ' άρθρα');
+    route();
+  }, 'Κλείσιμο χρήσης ' + y);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -683,6 +710,40 @@ async function daybook() {
     h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
   return box;
 }
+
+// ---------------------------------------------------------------------------------------------
+// the balance sheet and the results of a year, the year before beside
+async function statement(kind) {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S['st' + kind] = S['st' + kind] || {};
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const periods = Object.fromEntries([...Array(13).keys()].map((p) => [p + 1, p + 1 === 13 ? '13 · Όλη η χρήση' : PERIOD(p + 1)]));
+  const f = form([
+    field('Χρήση', sel('year', Object.fromEntries((C.years.length ? C.years : [F.year]).map((y) => [y, y])), F.year)),
+    field('Έως περίοδο', sel('to', periods, F.to ?? 13))],
+  async (x) => { Object.assign(F, values(x)); route(); }, 'Εμφάνιση');
+  const r = await gl('statement?' + qs({ company: C.c.id, year: F.year, kind, to: F.to ?? 13 }));
+  const amt = (v) => v == null ? '' : money(v);
+  const tr = (x) => h('tr', { class: { H: 'st-head', G: 'grp-row', T: 'tot', A: '' }[x.style] },
+    td(x.style === 'A' || x.style === 'G' ? x.code : '', 'mono'), td(x.descr, x.style === 'A' && x.lvl > 1 ? 'lvl2' : null),
+    tdn(amt(x.amount)), tdn(amt(x.prior_amount)));
+  const heads = ['Κωδ.', '', '#Χρήση ' + r.year, '#Χρήση ' + (r.year - 1)];
+  const tables = [table(heads, r.rows.map(tr), null, 'statement')];
+  box.append(h('div', { class: 'card' },
+    h('h2', null, (kind === 'B' ? 'Ισολογισμός' : 'Αποτελέσματα χρήσης') + ' · ' + C.c.name),
+    h('p', null, 'Χρήση ' + r.year + (Number(r.to) < 13 ? ' · έως την περίοδο ' + PERIOD(Number(r.to)) : '') + (r.closed === 'Y' ? ' · κλεισμένη' : ' · δεν έχει κλείσει')
+      + (r.company && r.company.afm ? ' · ΑΦΜ ' + r.company.afm : '')),
+    h('div', { class: 'noprint' }, f), ...tables,
+    h('p', { class: 'muted noprint' }, kind === 'B'
+      ? 'Χωρίς τον ισολογισμό κλεισίματος (89.01). Πριν από το κλείσιμο, τα αποτελέσματα της χρήσης φαίνονται στην καθαρή θέση.'
+      : 'Χωρίς τα άρθρα κλεισίματος 2-5. Το κόστος πωληθέντων φαίνεται όταν το κλείσιμο έχει απογραφή λήξης.'),
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))));
+  return box;
+}
+const balance = () => statement('B');
+const results = () => statement('R');
 
 // ---------------------------------------------------------------------------------------------
 // the payroll into the books: its paid runs (an accrual, a payment each), the accounts of its items

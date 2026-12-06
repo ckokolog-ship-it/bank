@@ -151,6 +151,9 @@ table.ledger th:nth-child(n+4) { width: 130px; }
 table.daybook tr.entry-head td { background: var(--row); border-top: 2px solid var(--line); }
 table.ledger td:nth-child(-n+2), table.daybook td:nth-child(-n+2) { white-space: nowrap; }
 table.trial td { white-space: nowrap; }
+h3 .badge { margin-left: 8px; vertical-align: middle; }
+table.statement tr.st-head td { font-weight: 700; padding-top: 12px; }
+table.statement td.num { white-space: nowrap; }
 table.trial td:nth-child(2) { white-space: normal; }
 @media print {
   table.trial, table.ledger, table.daybook { font-size: 10pt; }
