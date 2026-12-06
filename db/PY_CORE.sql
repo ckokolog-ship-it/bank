@@ -75,12 +75,13 @@ create or replace package py_core as
   -- under YOUTH_TO at no more than the rate of their age)
   function fmy_annual(p_amount number, p_year number, p_children number, p_age number default null) return number;
   -- a calculator of a salary of a month: its ΕΦΚΑ of the employee, its tax (its taxable x the pays of a year, the tax
-  -- of the year / them), its gross of a net (the least gross of whole cents with that net or more)
-  function calc_efka(p_year number, p_gross number, p_model number default 1) return number;
+  -- of the year / them), its gross of a net (the least gross of whole cents with that net or more); a rate of the
+  -- ΕΦΚΑ of its own (p_rate, % of the employee: another branch), else EFKA_ERG
+  function calc_efka(p_year number, p_gross number, p_model number default 1, p_rate number default null) return number;
   function calc_tax(p_year number, p_gross number, p_periods number, p_children number, p_age number default null,
-                    p_model number default 1) return number;
+                    p_model number default 1, p_rate number default null) return number;
   function calc_gross(p_year number, p_net number, p_periods number, p_children number, p_age number default null,
-                      p_model number default 1) return number;
+                      p_model number default 1, p_rate number default null) return number;
   function fmy_avg(p_amount number, p_year number, p_children number) return number;
   -- (the same for the formulas, the year and the children first: FMY(x), FMY_AVG(x))
   function fmy_of(p_year number, p_children number, p_amount number) return number;
@@ -265,27 +266,30 @@ create or replace package body py_core as
       fail(2, 'Δεν υπάρχει μείωση φόρου για το ' || p_year);
   end;
 
-  function calc_efka(p_year number, p_gross number, p_model number default 1) return number is
+  function calc_efka(p_year number, p_gross number, p_model number default 1, p_rate number default null) return number is
   begin
-    return round(least(greatest(nvl(p_gross, 0), 0), param('EFKA_CEIL', p_year, p_model)) * param('EFKA_ERG', p_year, p_model), 2);
+    return round(least(greatest(nvl(p_gross, 0), 0), param('EFKA_CEIL', p_year, p_model))
+                 * nvl(p_rate / 100, param('EFKA_ERG', p_year, p_model)), 2);
   end;
 
   function calc_tax(p_year number, p_gross number, p_periods number, p_children number, p_age number default null,
-                    p_model number default 1) return number is
+                    p_model number default 1, p_rate number default null) return number is
     n number := nvl(p_periods, 14);
   begin
-    return round(fmy_annual((nvl(p_gross, 0) - calc_efka(p_year, p_gross, p_model)) * n, p_year, p_children, p_age) / n, 2);
+    return round(fmy_annual((nvl(p_gross, 0) - calc_efka(p_year, p_gross, p_model, p_rate)) * n, p_year, p_children, p_age)
+                 / n, 2);
   end;
 
   function calc_gross(p_year number, p_net number, p_periods number, p_children number, p_age number default null,
-                      p_model number default 1) return number is
+                      p_model number default 1, p_rate number default null) return number is
     lo number := 0;                  -- (cents)
     hi number := round(greatest(nvl(p_net, 0), 0) * 300);
     mid number;
   begin
     while lo < hi loop
       mid := trunc((lo + hi) / 2);
-      if mid / 100 - calc_efka(p_year, mid / 100, p_model) - calc_tax(p_year, mid / 100, p_periods, p_children, p_age, p_model)
+      if mid / 100 - calc_efka(p_year, mid / 100, p_model, p_rate)
+         - calc_tax(p_year, mid / 100, p_periods, p_children, p_age, p_model, p_rate)
          >= p_net then
         hi := mid;
       else

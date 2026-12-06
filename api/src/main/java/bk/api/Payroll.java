@@ -64,9 +64,9 @@ import java.util.Map;
  *   POST /api/payroll/runs/{id}/calculate         (again, while not paid)
  *   POST /api/payroll/runs/{id}/pay               the net into the accounts (M)
  *   GET  /api/payroll/check                       the rows of PY_CHECK (none: all is right)
- *   GET  /api/payroll/calc?year=&amount=&from=gross|net&periods=14&children=0&age=&model=1
+ *   GET  /api/payroll/calc?year=&amount=&from=gross|net&periods=14&children=0&age=&rate=&model=1
  *                                                 a salary of a month: its gross, ΕΦΚΑ, tax, net (from the gross
- *                                                 or from the net)
+ *                                                 or from the net; rate: the % of the ΕΦΚΑ of another branch)
  * </pre>
  */
 final class Payroll {
@@ -606,15 +606,28 @@ final class Payroll {
             throw new Http.Fail(400, "bad_request", "Το ποσό: από 0 έως 1.000.000");
         }
         boolean fromNet = "net".equals(q.getOrDefault("from", "gross"));
+        String rs = q.getOrDefault("rate", "").trim().replace(',', '.');
+        BigDecimal rate = null;
+        if (!rs.isEmpty()) {
+            try {
+                rate = new BigDecimal(rs);
+            } catch (NumberFormatException e) {
+                throw new Http.Fail(400, "bad_request", "Το ποσοστό: ένας αριθμός");
+            }
+            if (rate.signum() < 0 || rate.compareTo(new BigDecimal(100)) > 0) {
+                throw new Http.Fail(400, "bad_request", "Το ποσοστό: από 0 έως 100");
+            }
+        }
         Map<String, Object> r = Db.row(c, "select g gross, efka, tax, 0 solidarity, g - efka - tax net from ("
-                + "select g, py_core.calc_efka(?, g, ?) efka, py_core.calc_tax(?, g, ?, ?, ?, ?) tax from ("
-                + "select case when ? = 1 then py_core.calc_gross(?, ?, ?, ?, ?, ?) else ? end g from dual))",
-                year, model, year, periods, children, age, model,
-                fromNet ? 1 : 0, year, amount, periods, children, age, model, amount);
+                + "select g, py_core.calc_efka(?, g, ?, ?) efka, py_core.calc_tax(?, g, ?, ?, ?, ?, ?) tax from ("
+                + "select case when ? = 1 then py_core.calc_gross(?, ?, ?, ?, ?, ?, ?) else ? end g from dual))",
+                year, model, rate, year, periods, children, age, model, rate,
+                fromNet ? 1 : 0, year, amount, periods, children, age, model, rate, amount);
         r.put("year", year);
         r.put("periods", periods);
         r.put("children", children);
         r.put("age", age);
+        r.put("rate", rate);
         return r;
     }
 

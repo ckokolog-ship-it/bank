@@ -808,4 +808,7 @@ def test_the_calculator_of_a_salary():
         assert c.count(f) == 2, f
     assert 'then least(b.rate, yrate) else b.rate end' in c
     j = open(os.path.join(HERE, '..', 'api', 'src', 'main', 'java', 'bk', 'api', 'Payroll.java'), encoding='utf-8').read()
-    assert 'case "calc" -> {' in j and 'py_core.calc_gross(?, ?, ?, ?, ?, ?)' in j
+    assert 'case "calc" -> {' in j and 'py_core.calc_gross(?, ?, ?, ?, ?, ?, ?)' in j
+    # another branch: its own % of the employee, up to the ceiling
+    assert "* nvl(p_rate / 100, param('EFKA_ERG', p_year, p_model)), 2);" in c
+    assert round(min(10000, 7761.94) * 0.1637, 2) == 1270.63
