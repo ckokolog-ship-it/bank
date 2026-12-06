@@ -344,7 +344,7 @@ def test_the_rest_of_the_payroll():
     a = open(os.path.join(src, 'Api.java'), encoding='utf-8').read()
     h = open(os.path.join(src, 'Http.java'), encoding='utf-8').read()
     assert 'case "payroll" -> {\n                return Payroll.route(c, u, get, p, q, in);' in a
-    assert 'Pattern.compile("((?:BK-1|PY-3)\\\\d\\\\d): ([^\\\\n]*)")' in h
+    assert 'Pattern.compile("((?:BK-1|PY-3|GL-4)\\\\d\\\\d): ([^\\\\n]*)")' in h
     for call in ('py_core.set_formula', 'py_core.new_employer', 'py_core.new_employee', 'py_core.update_employee',
                  'py_core.set_contract', 'py_core.add_time', 'py_core.remove_time', 'py_core.new_run',
                  'py_core.set_input', 'py_core.calculate', 'py_core.pay', 'from py_check', 'from py_payslip_v'):
@@ -523,7 +523,8 @@ def test_the_pages_of_the_payroll():
     w = open(os.path.join(src, 'java', 'bk', 'api', 'Web.java'), encoding='utf-8').read()
     assert '"payroll.html", "text/html; charset=utf-8"' in w and '"payroll.js", "text/javascript; charset=utf-8"' in w
     assert 'path.startsWith("/payroll/") ? "payroll"' in w
-    assert '? !name.startsWith("atm.") && !name.startsWith("payroll.") : name.startsWith(folder + ".")' in w
+    assert '? !name.startsWith("atm.") && !name.startsWith("payroll.") && !name.startsWith("ledger.")\n' \
+           '                    : name.startsWith(folder + ".")' in w
     res = os.path.join(src, 'resources', 'web')
     html = open(os.path.join(res, 'payroll.html'), encoding='utf-8').read()
     js = open(os.path.join(res, 'payroll.js'), encoding='utf-8').read()

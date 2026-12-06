@@ -2,6 +2,17 @@
 --   sqlplus bank/<password>@FREEPDB1 @UNINSTALL.sql
 set feedback off
 whenever sqlerror continue
+-- the general ledger (its companies read the employers of the payroll: first)
+drop view if exists gl_check;
+drop view if exists gl_entry_v;
+drop package if exists gl_core;
+drop table if exists gl_line purge;
+drop table if exists gl_entry purge;
+drop table if exists gl_counter purge;
+drop table if exists gl_period purge;
+drop table if exists gl_journal purge;
+drop table if exists gl_account purge;
+drop table if exists gl_company purge;
 -- the payroll (its rows read accounts and entries of the bank: first)
 drop view if exists py_payslip_v;
 drop view if exists py_check;

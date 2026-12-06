@@ -86,6 +86,8 @@ import java.util.Map;
  *   POST /api/atms/notes {notes: "20,50", max_notes}   the notes the ATMs give; the most of one withdrawal (M)
  *   /api/payroll/...                             the payroll: its types and formulas, parameters, employers,
  *                                                employees, contracts, hours in and out, runs (Payroll.java)
+ *   /api/ledger/...                              the general ledger: companies, the chart of accounts, journals,
+ *                                                years and periods, entries, the trial balance (Ledger.java)
  *   GET  /api/users   POST /api/users {username, full_name, role, password}
  *   POST /api/users/{id} {full_name, role, active, password, unlock}   (ADMIN)
  * </pre>
@@ -298,6 +300,9 @@ final class Api {
             }
             case "payroll" -> {
                 return Payroll.route(c, u, get, p, q, in);
+            }
+            case "ledger" -> {
+                return Ledger.route(c, u, get, p, q, in);
             }
             case "users" -> {
                 need(u, "ADMIN");

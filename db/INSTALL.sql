@@ -77,6 +77,21 @@ begin
 end;
 /
 @PY_BASE.sql
+prompt == the general ledger (GL_*: its tables, its package, its journals and chart of accounts)
+@GL_TABLES.sql
+whenever sqlerror continue
+@GL_CORE.sql
+whenever sqlerror exit failure rollback
+declare
+  n number;
+begin
+  select count(*) into n from user_errors where name = 'GL_CORE' and attribute = 'ERROR';
+  if n > 0 then
+    raise_application_error(-20002, 'GL_CORE: ' || n || ' errors (show errors package body gl_core)');
+  end if;
+end;
+/
+@GL_BASE.sql
 set define on
 prompt == &auth_file
 whenever sqlerror continue

@@ -12,7 +12,8 @@ import java.util.Map;
  * The pages of the bank (resources/web): index.html, app.js, app.css, at http://host:8091/web/ (they speak to
  * /api/ with the token of their login); the ATM: atm.html, atm.js, atm.css at /atm/ (to /api/atm/, a card and
  * its PIN); the payroll: payroll.html, payroll.js at /payroll/ (to /api/payroll/, the login of the bank; its style
- * that of the bank, /web/app.css). Only these files, only GET; a Content-Security-Policy of this server only.
+ * that of the bank, /web/app.css); the general ledger: ledger.html, ledger.js at /ledger/ (to /api/ledger/, the
+ * same). Only these files, only GET; a Content-Security-Policy of this server only.
  */
 final class Web {
     private static final Map<String, String> FILES = Map.of(
@@ -23,7 +24,9 @@ final class Web {
             "atm.js", "text/javascript; charset=utf-8",
             "atm.css", "text/css; charset=utf-8",
             "payroll.html", "text/html; charset=utf-8",
-            "payroll.js", "text/javascript; charset=utf-8");
+            "payroll.js", "text/javascript; charset=utf-8",
+            "ledger.html", "text/html; charset=utf-8",
+            "ledger.js", "text/javascript; charset=utf-8");
     private static final String CSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
             + "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 
@@ -47,20 +50,21 @@ final class Web {
                 ex.sendResponseHeaders(302, -1);
                 return;
             }
-            if ("/atm".equals(path) || "/payroll".equals(path)) {
+            if ("/atm".equals(path) || "/payroll".equals(path) || "/ledger".equals(path)) {
                 ex.getResponseHeaders().set("Location", path + "/");
                 ex.sendResponseHeaders(302, -1);
                 return;
             }
-            // (each page its own folder: /atm/ its atm.*, /payroll/ its payroll.*, /web/ the rest)
+            // (each page its own folder: /atm/ its atm.*, /payroll/ its payroll.*, /ledger/ its ledger.*, /web/ the rest)
             String folder = path.startsWith("/web/") ? "web" : path.startsWith("/atm/") ? "atm"
-                    : path.startsWith("/payroll/") ? "payroll" : null;
+                    : path.startsWith("/payroll/") ? "payroll" : path.startsWith("/ledger/") ? "ledger" : null;
             String name = folder == null ? null : path.substring(folder.length() + 2);
             if ("".equals(name)) {
                 name = "web".equals(folder) ? "index.html" : folder + ".html";
             }
             if (name != null && !("web".equals(folder)
-                    ? !name.startsWith("atm.") && !name.startsWith("payroll.") : name.startsWith(folder + "."))) {
+                    ? !name.startsWith("atm.") && !name.startsWith("payroll.") && !name.startsWith("ledger.")
+                    : name.startsWith(folder + "."))) {
                 name = null;
             }
             String type = name == null ? null : FILES.get(name);
