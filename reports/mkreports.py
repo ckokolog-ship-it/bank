@@ -26,6 +26,18 @@ bk_report.report_rows of the database (db/BK_REPORT.sql). On every page, on top 
 the carry-over" (σε μεταφορά): with its last row (the last CUM_* and BALANCE). After the last row: the totals
 of the period, the balance before it and at its end. (The layout: as the ledgers of the mini market.)
 
+The reports of the ledger (GL_*, A4 landscape; their rows gl_report.print_rows of db/GL_REPORT.sql, each with the
+second currency of the company beside, its columns empty when it has none):
+
+  GL_BALANCE    the balance sheet (P_KIND B) or the results (R) to the period P_TO, the year before beside
+  GL_TRIAL      the trial balance (ισοζύγιο) of the periods P_FROM-P_TO, each account up to P_LEVEL (none: all)
+  GL_DAYBOOK    the journal book (ημερολόγιο): each entry and its lines (of the journal P_JOURNAL, or all); the
+                carry-over of each page, in both currencies
+  GL_LEDGER     the ledger (αναλυτικό καθολικό): each account (P_ACCOUNT and those under it, or all), its balance
+                before, its lines with the balance after each one, its sums
+
+Their parameters: P_KIND, P_COMPANY, P_YEAR, P_FROM, P_TO (periods 0-13), P_ACCOUNT, P_JOURNAL, P_LEVEL.
+
 The XML is ASCII, as the forms: the Greek (the title, the headings, the words) comes from the database when
 the report runs (bk_report.title and bk_report.label, in formula columns).
 
@@ -867,9 +879,150 @@ def build_voucher():
     return xml
 
 
+# -- the reports of the ledger (GL_*): A4 landscape, the rows of gl_report.print_rows, each a style (the words of
+# the headings, the groups, the entries and the totals bold: a second field of them over the first, one of the two
+# empty); the second currency in columns of its own ----------------------------------------------------------------
+GL_PAGE_W, GL_PAGE_H = 11.69, 8.27
+GL_BODY_H = GL_PAGE_H - BODY_Y - 0.55
+GL_FOOT_Y = BODY_Y + GL_BODY_H + 0.1
+GL_W = GL_PAGE_W - 2 * LEFT
+GL_MONEY = 'NNNGNNNGNN0D00MI'
+GL_PARAMS = [('P_KIND', 'character', 1), ('P_COMPANY', 'number', 10), ('P_YEAR', 'number', 4),
+             ('P_FROM', 'number', 2), ('P_TO', 'number', 2), ('P_ACCOUNT', 'character', 30),
+             ('P_JOURNAL', 'character', 10), ('P_LEVEL', 'number', 2)]
+GL_ITEMS = ([('SEQ', 'number', 22), ('STYLE', 'vchar2', 1), ('LDATE', 'date', 9), ('DOC', 'vchar2', 40),
+             ('CODE', 'vchar2', 30), ('DESCR', 'vchar2', 300), ('DESCR_B', 'vchar2', 300)]
+            + [('N%d' % i, 'number', 22) for i in range(1, 9)]
+            + [('%s%d' % (c, i), 'number', 22) for c in 'PC' for i in range(1, 5)])
+GL_QUERY = ("select seq, style, ldate, doc, code, case when style in ('A', 'O') then descr end descr, "
+            "case when style not in ('A', 'O') then descr end descr_b, n1, n2, n3, n4, n5, n6, n7, n8, "
+            "p1, p2, p3, p4, c1, c2, c3, c4\n"
+            "from table(gl_report.print_rows(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, :P_JOURNAL, "
+            ":P_LEVEL))\norder by seq")
+
+
+def gl_cols(spec):
+    """(item, width) from the left, 0.03 between: (item, x, width, alignment)"""
+    out, x = [], 0.0
+    for c, w in spec:
+        out.append((c, round(x, 2), w, 'end' if c.startswith('N') else 'start'))
+        x += w + 0.03
+    assert x - 0.03 <= GL_W + 1e-6, spec
+    return out
+
+
+GL_REPORTS = {
+    'GL_BALANCE': dict(kind='B', cols=gl_cols([('CODE', 0.60), ('DESCR', 4.50)] + [('N%d' % i, 1.35) for i in range(1, 5)])),
+    'GL_TRIAL': dict(kind='T', cols=gl_cols([('CODE', 0.85), ('DESCR', 2.70)] + [('N%d' % i, 0.88) for i in range(1, 9)])),
+    'GL_DAYBOOK': dict(kind='D', carry=4, cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('CODE', 0.85), ('DESCR', 3.70)]
+                                                       + [('N%d' % i, 1.13) for i in range(1, 5)])),
+    'GL_LEDGER': dict(kind='L', cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('DESCR', 3.20)]
+                                             + [('N%d' % i, 1.00) for i in range(1, 7)])),
+}
+
+
+def gl_label(key):
+    return 'CF_L_' + key
+
+
+def build_gl(name, r):
+    cols = r['cols']
+    x_of = {c: (x, w, a) for c, x, w, a in cols}
+    carry = r.get('carry', 0)
+    keys = [c for c, _, _, _ in cols] + (['FROM_CARRY', 'TO_CARRY'] if carry else []) + ['PAGE']
+    out = ['<?xml version="1.0" encoding="UTF-8" ?>',
+           '<report name="%s" DTDVersion="9.0.2.0.10" unitOfMeasurement="inch">' % name.lower(),
+           '  <data>']
+    for p, dt, w in GL_PARAMS:
+        a = dict(name=p, datatype=dt, width=w)
+        if p == 'P_KIND':
+            a['initialValue'] = r['kind']
+        elif p == 'P_FROM':
+            a['initialValue'] = '0'
+        elif p == 'P_TO':
+            a['initialValue'] = '13'
+        out.append('    <userParameter %s/>' % attrs(a))
+    out += ['    <dataSource name="Q_ROWS">',
+            '      <select>',
+            '      <![CDATA[%s]]>' % GL_QUERY,
+            '      </select>',
+            '      <group name="G_ROWS">']
+    for i, (n, dt, w) in enumerate(GL_ITEMS, 1):
+        out += ['        <dataItem %s>' % attrs(dict(name=n, datatype=dt, columnOrder=10 + i, width=w,
+                                                       defaultLabel=n.title())),
+                '          <dataDescriptor %s/>' % attrs(dict(expression=n.lower(), descriptiveExpression=n,
+                                                                order=i, width=w)),
+                '        </dataItem>']
+    out += ['      </group>', '    </dataSource>']
+    for i in range(1, carry + 1):
+        out.append('    <summary %s/>' % attrs(dict(name='CS_PF_N%d' % i, source='P%d' % i, function='first', width=22,
+                                                    precision=12, scale=6, reset='page', compute='report')))
+        out.append('    <summary %s/>' % attrs(dict(name='CS_PL_N%d' % i, source='C%d' % i, function='last', width=22,
+                                                    precision=12, scale=6, reset='page', compute='report')))
+    for f, w in (('CF_TITLE', 300), ('CF_PERIOD', 300)):
+        out.append('    <formula %s/>' % attrs(dict(name=f, source=f.lower() + 'formula', datatype='character',
+                                                    width=w)))
+    for k in keys:
+        out.append('    <formula %s/>' % attrs(dict(name=gl_label(k), source=gl_label(k).lower() + 'formula',
+                                                    datatype='character', width=100)))
+    out.append('  </data>')
+
+    out += ['  <layout>',
+            '  <section name="main" width="%.5f" height="%.5f">' % (GL_PAGE_W, GL_PAGE_H),
+            '    <body width="%.5f" height="%.5f">' % (GL_W, GL_BODY_H),
+            '      <location x="%.5f" y="%.5f"/>' % (LEFT, BODY_Y),
+            '      <frame name="M_ROWS">',
+            '        ' + geo(0, 0, GL_W, ROW_H * 6),
+            '        <generalLayout verticalElasticity="variable"/>',
+            '        <repeatingFrame name="R_ROWS" source="G_ROWS" printDirection="down" minWidowRecords="1" '
+            'columnMode="no">',
+            '          ' + geo(0, 0, GL_W, ROW_H),
+            '          <generalLayout verticalElasticity="expand"/>']
+    for c, x, w, a in cols:
+        m = 'DD/MM/YYYY' if c == 'LDATE' else GL_MONEY if a == 'end' else None
+        out.append(field('F_' + c, c, x, 0, w, align=a, mask=m, size=ROW_SIZE, pad='          '))
+        if c == 'DESCR':
+            out.append(field('F_DESCR_B', 'DESCR_B', x, 0, w, size=ROW_SIZE, bold=True, pad='          '))
+    out += ['        </repeatingFrame>', '      </frame>', '    </body>', '    <margin>']
+    out.append(field('F_TITLE', 'CF_TITLE', LEFT, 0.30, GL_W - 1.6, h=0.24, bold=True, size=12))
+    out.append(field('F_PERIOD', 'CF_PERIOD', LEFT, 0.58, GL_W, h=0.2, size=9))
+    out.append(field('F_L_PAGE', gl_label('PAGE'), LEFT + GL_W - 1.5, 0.30, 0.9, h=0.2, align='end', size=9))
+    out.append(field('F_PAGE', 'PageNumber', LEFT + GL_W - 0.55, 0.30, 0.55, h=0.2, size=9))
+    for c, x, w, a in cols:
+        out.append(field('F_H_' + c, gl_label(c), LEFT + x, 0.88, w, align=a, bold=True))
+    if carry:
+        x, w, _ = x_of['DESCR']
+        for fname, label, pre, yy in (('F_FROM', 'FROM_CARRY', 'CS_PF_N', 1.10), ('F_TO', 'TO_CARRY', 'CS_PL_N', GL_FOOT_Y)):
+            out.append(field(fname, gl_label(label), LEFT + x, yy, w, align='end', bold=True))
+            for i in range(1, carry + 1):
+                cx, cw, _ = x_of['N%d' % i]
+                out.append(field('F_%s_N%d' % (pre[3:5], i), pre + str(i), LEFT + cx, yy, cw, align='end',
+                                 mask=GL_MONEY, bold=True))
+    out += ['    </margin>', '  </section>', '  </layout>', '  <programUnits>']
+
+    def fn(n, body):
+        out.extend(['    <function name="%s" returnType="character">' % n,
+                    '      <textSource>',
+                    '      <![CDATA[function %s return Char is\nbegin\n  %s\nend;]]>' % (n, body),
+                    '      </textSource>',
+                    '    </function>'])
+    fn('cf_titleformula', 'return gl_report.title(:P_KIND, :P_COMPANY, :P_YEAR);')
+    fn('cf_periodformula', 'return gl_report.period(:P_KIND, :P_COMPANY, :P_YEAR, :P_FROM, :P_TO, :P_ACCOUNT, '
+                           ':P_JOURNAL, :P_LEVEL);')
+    for k in keys:
+        fn(gl_label(k).lower() + 'formula', "return gl_report.label('%s', :P_KIND, :P_COMPANY, :P_YEAR);" % k)
+    out += ['  </programUnits>',
+            '  <reportPrivate defaultReportType="tabular" versionFlags2="0" templateName=""/>',
+            '</report>']
+    xml = '\n'.join(out) + '\n'
+    assert all(ord(c) < 128 for c in xml), name
+    return xml
+
+
 def build_all():
     made = {name: build(name, r) for name, r in REPORTS.items()}
     made['BK_VOUCHER'] = build_voucher()
+    made.update({name: build_gl(name, r) for name, r in GL_REPORTS.items()})
     return made
 
 

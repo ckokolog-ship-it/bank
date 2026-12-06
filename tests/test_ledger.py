@@ -123,7 +123,8 @@ def test_the_rest_of_the_ledger():
                  'gl_core.add_line', 'gl_core.post', 'gl_core.remove_entry', 'gl_core.reverse', 'from gl_check',
                  'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {', 'gl_core.close_year',
                  'gl_core.reopen_year', 'from gl_year_v', 'gl_report.statement', 'gl_core.set_currency2',
-                 'case "currencies" -> {', 'l.debit2, l.credit2', 'opening2', 'amount2, prior2'):
+                 'case "currencies" -> {', 'l.debit2, l.credit2', 'opening2', 'amount2, prior2',
+                 'case "reports" -> {', "where name = 'REPORTS_URL'"):
         assert call in j, call
     # what writes: MANAGER, each one
     assert j.count('need(u);') == 17
@@ -141,7 +142,9 @@ def test_the_pages_of_the_ledger():
     assert "const gl = (path, body) => api('ledger/' + path, body);" in js
     for call in ("gl('companies'", "gl('accounts'", "gl('journals'", "gl('periods'", "gl('years'", "gl('entries?",
                  "'/reverse'", "'/remove'", "gl('trial?", "gl('card?", "gl('daybook?", "gl('check')",
-                 "gl('statement?", "'/close'", "'/reopen'", "gl('years?company=", "gl('currencies')", 'rate2: r2'):
+                 "gl('statement?", "'/close'", "'/reopen'", "gl('years?company=", "gl('currencies')", 'rate2: r2',
+                 "gl('reports')", "await reportBtn('GL_TRIAL'", "await reportBtn('GL_LEDGER'",
+                 "await reportBtn('GL_DAYBOOK'", "await reportBtn('GL_BALANCE'", ".rdf&destype=cache&desformat="):
         assert call in js, call
     assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
 
