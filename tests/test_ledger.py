@@ -109,7 +109,7 @@ def test_the_rest_of_the_ledger():
     for call in ('gl_core.new_company', 'gl_core.new_account', 'gl_core.set_account', 'gl_core.new_journal',
                  'gl_core.open_year', 'gl_core.set_period', 'gl_core.new_entry', 'gl_core.set_entry',
                  'gl_core.add_line', 'gl_core.post', 'gl_core.remove_entry', 'gl_core.reverse', 'from gl_check',
-                 'from gl_entry_v'):
+                 'from gl_entry_v', 'case "card" -> {', 'case "daybook" -> {'):
         assert call in j, call
     # what writes: MANAGER, each one
     assert j.count('need(u);') == 11
@@ -126,7 +126,7 @@ def test_the_pages_of_the_ledger():
     assert '<script>' not in html and 'style=' not in html and 'style:' not in js
     assert "const gl = (path, body) => api('ledger/' + path, body);" in js
     for call in ("gl('companies'", "gl('accounts'", "gl('journals'", "gl('periods'", "gl('years'", "gl('entries?",
-                 "'/reverse'", "'/remove'", "gl('trial?", "gl('check')"):
+                 "'/reverse'", "'/remove'", "gl('trial?", "gl('card?", "gl('daybook?", "gl('check')"):
         assert call in js, call
     assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
 
@@ -247,3 +247,23 @@ def test_db_the_periods(cur, books):
     cur.callproc('gl_core.set_period', [books, 2026, 4, 'O'])
     entry(cur, books, datetime.date(2026, 4, 2), [('38.00.00', 5, 0), ('75.98.00', 0, 5)])
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def running(opening, lines):
+    """the card of an account: the balance after each line (debit +, credit -)"""
+    out = []
+    b = opening
+    for d, c in lines:
+        b = round(b + d - c, 2)
+        out.append(b)
+    return out
+
+
+def test_the_card_of_an_account():
+    assert running(10000, [(1240, 0), (0, 1500), (1500, 0)]) == [11240, 9740, 11240]
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    # (the balance before: the periods before from, the opening with them; only posted entries; at most 5000 lines)
+    assert "e.status = 'P' and e.period < ? and \" + UNDER" in j
+    assert "e.status = 'P' and e.period between ? and ? and \" + UNDER" in j
+    assert 'private static final int MAX_LINES = 5000;' in j
+    assert "bal = bal.add(dec(l.get(\"debit\"))).subtract(dec(l.get(\"credit\")));" in j
