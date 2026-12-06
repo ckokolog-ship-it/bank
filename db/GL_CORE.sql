@@ -9,6 +9,8 @@
 --     (0 only on 1/1, 13 only on 31/12); at least two lines, the debits equal to the credits, each line on an
 --     account active and with no children. Posted: its number in its journal and year (the next one), never
 --     changed again; a reversal: a new entry posted, its lines the other way
+--   * a year closed (close_year): its results to 42, its balance sheet to 89.01, the next year opened from 89.00;
+--     its periods closed; undone (reopen_year) by reversals, the next year not closed
 create or replace package gl_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- the parent of a code (null: a group), its level (1 a group, 2 an account, 3 ...)
@@ -52,6 +54,26 @@ create or replace package gl_core as
   -- of its month: each item on its accounts) and its payment (journal BNK, the day of its entries in the bank: the
   -- net), each once (again only when reversed); the entries made (0 1 2)
   function post_payroll(p_run_id number, p_user varchar2 default null) return number;
+
+  -- the closing of a year (journal CLS, 31/12, period 13), as the Greek chart without the group 9; each step an
+  -- entry (none when it has nothing to move), its source CLOSE:<year>:<step>:
+  --   1  the cost of the goods sold, only with the stock of the end (p_stock): the group 2 to the general account
+  --      of the operations (80.00), the stock of the end back on 20.00.00
+  --   2  the accounts of the groups 6 and 7 to 80.00
+  --   3  80 and 81-85 to the results of the year (86.99.00)
+  --   4  86 to the results to be distributed (88.00.00)
+  --   5  88 to the balance carried forward: a profit to 42.00.00, a loss to 42.01.00
+  --   B  the balance sheet of the closing: each account of the groups 0-5 to zero, against 89.01
+  -- then the next year opened, its opening (journal OPN, 1/1, period 0, source OPEN:<year+1>): the same accounts
+  -- again, against 89.00; the periods of the year closed. No drafts in the year; the year before closed first
+  -- (when it has entries). The entries made.
+  function close_year(p_company_id number, p_year number, p_stock number default null, p_user varchar2 default null)
+    return number;
+  -- the closing undone: the opening of the next year and the entries of the closing reversed (the next year not
+  -- closed; its period 0 open), the periods of the year open again; the entries reversed
+  function reopen_year(p_company_id number, p_year number, p_user varchar2 default null) return number;
+  -- Y: the year is closed (its balance sheet of the closing standing)
+  function year_closed(p_company_id number, p_year number) return varchar2;
 end gl_core;
 /
 
@@ -594,6 +616,222 @@ create or replace package body gl_core as
     end if;
     return made;
   end;
+
+  function year_closed(p_company_id number, p_year number) return varchar2 is
+  begin
+    return case when source_entry(p_company_id, 'CLOSE:' || p_year || ':B') is not null then 'Y' else 'N' end;
+  end;
+
+  function money(v number) return varchar2 is
+  begin
+    return to_char(v, 'FM999G999G999G990D00', 'NLS_NUMERIC_CHARACTERS='',.''');
+  end;
+
+  -- a step of the closing: each account under one of the prefixes (not the target) its balance of the year to zero,
+  -- the target the difference (two sided: its debit and its credit apart, as the balance sheet 89); the entry posted,
+  -- or none (null) when nothing has a balance
+  function transfer(p_company_id number, p_year number, p_step varchar2, p_descr varchar2,
+                    p_prefixes sys.odcivarchar2list, p_target varchar2, p_two_sided boolean, p_user varchar2)
+    return number is
+    e number;
+    d number := 0;
+    c number := 0;
+  begin
+    for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal
+              from gl_line l join gl_entry x on x.id = l.entry_id
+              where x.company_id = p_company_id and x.year = p_year and x.status = 'P' and l.account_code <> p_target
+                and exists (select 1 from table(p_prefixes) p where l.account_code like p.column_value || '%')
+              group by l.account_code
+              having sum(l.debit) - sum(l.credit) <> 0
+              order by nlssort(l.account_code, 'NLS_SORT=BINARY')) loop
+      if e is null then
+        e := new_entry(p_company_id, 'CLS', to_date(p_year || '-12-31', 'YYYY-MM-DD'), p_descr, 13, p_user,
+                       next_source(p_company_id, 'CLOSE:' || p_year || ':' || p_step));
+      end if;
+      if a.bal > 0 then
+        add_line(e, a.code, 0, a.bal);
+        c := c + a.bal;
+      else
+        add_line(e, a.code, -a.bal, 0);
+        d := d - a.bal;
+      end if;
+    end loop;
+    if e is null then
+      return null;
+    end if;
+    if p_two_sided then
+      if c > 0 then
+        add_line(e, p_target, c, 0);
+      end if;
+      if d > 0 then
+        add_line(e, p_target, 0, d);
+      end if;
+    elsif c > d then
+      add_line(e, p_target, c - d, 0);
+    elsif d > c then
+      add_line(e, p_target, 0, d - c);
+    end if;
+    post(e, p_user);
+    return e;
+  end;
+
+  function close_year(p_company_id number, p_year number, p_stock number default null, p_user varchar2 default null)
+    return number is
+    n number;
+    e number;
+    made number := 0;
+    total number := 0;
+    d number := 0;
+    c number := 0;
+  begin
+    company_ok(p_company_id);
+    select count(*) into n from gl_period where company_id = p_company_id and year = p_year;
+    if n = 0 then
+      fail(42, 'Η χρήση ' || p_year || ' δεν έχει ανοίξει για την εταιρεία');
+    end if;
+    if year_closed(p_company_id, p_year) = 'Y' then
+      fail(70, 'Η χρήση ' || p_year || ' έχει ήδη κλείσει (αναίρεση κλεισίματος πρώτα)');
+    end if;
+    select count(*) into n from gl_entry where company_id = p_company_id and year = p_year and status = 'D';
+    if n > 0 then
+      fail(71, 'Η χρήση ' || p_year || ' έχει ' || n || ' πρόχειρα άρθρα: καταχώριση ή διαγραφή πρώτα');
+    end if;
+    select count(*) into n from gl_entry where company_id = p_company_id and year = p_year - 1 and status = 'P';
+    if n > 0 and year_closed(p_company_id, p_year - 1) = 'N' then
+      fail(72, 'Πρώτα το κλείσιμο της χρήσης ' || (p_year - 1));
+    end if;
+    if p_stock < 0 then
+      fail(73, 'Απογραφή λήξης: όχι αρνητική');
+    end if;
+    -- the next year: no opening of its own standing
+    select count(*) into n from gl_entry e
+    where e.company_id = p_company_id and e.year = p_year + 1 and e.period = 0 and e.status = 'P'
+      and e.reverses_id is null and not exists (select 1 from gl_entry r where r.reverses_id = e.id);
+    if n > 0 then
+      fail(74, 'Η χρήση ' || (p_year + 1) || ' έχει ήδη ' || n || ' άρθρα ανοίγματος (περίοδος 0): αντιλογισμός πρώτα');
+    end if;
+
+    -- 1: the cost of the goods sold (with the stock of the end)
+    if p_stock is not null then
+      for a in (select l.account_code code, sum(l.debit) - sum(l.credit) bal
+                from gl_line l join gl_entry x on x.id = l.entry_id
+                where x.company_id = p_company_id and x.year = p_year and x.status = 'P' and l.account_code like '2%'
+                group by l.account_code
+                having sum(l.debit) - sum(l.credit) <> 0
+                order by nlssort(l.account_code, 'NLS_SORT=BINARY')) loop
+        if e is null then
+          e := new_entry(p_company_id, 'CLS', to_date(p_year || '-12-31', 'YYYY-MM-DD'),
+                         'Κόστος πωληθέντων: απογραφή λήξης ' || money(p_stock), 13, p_user,
+                         next_source(p_company_id, 'CLOSE:' || p_year || ':1'));
+        end if;
+        if a.bal > 0 then
+          add_line(e, a.code, 0, a.bal);
+        else
+          add_line(e, a.code, -a.bal, 0);
+        end if;
+        total := total + a.bal;
+      end loop;
+      if e is null and p_stock > 0 then
+        e := new_entry(p_company_id, 'CLS', to_date(p_year || '-12-31', 'YYYY-MM-DD'),
+                       'Κόστος πωληθέντων: απογραφή λήξης ' || money(p_stock), 13, p_user,
+                       next_source(p_company_id, 'CLOSE:' || p_year || ':1'));
+      end if;
+      if e is not null then
+        if total > 0 then
+          add_line(e, '80.00', total, 0);
+        elsif total < 0 then
+          add_line(e, '80.00', 0, -total);
+        end if;
+        if p_stock > 0 then
+          add_line(e, '20.00.00', p_stock, 0);
+          add_line(e, '80.00', 0, p_stock);
+        end if;
+        post(e, p_user);
+        made := made + 1;
+      end if;
+    end if;
+
+    -- 2-5: the results, to the balance carried forward
+    if transfer(p_company_id, p_year, '2', 'Μεταφορά των λογαριασμών 6 και 7 στη γενική εκμετάλλευση',
+                sys.odcivarchar2list('6', '7'), '80.00', false, p_user) is not null then
+      made := made + 1;
+    end if;
+    if transfer(p_company_id, p_year, '3', 'Αποτελέσματα χρήσης',
+                sys.odcivarchar2list('80', '81', '82', '83', '84', '85'), '86.99.00', false, p_user) is not null then
+      made := made + 1;
+    end if;
+    if transfer(p_company_id, p_year, '4', 'Καθαρά αποτελέσματα χρήσης προς διάθεση',
+                sys.odcivarchar2list('86'), '88.00.00', false, p_user) is not null then
+      made := made + 1;
+    end if;
+    select nvl(sum(l.debit) - sum(l.credit), 0) into total
+    from gl_line l join gl_entry x on x.id = l.entry_id
+    where x.company_id = p_company_id and x.year = p_year and x.status = 'P' and l.account_code like '88%';
+    if transfer(p_company_id, p_year, '5', case when total <= 0 then 'Κέρδη χρήσης εις νέο' else 'Ζημίες χρήσης εις νέο' end,
+                sys.odcivarchar2list('88'), case when total <= 0 then '42.00.00' else '42.01.00' end, false,
+                p_user) is not null then
+      made := made + 1;
+    end if;
+
+    -- B: the balance sheet of the closing
+    e := transfer(p_company_id, p_year, 'B', 'Ισολογισμός κλεισίματος χρήσης ' || p_year,
+                  sys.odcivarchar2list('0', '1', '2', '3', '4', '5'), '89.01', true, p_user);
+    if e is null then
+      fail(75, 'Η χρήση ' || p_year || ' δεν έχει υπόλοιπα για κλείσιμο');
+    end if;
+    made := made + 1;
+
+    -- the opening of the next year: the same accounts again, against 89.00
+    open_year(p_company_id, p_year + 1);
+    n := new_entry(p_company_id, 'OPN', to_date((p_year + 1) || '-01-01', 'YYYY-MM-DD'),
+                   'Ισολογισμός ανοίγματος χρήσης ' || (p_year + 1), 0, p_user,
+                   next_source(p_company_id, 'OPEN:' || (p_year + 1)));
+    for l in (select account_code, debit, credit from gl_line where entry_id = e and account_code <> '89.01'
+              order by line_no) loop
+      add_line(n, l.account_code, l.credit, l.debit);
+      d := d + l.credit;
+      c := c + l.debit;
+    end loop;
+    if c > 0 then
+      add_line(n, '89.00', c, 0);
+    end if;
+    if d > 0 then
+      add_line(n, '89.00', 0, d);
+    end if;
+    post(n, p_user);
+    made := made + 1;
+
+    update gl_period set status = 'C' where company_id = p_company_id and year = p_year;
+    return made;
+  end;
+
+  function reopen_year(p_company_id number, p_year number, p_user varchar2 default null) return number is
+    steps constant sys.odcivarchar2list := sys.odcivarchar2list('B', '5', '4', '3', '2', '1');
+    e number;
+    made number := 0;
+  begin
+    company_ok(p_company_id);
+    if year_closed(p_company_id, p_year) = 'N' then
+      fail(76, 'Η χρήση ' || p_year || ' δεν έχει κλείσει');
+    end if;
+    if year_closed(p_company_id, p_year + 1) = 'Y' then
+      fail(77, 'Η χρήση ' || (p_year + 1) || ' έχει κλείσει: πρώτα η αναίρεση εκείνης');
+    end if;
+    update gl_period set status = 'O' where company_id = p_company_id and year = p_year;
+    e := source_entry(p_company_id, 'OPEN:' || (p_year + 1));
+    if e is not null then
+      e := reverse(e, null, p_user);
+      made := made + 1;
+    end if;
+    for i in 1 .. steps.count loop
+      e := source_entry(p_company_id, 'CLOSE:' || p_year || ':' || steps(i));
+      if e is not null then
+        e := reverse(e, null, p_user);
+        made := made + 1;
+      end if;
+    end loop;
+    return made;
+  end;
 end gl_core;
 /
 
@@ -614,6 +852,15 @@ select e.id, e.company_id, e.journal_code, e.year, e.period, e.no, e.entry_date,
        (select nvl(sum(l.credit), 0) from gl_line l where l.entry_id = e.id) credit,
        (select count(*) from gl_line l where l.entry_id = e.id) lines
 from gl_entry e left join gl_entry r on r.reverses_id = e.id;
+
+-- the years of each company: their periods open, their entries, closed or not
+create or replace view gl_year_v as
+select p.company_id, p.year, count(*) periods, sum(case when p.status = 'O' then 1 else 0 end) open_periods,
+       (select count(*) from gl_entry e where e.company_id = p.company_id and e.year = p.year and e.status = 'P') posted,
+       (select count(*) from gl_entry e where e.company_id = p.company_id and e.year = p.year and e.status = 'D') drafts,
+       gl_core.year_closed(p.company_id, p.year) closed
+from gl_period p
+group by p.company_id, p.year;
 
 -- what is wrong (none: all is right)
 create or replace view gl_check as

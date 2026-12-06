@@ -24,6 +24,13 @@ import java.util.Map;
  *   GET  /api/ledger/periods?company=             its years and their periods 0-13 (O open, C closed)
  *   POST /api/ledger/years {company_id, year}     a year opened: its periods 0-13 (M)
  *   POST /api/ledger/periods {company_id, year, period, status}   a period closed (C) or opened again (O) (M)
+ *   GET  /api/ledger/years?company=               its years: their periods open, their entries, closed or not
+ *   POST /api/ledger/years/{year}/close {company_id, stock}   the year closed (gl_core.close_year: its results to
+ *                                                 42, its balance sheet, the next year opened; stock: the stock
+ *                                                 of the end, for the cost of the goods sold) (M)
+ *   POST /api/ledger/years/{year}/reopen {company_id}   the closing undone by reversals (M)
+ *   GET  /api/ledger/statement?company=&year=&kind=B|R&to=13   the balance sheet (B) or the results (R), the
+ *                                                 year before beside (gl_report.statement)
  *   GET  /api/ledger/entries?company=&year=&period=&journal=&status=&account=   the entries (the last 500)
  *   GET  /api/ledger/entries/{id}                 one: its lines
  *   POST /api/ledger/entries {company_id, journal, entry_date, period, descr, lines: [{account, debit, credit,
@@ -124,11 +131,32 @@ final class Ledger {
                 }
             }
             case "years" -> {
+                if (get && p.length == 2) {
+                    return years(c, Http.id(q.getOrDefault("company", "")));
+                }
                 if (!get && p.length == 2) {
                     need(u);
                     Long company = Http.longValue(in, "company_id");
                     Db.exec(c, "begin gl_core.open_year(?, ?); end;", company, Http.longValue(in, "year"));
                     return periods(c, company == null ? 0 : company);
+                }
+                if (!get && p.length == 4 && "close".equals(p[3])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    long made = Db.fn(c, "gl_core.close_year(?, ?, ?, ?)", company, Http.id(p[2]),
+                            Http.decimal(in, "stock", null), u.username());
+                    return Map.of("made", made, "years", years(c, company));
+                }
+                if (!get && p.length == 4 && "reopen".equals(p[3])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    long made = Db.fn(c, "gl_core.reopen_year(?, ?, ?)", company, Http.id(p[2]), u.username());
+                    return Map.of("made", made, "years", years(c, company));
+                }
+            }
+            case "statement" -> {
+                if (get && p.length == 2) {
+                    return statement(c, q);
                 }
             }
             case "entries" -> {
@@ -223,6 +251,28 @@ final class Ledger {
                 + "(select count(*) from gl_entry e where e.company_id = p.company_id and e.year = p.year "
                 + "and e.period = p.period and e.status = 'D') drafts "
                 + "from gl_period p where p.company_id = ? order by p.year desc, p.period", company);
+    }
+
+    private static List<Map<String, Object>> years(Connection c, long company) throws SQLException {
+        return Db.rows(c, "select year, periods, open_periods, posted, drafts, closed from gl_year_v "
+                + "where company_id = ? order by year desc", company);
+    }
+
+    /** the balance sheet (kind B) or the results (R) of a year up to a period, the year before beside */
+    private static Map<String, Object> statement(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        long year = Http.id(q.getOrDefault("year", ""));
+        String kind = "R".equals(q.get("kind")) ? "R" : "B";
+        long to = Http.id(q.getOrDefault("to", "13"));
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("kind", kind);
+        r.put("to", to);
+        r.put("closed", Db.row(c, "select gl_core.year_closed(?, ?) closed from dual", company, year).get("closed"));
+        r.put("rows", Db.rows(c, "select seq, side, style, lvl, code, descr, amount, prior_amount "
+                + "from table(gl_report.statement(?, ?, ?, ?)) order by seq", company, year, kind, to));
+        return r;
     }
 
     private static Object entries(Connection c, Auth.User u, boolean get, String[] p, Map<String, String> q,

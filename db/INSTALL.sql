@@ -77,17 +77,18 @@ begin
 end;
 /
 @PY_BASE.sql
-prompt == the general ledger (GL_*: its tables, its package, its journals and chart of accounts)
+prompt == the general ledger (GL_*: its tables, its packages, its journals and chart of accounts)
 @GL_TABLES.sql
 whenever sqlerror continue
 @GL_CORE.sql
+@GL_REPORT.sql
 whenever sqlerror exit failure rollback
 declare
   n number;
 begin
-  select count(*) into n from user_errors where name = 'GL_CORE' and attribute = 'ERROR';
+  select count(*) into n from user_errors where name in ('GL_CORE', 'GL_REPORT') and attribute = 'ERROR';
   if n > 0 then
-    raise_application_error(-20002, 'GL_CORE: ' || n || ' errors (show errors package body gl_core)');
+    raise_application_error(-20002, 'GL_CORE or GL_REPORT: ' || n || ' errors (show errors package body gl_core)');
   end if;
 end;
 /
