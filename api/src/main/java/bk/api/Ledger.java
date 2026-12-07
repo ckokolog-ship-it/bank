@@ -68,6 +68,16 @@ import java.util.Map;
  *                                                 settlements of the year (their entries) and the last period settled
  *   POST /api/ledger/vat/settle {company_id, year, from, to, account}   the VAT settled up to the period to
  *                                                 (gl_core.vat_settle: to 54.00.99, or the account given) (M)
+ *   GET  /api/ledger/bank?company=&to=            the bank into the books: its accounts of the bank (and those it
+ *                                                 may add), the account against each kind of movement, the movements
+ *                                                 not yet in the books up to the day to (gl_core.bank_pending), its
+ *                                                 last entries of the bank
+ *   POST /api/ledger/bank/accounts {company_id, account_id | iban, gl_code, from_date, active}   an account of the
+ *                                                 bank on its account of the chart (gl_code none: taken away) (M)
+ *   POST /api/ledger/bank/map {company_id, op, gl_code}   the account against a kind of movement (company_id
+ *                                                 none: of all; gl_code none: taken away) (M)
+ *   POST /api/ledger/bank/post {company_id, to, post}   the movements up to the day into the books
+ *                                                 (gl_core.post_bank; post false: drafts) (M)
  *   GET  /api/ledger/reports                      where the reports of the ledger open (GL_BALANCE, GL_TRIAL,
  *                                                 GL_DAYBOOK, GL_LEDGER of the Reports Server): the rwservlet of
  *                                                 bk_setting REPORTS_URL and its format (none: not set)
@@ -323,6 +333,47 @@ final class Ledger {
                     return vat(c, company, (int) year, from == null ? (int) to : from.intValue(), (int) to, made);
                 }
             }
+            case "bank" -> {
+                if (get && p.length == 2) {
+                    return bank(c, Http.id(q.getOrDefault("company", "")), Http.date(q, "to", null), null);
+                }
+                if (!get && p.length == 3 && "accounts".equals(p[2])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    Long account = Http.longValue(in, "account_id");
+                    String iban = Http.text(in, "iban", false);
+                    if (account == null && iban != null) {
+                        Map<String, Object> a = Db.row(c, "select id from bk_account where iban = upper(replace(?, ' '))",
+                                iban);
+                        if (a == null) {
+                            throw new Http.Fail(400, "not_found", "Δεν υπάρχει λογαριασμός με IBAN " + iban);
+                        }
+                        account = ((Number) a.get("id")).longValue();
+                    }
+                    if (account == null) {
+                        throw new Http.Fail(400, "missing", "account_id ή iban");
+                    }
+                    Db.exec(c, "begin gl_core.set_bank(?, ?, ?, ?, nvl(?, 'Y')); end;", account, company,
+                            Http.text(in, "gl_code", false), Http.dateValue(in, "from_date"),
+                            Http.text(in, "active", false));
+                    return bank(c, company, null, null);
+                }
+                if (!get && p.length == 3 && "map".equals(p[2])) {
+                    need(u);
+                    Long company = Http.longValue(in, "company_id");
+                    Db.exec(c, "begin gl_core.set_bank_map(?, ?, ?); end;", company, Http.text(in, "op", true),
+                            Http.text(in, "gl_code", false));
+                    return bank(c, company == null ? 0 : company, null, null);
+                }
+                if (!get && p.length == 3 && "post".equals(p[2])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    LocalDate to = Http.dateValue(in, "to");
+                    long made = Db.fn(c, "gl_core.post_bank(?, ?, ?, ?)", company, to,
+                            Boolean.FALSE.equals(in.get("post")) ? "N" : "Y", u.username());
+                    return bank(c, company, to, made);
+                }
+            }
             case "check" -> {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select what, ref, detail from gl_check order by what, ref");
@@ -524,6 +575,55 @@ final class Ledger {
                 + "(select x.id from gl_entry x where x.reverses_id = e.id) reversed_by from gl_entry e "
                 + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.source like 'VAT:%' "
                 + "order by e.entry_date, e.id", company, year));
+        return r;
+    }
+
+    /** the most movements of the bank still to go into the books that are shown */
+    private static final int MAX_PENDING = 500;
+
+    /**
+     * the bank into the books of a company: its accounts of the bank (and those it may add: of its employer, of the
+     * customers with its ΑΦΜ), the account against each kind of movement, the movements still to go in (up to a day),
+     * its last entries of the bank
+     */
+    private static Map<String, Object> bank(Connection c, long company, LocalDate to, Object made) throws SQLException {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm, employer_id from gl_company where id = ?", company));
+        r.put("to", to);
+        r.put("made", made);
+        r.put("accounts", Db.rows(c, "select b.account_id, a.iban, a.name, a.currency, a.balance, p.kind product_kind, "
+                + "b.gl_code, g.descr gl_descr, b.from_date, b.active, "
+                + "(select count(*) from bk_line l where l.account_id = b.account_id) lines "
+                + "from gl_bank b join bk_account a on a.id = b.account_id join bk_product p on p.id = a.product_id "
+                + "left join gl_account g on g.code = b.gl_code where b.company_id = ? order by a.iban", company));
+        r.put("candidates", Db.rows(c, "select a.id account_id, a.iban, a.name, a.currency, a.balance, p.kind product_kind "
+                + "from bk_account a join bk_product p on p.id = a.product_id "
+                + "where p.kind in ('CUR', 'SAV') and a.status <> 'C' "
+                + "and not exists (select 1 from gl_bank b where b.account_id = a.id) "
+                + "and (a.id in (select e.account_id from py_employer e join gl_company g on g.employer_id = e.id "
+                + "where g.id = ?) or a.id in (select h.account_id from bk_holder h join bk_customer k "
+                + "on k.id = h.customer_id join gl_company g on g.afm = k.afm where g.id = ?)) order by a.iban",
+                company, company));
+        r.put("map", Db.rows(c, "select k.op, k.descr, g.gl_code all_code, o.gl_code own_code, "
+                + "gl_core.bank_account(?, k.op) gl_code from (values ('DEP', 'Κατάθεση μετρητών'), "
+                + "('WDR', 'Ανάληψη μετρητών'), ('TRI', 'Μεταφορά προς τον λογαριασμό'), "
+                + "('TRO', 'Μεταφορά από τον λογαριασμό'), ('INC', 'Εισερχόμενο έμβασμα'), "
+                + "('OUT', 'Εξερχόμενο έμβασμα'), ('PUR', 'Αγορά με κάρτα'), ('FEE', 'Προμήθεια τράπεζας'), "
+                + "('INT', 'Πιστωτικοί τόκοι'), ('TAX', 'Φόρος τόκων'), ('IEX', 'Χρεωστικοί τόκοι')) k (op, descr) "
+                + "left join gl_bank_map g on g.company_id is null and g.op = k.op "
+                + "left join gl_bank_map o on o.company_id = ? and o.op = k.op", company, company));
+        Map<String, Object> n = Db.row(c, "select count(*) lines, count(distinct entry_id) entries "
+                + "from table(gl_core.bank_pending(?, ?))", company, to);
+        r.put("pending_lines", n.get("lines"));
+        r.put("pending_entries", n.get("entries"));
+        r.put("pending", Db.rows(c, "select entry_id, line_id, book_date, kind, descr, account_id, iban, gl_code, op, "
+                + "contra_code, internal, debit, credit, currency, amount_cur "
+                + "from table(gl_core.bank_pending(?, ?)) fetch first " + MAX_PENDING + " rows only", company, to));
+        r.put("entries", Db.rows(c, "select e.id, e.journal_code, e.no, e.entry_date, e.descr, e.status, e.source, "
+                + "(select x.id from gl_entry x where x.reverses_id = e.id) reversed_by, "
+                + "(select sum(l.debit) from gl_line l where l.entry_id = e.id) amount from gl_entry e "
+                + "where e.company_id = ? and e.source like 'BK:%' order by e.entry_date desc, e.id desc "
+                + "fetch first 50 rows only", company));
         return r;
     }
 

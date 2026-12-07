@@ -3,7 +3,8 @@
 -- the VAT by itself) and of purchases and expenses, receipts from customers, payments to suppliers, rent,
 -- electricity, telephone, fees of the bank, cash; some drafts in its last month and one reversal; the VAT of each
 -- month before the last settled and paid. Then each employer of the payroll gets a company (if it has none), its
--- year opened, its paid runs into its books. All through GL_CORE (its rules as always), GL_CHECK after.
+-- year opened, its paid runs into its books, its account of the bank too (its other movements, GL_BANK). All through
+-- GL_CORE (its rules as always), GL_CHECK after.
 -- Its purchases from abroad in USD and its sales abroad in GBP, at the rates of the bank, most of them paid later at
 -- the rate of that day (the exchange differences by themselves); its second currency none (that of a company, not
 -- used: taken away, if the demo of before set it). Names and numbers made up. Again: the company of the demo is not
@@ -296,6 +297,25 @@ begin
       end;
     end loop;
     dbms_output.put_line('== ' || er.name || ': ' || n || ' άρθρα μισθοδοσίας');
+    -- its account of the bank into its books (GL_BANK, on 38.03.00): its movements up to the end of its last year
+    -- opened, not the payments of the payroll (those of post_payroll)
+    savepoint bank;
+    begin
+      select max(account_id) into fxp from py_employer where id = er.id;
+      select max(year) into n from gl_period where company_id = co;
+      if fxp is not null and n is not null then
+        select count(*) into net from gl_bank where account_id = fxp;
+        if net = 0 then
+          gl_core.set_bank(fxp, co, '38.03.00');
+        end if;
+        n := gl_core.post_bank(co, to_date(n || '-12-31', 'YYYY-MM-DD'), 'Y', 'demo');
+        dbms_output.put_line('   τράπεζα: ' || n || ' άρθρα από τις κινήσεις του λογαριασμού');
+      end if;
+    exception
+      when others then
+        rollback to bank;
+        dbms_output.put_line('   τράπεζα (κανένα άρθρο): ' || sqlerrm);
+    end;
   end loop;
   commit;
   select count(*) into n from gl_check;

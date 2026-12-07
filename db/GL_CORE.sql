@@ -21,6 +21,9 @@
 --   * the VAT (GL_VAT): a line of a net value with its code, its VAT by itself on the next line (on the account of
 --     the code, on the same side); the VAT of the periods by code (vat_rows); settled up to a period to 54.00.99
 --     (vat_settle: each account of the VAT to zero, an entry GEN on the last day of the period, source VAT:<year>:<to>)
+--   * the bank (GL_BANK): the movements of an account of the bank of a company into its books by themselves
+--     (post_bank: each entry of the bank an entry BNK, source BK:<entry>); against each the account of its kind
+--     (GL_BANK_MAP); a transfer between two of its own accounts only on them; not the payments of its payroll
 create or replace package gl_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- the parent of a code (null: a group), its level (1 a group, 2 an account, 3 ...)
@@ -150,6 +153,45 @@ create or replace package gl_core as
                       p_account varchar2 default '54.00.99', p_user varchar2 default null) return number;
   -- the last period settled in a year (the settlement standing; none: 0)
   function vat_settled(p_company_id number, p_year number) return number;
+
+  -- an account of the bank (of deposits: CUR SAV) into the books of a company: its account of the chart (38.03.00 ...),
+  -- its movements from a day (none: the first day of the first year opened of the company), active or not (Y N). No
+  -- account of the chart: taken away (what was posted from it stays)
+  procedure set_bank(p_account_id number, p_company_id number, p_gl_code varchar2, p_from date default null,
+                     p_active varchar2 default 'Y');
+  -- the account against a kind of movement of the bank (GL_BANK_MAP: DEP WDR TRI TRO INC OUT PUR FEE INT TAX IEX), of
+  -- a company (none: of all); no account: taken away
+  procedure set_bank_map(p_company_id number, p_op varchar2, p_gl_code varchar2);
+  -- the account against a kind of movement for a company: its own, else of all
+  function bank_account(p_company_id number, p_op varchar2) return varchar2;
+  -- the movements of the bank not yet in the books of a company (up to a day; none: all): each line of an entry of
+  -- the bank on one of its accounts (active, from its day), as the company sees it (DEBIT: money in, CREDIT: money out,
+  -- in the base currency; a foreign currency: CURRENCY and AMOUNT_CUR, above 0 in), its kind (OP), the account
+  -- against it (CONTRA_CODE); INTERNAL Y: a transfer between its own accounts (nothing against it, the difference of
+  -- the rates on 81). Not the payments of its payroll (post_payroll: PYPAY)
+  type t_bank is record (
+    entry_id     number,
+    line_id      number,
+    book_date    date,
+    kind         varchar2(3),
+    descr        varchar2(200 char),
+    account_id   number,
+    iban         varchar2(34),
+    gl_code      varchar2(30),
+    op           varchar2(3),
+    contra_code  varchar2(30),
+    internal     varchar2(1),
+    debit        number,
+    credit       number,
+    currency     varchar2(3),
+    amount_cur   number);
+  type t_banks is table of t_bank;
+  function bank_pending(p_company_id number, p_to date default null) return t_banks pipelined;
+  -- those movements into the books: each entry of the bank an entry BNK on its day (source BK:<entry>, again only when
+  -- reversed), its lines on the accounts of the bank and each against its account; posted (p_post Y) or drafts (N: to
+  -- change the accounts against them first). All or none; the entries made
+  function post_bank(p_company_id number, p_to date default null, p_post varchar2 default 'Y',
+                     p_user varchar2 default null) return number;
 end gl_core;
 /
 
@@ -1413,6 +1455,216 @@ create or replace package body gl_core as
     end if;
     post(e, p_user);
     return e;
+  end;
+
+  procedure set_bank(p_account_id number, p_company_id number, p_gl_code varchar2, p_from date default null,
+                     p_active varchar2 default 'Y') is
+    n number;
+    from_ date := trunc(p_from);
+  begin
+    if trim(p_gl_code) is null then
+      delete from gl_bank where account_id = p_account_id;
+      return;
+    end if;
+    company_ok(p_company_id);
+    select count(*) into n
+    from bk_account a join bk_product p on p.id = a.product_id
+    where a.id = p_account_id and p.kind in ('CUR', 'SAV');
+    if n = 0 then
+      fail(23, 'Δεν υπάρχει λογαριασμός καταθέσεων ' || p_account_id || ' στην τράπεζα (όψεως ή ταμιευτηρίου)');
+    end if;
+    if postable(trim(p_gl_code)) = 'N' then
+      fail(24, 'Ο λογαριασμός ' || trim(p_gl_code) || ' δεν υπάρχει ή δεν κινείται');
+    end if;
+    if nvl(p_active, '-') not in ('Y', 'N') then
+      fail(28, 'Ενεργός: Y ή N');
+    end if;
+    if from_ is null then
+      select min(year) into n from gl_period where company_id = p_company_id;
+      if n is null then
+        fail(29, 'Η εταιρεία ' || p_company_id || ' δεν έχει ανοιχτή χρήση: πρώτα άνοιγμα χρήσης (ή ημερομηνία έναρξης)');
+      end if;
+      from_ := to_date(n || '-01-01', 'YYYY-MM-DD');
+    end if;
+    merge into gl_bank b
+    using (select p_account_id account_id from dual) s on (b.account_id = s.account_id)
+    when matched then update set company_id = p_company_id, gl_code = trim(p_gl_code), from_date = from_, active = p_active
+    when not matched then insert (account_id, company_id, gl_code, from_date, active)
+                          values (p_account_id, p_company_id, trim(p_gl_code), from_, p_active);
+  end;
+
+  procedure set_bank_map(p_company_id number, p_op varchar2, p_gl_code varchar2) is
+    op_ varchar2(10) := upper(trim(p_op));
+  begin
+    if op_ is null or op_ not in ('DEP', 'WDR', 'TRI', 'TRO', 'INC', 'OUT', 'PUR', 'FEE', 'INT', 'TAX', 'IEX') then
+      fail(25, 'Κίνηση τράπεζας: DEP WDR TRI TRO INC OUT PUR FEE INT TAX IEX');
+    end if;
+    if p_company_id is not null then
+      company_ok(p_company_id);
+    end if;
+    delete from gl_bank_map where nvl(company_id, 0) = nvl(p_company_id, 0) and op = op_;
+    if trim(p_gl_code) is null then
+      return;
+    end if;
+    if postable(trim(p_gl_code)) = 'N' then
+      fail(26, 'Αντιστοίχιση τράπεζας: ο λογαριασμός ' || trim(p_gl_code) || ' δεν υπάρχει ή δεν κινείται');
+    end if;
+    insert into gl_bank_map (company_id, op, gl_code) values (p_company_id, op_, trim(p_gl_code));
+  end;
+
+  function bank_account(p_company_id number, p_op varchar2) return varchar2 is
+    v varchar2(30);
+  begin
+    select max(gl_code) keep (dense_rank first order by case when company_id is not null then 0 else 1 end)
+      into v
+    from gl_bank_map
+    where (company_id = p_company_id or company_id is null) and op = p_op;
+    return v;
+  end;
+
+  function bank_pending(p_company_id number, p_to date default null) return t_banks pipelined is
+    r t_bank;
+  begin
+    for x in (
+      with l as (
+        select x.id entry_id, l.id line_id, x.book_date, x.kind, x.descr, l.account_id, a.iban, b.gl_code,
+               -- (the bank credits the account: money in for the company, a debit in its books)
+               nvl(l.base_credit, l.credit) - nvl(l.base_debit, l.debit) amount,
+               l.credit - l.debit amount_cur, l.currency,
+               case
+                 when l.op is not null then l.op
+                 when coalesce(o.kind, x.kind) = 'INT' then
+                   -- (the interest: credited, its tax, else charged; a reversal as what it reverses)
+                   case
+                     when case when x.kind = 'REV' then l.debit else l.credit end > 0 then 'INT'
+                     when exists (select 1 from bk_line t where t.entry_id = coalesce(o.id, x.id) and t.gl_code = 'TAX')
+                       then 'TAX'
+                     else 'IEX'
+                   end
+                 when coalesce(o.kind, x.kind) = 'PUR' then 'PUR'
+                 when case when x.kind = 'REV' then l.debit else l.credit end > 0 then 'TRI'
+                 else 'TRO'
+               end op
+        from gl_bank b
+        join bk_account a on a.id = b.account_id
+        join bk_line l on l.account_id = b.account_id
+        join bk_entry x on x.id = l.entry_id
+        left join bk_entry o on o.id = x.reversal_of
+        where b.company_id = p_company_id and b.active = 'Y'
+          and x.book_date >= b.from_date and (p_to is null or x.book_date <= trunc(p_to))
+          and l.debit + l.credit > 0
+          -- (not the payments of its payroll: post_payroll)
+          and not exists (select 1 from py_run_emp re join py_run pr on pr.id = re.run_id
+                          join gl_company c on c.employer_id = pr.employer_id
+                          where c.id = p_company_id and re.entry_id in (x.id, o.id))
+          -- (not those in its books: an entry of it standing, or a draft)
+          and not exists (select 1 from gl_entry g
+                          where g.company_id = p_company_id
+                            and (g.source = 'BK:' || x.id or g.source like 'BK:' || x.id || '#%')
+                            and (g.status = 'D' or not exists (select 1 from gl_entry v where v.reverses_id = g.id)))
+      )
+      select l.*,
+             case when op in ('TRI', 'TRO')
+                       and count(case when op = 'TRI' then 1 end) over (partition by entry_id) > 0
+                       and count(case when op = 'TRO' then 1 end) over (partition by entry_id) > 0
+                  then 'Y' else 'N' end internal
+      from l
+      order by book_date, entry_id, line_id) loop
+      r.entry_id := x.entry_id;
+      r.line_id := x.line_id;
+      r.book_date := x.book_date;
+      r.kind := x.kind;
+      r.descr := x.descr;
+      r.account_id := x.account_id;
+      r.iban := x.iban;
+      r.gl_code := x.gl_code;
+      r.op := x.op;
+      r.internal := x.internal;
+      r.contra_code := case when x.internal = 'N' then bank_account(p_company_id, x.op) end;
+      r.debit := greatest(x.amount, 0);
+      r.credit := greatest(-x.amount, 0);
+      r.currency := case when x.currency <> bk_core.base_currency then x.currency end;
+      r.amount_cur := case when x.currency <> bk_core.base_currency then x.amount_cur end;
+      pipe row (r);
+    end loop;
+    return;
+  end;
+
+  -- the words of a kind of movement of the bank
+  function bank_words(p_op varchar2) return varchar2 is
+  begin
+    return case p_op
+             when 'DEP' then 'Κατάθεση μετρητών'
+             when 'WDR' then 'Ανάληψη μετρητών'
+             when 'TRI' then 'Μεταφορά προς τον λογαριασμό'
+             when 'TRO' then 'Μεταφορά από τον λογαριασμό'
+             when 'INC' then 'Εισερχόμενο έμβασμα'
+             when 'OUT' then 'Εξερχόμενο έμβασμα'
+             when 'PUR' then 'Αγορά με κάρτα'
+             when 'FEE' then 'Προμήθεια τράπεζας'
+             when 'INT' then 'Πιστωτικοί τόκοι'
+             when 'TAX' then 'Φόρος τόκων'
+             when 'IEX' then 'Χρεωστικοί τόκοι'
+             else p_op
+           end;
+  end;
+
+  function post_bank(p_company_id number, p_to date default null, p_post varchar2 default 'Y',
+                     p_user varchar2 default null) return number is
+    e number;
+    last_ number := -1;
+    made number := 0;
+    fx number := 0;
+    -- (the entry before: the difference of the rates of a transfer between its own accounts on 81; posted)
+    procedure done_ is
+    begin
+      if e is null then
+        return;
+      end if;
+      fx := round(fx, 2);
+      if fx > 0 then
+        add_line(e, '81.02.00', 0, fx, 'Διαφορά ισοτιμίας μεταφοράς');
+      elsif fx < 0 then
+        add_line(e, '81.00.00', -fx, 0, 'Διαφορά ισοτιμίας μεταφοράς');
+      end if;
+      if p_post = 'Y' then
+        post(e, p_user);
+      end if;
+    end;
+  begin
+    company_ok(p_company_id);
+    if nvl(p_post, '-') not in ('Y', 'N') then
+      fail(28, 'Καταχώριση: Y ή N (πρόχειρα)');
+    end if;
+    savepoint post_bank_;
+    for r in (select * from table(bank_pending(p_company_id, p_to)) order by book_date, entry_id, line_id) loop
+      if r.entry_id <> last_ then
+        done_;
+        e := new_entry(p_company_id, 'BNK', r.book_date,
+                       substr('Τράπεζα: ' || nvl(r.descr, bank_words(r.op)), 1, 200), null, p_user,
+                       next_source(p_company_id, 'BK:' || r.entry_id));
+        last_ := r.entry_id;
+        fx := 0;
+        made := made + 1;
+      end if;
+      if r.internal = 'N' and r.contra_code is null then
+        fail(27, bank_words(r.op) || ' (' || r.op || '): χωρίς λογαριασμό στην αντιστοίχιση της τράπεζας');
+      end if;
+      add_line(e, r.gl_code, r.debit, r.credit, substr(bank_words(r.op) || ' ' || r.iban, 1, 200), null, null,
+               r.currency, r.amount_cur,
+               case when r.currency is not null then abs(r.amount_cur) / (r.debit + r.credit) end);
+      if r.internal = 'N' then
+        add_line(e, r.contra_code, r.credit, r.debit, bank_words(r.op));
+      else
+        fx := fx + r.debit - r.credit;
+      end if;
+    end loop;
+    done_;
+    return made;
+  exception
+    when others then
+      rollback to post_bank_;
+      raise;
   end;
 end gl_core;
 /

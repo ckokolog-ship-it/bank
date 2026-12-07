@@ -10,6 +10,8 @@ drop view if exists gl_entry_v;
 drop package if exists gl_report;
 drop package if exists gl_core;
 drop table if exists gl_py_map purge;
+drop table if exists gl_bank_map purge;
+drop table if exists gl_bank purge;
 drop table if exists gl_line purge;
 drop table if exists gl_entry purge;
 drop table if exists gl_vat purge;

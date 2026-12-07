@@ -396,6 +396,24 @@ begin
     where not exists (select 1 from gl_vat where code = v.code)
       and (v.acc is null or exists (select 1 from gl_account where code = v.acc));
   end loop;
+  -- the bank into the books (GL_BANK_MAP, of all the companies): the account against each kind of movement; only those
+  -- missing (what was changed stays)
+  for m in (select 'DEP' op, '38.00.00' acc from dual        -- a deposit of cash: from the cash desk
+            union all select 'WDR', '38.00.00' from dual     -- a withdrawal: to the cash desk
+            union all select 'TRI', '30.00.00' from dual     -- a transfer in: from a customer
+            union all select 'INC', '30.00.00' from dual
+            union all select 'TRO', '50.00.00' from dual     -- a transfer out: to a supplier
+            union all select 'OUT', '50.00.00' from dual
+            union all select 'PUR', '50.00.00' from dual
+            union all select 'FEE', '65.98.00' from dual     -- the fees, the interest charged: expenses of the bank
+            union all select 'IEX', '65.98.00' from dual
+            union all select 'INT', '76.03.00' from dual     -- the interest of the deposits
+            union all select 'TAX', '33.13.00' from dual) loop -- its tax withheld: paid in advance
+    insert into gl_bank_map (company_id, op, gl_code)
+    select null, m.op, m.acc from dual
+    where not exists (select 1 from gl_bank_map where company_id is null and op = m.op)
+      and exists (select 1 from gl_account where code = m.acc);
+  end loop;
   -- (the names of the first version that were not those of the chart: changed, if still so)
   for x in (select '14.03' code, 'Μηχανές γραφείου' old, 'Ηλεκτρονικοί υπολογιστές και ηλεκτρονικά συστήματα' new from dual
             union all select '14.03.00', 'Μηχανές γραφείου', 'Ηλεκτρονικοί υπολογιστές' from dual
