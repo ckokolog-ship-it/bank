@@ -2,9 +2,10 @@
 -- bank, from 1/1 up to it -- its opening, invoices of sales (goods and services, ΦΠΑ 24%: each its code of the VAT,
 -- the VAT by itself) and of purchases and expenses, receipts from customers, payments to suppliers, rent,
 -- electricity, telephone, fees of the bank, cash; some drafts in its last month and one reversal; the VAT of each
--- month before the last settled and paid. Then each employer of the payroll gets a company (if it has none), its
--- year opened, its paid runs into its books, its account of the bank too (its other movements, GL_BANK). All through
--- GL_CORE (its rules as always), GL_CHECK after.
+-- month before the last settled and paid; its cost centers (ADM SAL WH, a key GEN), each month an entry by them.
+-- Then each employer of the payroll gets a company (if it has none), its year opened, its paid runs into its books,
+-- its account of the bank too (its other movements, GL_BANK). All through GL_CORE (its rules as always), GL_CHECK
+-- after.
 -- Its purchases from abroad in USD and its sales abroad in GBP, at the rates of the bank, most of them paid later at
 -- the rate of that day (the exchange differences by themselves); its second currency none (that of a company, not
 -- used: taken away, if the demo of before set it). Names and numbers made up. Again: the company of the demo is not
@@ -278,6 +279,46 @@ begin
     when others then
       rollback to vat;
       dbms_output.put_line('   ΦΠΑ (καμία εκκαθάριση): ' || sqlerrm);
+  end;
+
+  -- the cost centers (ADM SAL WH, the key GEN 50/30/20): each month up to the open day the services sold by the center
+  -- of the sales (S0) and the materials of the month split by the key, in cash; once a month (source CC:<year>:<month>)
+  savepoint cc;
+  begin
+    for c in (select 'ADM' code, 'Διοίκηση' descr from dual
+              union all select 'SAL', 'Πωλήσεις' from dual
+              union all select 'WH', 'Αποθήκη' from dual) loop
+      select count(*) into n from gl_cost_center where company_id = co and code = c.code;
+      if n = 0 then
+        gl_core.set_cost_center(co, c.code, c.descr);
+      end if;
+    end loop;
+    select count(*) into n from gl_cc_key where company_id = co and code = 'GEN';
+    if n = 0 then
+      gl_core.set_cc_key(co, 'GEN', 'Γενικά έξοδα', 'ADM=50;SAL=30;WH=20');
+    end if;
+    fxp := 0;
+    for m in 1 .. extract(month from d) loop
+      select count(*) into n from gl_entry where company_id = co and source like 'CC:' || y || ':' || m || '%';
+      if n = 0 then
+        day_ := least(last_day(to_date(y || '-' || m || '-01', 'YYYY-MM-DD')), d);
+        net := amount(300, 900);
+        vat := amount(120, 400);
+        e := gl_core.new_entry(co, 'GEN', day_, 'Υπηρεσίες και υλικά ' || lpad(m, 2, '0') || '/' || y || ' (κέντρα κόστους)',
+                               null, 'demo', 'CC:' || y || ':' || m);
+        gl_core.add_line(e, '38.00.00', net, 0);
+        gl_core.add_line(e, '73.00.00', 0, net, p_vat_code => 'S0', p_cost_center => 'SAL');
+        gl_core.add_line(e, '64.08.00', vat, 0, p_cc_key => 'GEN');
+        gl_core.add_line(e, '38.00.00', 0, vat);
+        gl_core.post(e, 'demo');
+        fxp := fxp + 1;
+      end if;
+    end loop;
+    dbms_output.put_line('== Εμπορική Δοκιμής (lab): ' || fxp || ' άρθρα με κέντρα κόστους');
+  exception
+    when others then
+      rollback to cc;
+      dbms_output.put_line('   κέντρα κόστους (κανένα άρθρο): ' || sqlerrm);
   end;
 
   -- the payroll: each employer its company, its paid runs into its books

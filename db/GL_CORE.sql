@@ -24,6 +24,8 @@
 --   * the bank (GL_BANK): the movements of an account of the bank of a company into its books by themselves
 --     (post_bank: each entry of the bank an entry BNK, source BK:<entry>); against each the account of its kind
 --     (GL_BANK_MAP); a transfer between two of its own accounts only on them; not the payments of its payroll
+--   * the cost centers (GL_COST_CENTER) of a company: a line of an expense or a revenue its center, or split by a key
+--     of allocation (GL_CC_KEY: each center its percentage); GL_CC_V its posted lines of expenses and revenues
 create or replace package gl_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- the parent of a code (null: a group), its level (1 a group, 2 an account, 3 ...)
@@ -56,10 +58,13 @@ create or replace package gl_core as
   -- p_rate, none: of the day of the entry; in the base currency p_debit / p_credit, none: the amount / the rate)
   -- (with a code of the VAT p_vat_code: the line its net value, its VAT by itself on the next line, on the account of
   -- the code and on the same side; its amount p_vat_amount, none: the value x the rate, rounded to the cent)
+  -- (an expense or a revenue: its cost center p_cost_center (a code of the company), or split by a key of allocation
+  -- p_cc_key: one line a center of the key, its amounts by its percentage, the rounding on the largest one)
   procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
                      p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
                      p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null,
-                     p_vat_code varchar2 default null, p_vat_amount number default null);
+                     p_vat_code varchar2 default null, p_vat_amount number default null,
+                     p_cost_center varchar2 default null, p_cc_key varchar2 default null);
   procedure post(p_id number, p_user varchar2 default null);
   procedure remove_entry(p_id number);
   -- a reversal of a posted entry: a new one, posted, on a day (none: that of the entry)
@@ -192,6 +197,12 @@ create or replace package gl_core as
   -- change the accounts against them first). All or none; the entries made
   function post_bank(p_company_id number, p_to date default null, p_post varchar2 default 'Y',
                      p_user varchar2 default null) return number;
+
+  -- a cost center of a company, new or changed: its code (A-Z 0-9 _ -, up to 10), its words, active or not (Y N)
+  procedure set_cost_center(p_company_id number, p_code varchar2, p_descr varchar2, p_active varchar2 default 'Y');
+  -- a key of allocation of a company, new or changed: its centers and their percentages as 'ADM=50;SAL=30;WH=20' (100
+  -- in all, each center active); no centers: taken away (the lines split by it stay)
+  procedure set_cc_key(p_company_id number, p_code varchar2, p_descr varchar2, p_parts varchar2);
 end gl_core;
 /
 
@@ -582,10 +593,10 @@ create or replace package body gl_core as
       fail(90, 'Δεν υπάρχει κωδικός ΦΠΑ ' || p_code);
   end;
 
-  procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
-                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
-                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null,
-                     p_vat_code varchar2 default null, p_vat_amount number default null) is
+  -- a line with its VAT (add_line), its cost center (none: null) on the line of the value
+  procedure add_line1(p_entry_id number, p_account varchar2, p_debit number, p_credit number, p_descr varchar2,
+                      p_debit2 number, p_credit2 number, p_currency varchar2, p_amount_cur number, p_rate number,
+                      p_vat_code varchar2, p_vat_amount number, p_center_id number) is
     v gl_vat%rowtype;
     n number;
     d number;
@@ -598,6 +609,9 @@ create or replace package body gl_core as
       end if;
       n := put_line(p_entry_id, p_account, p_debit, p_credit, p_descr, p_debit2, p_credit2, p_currency, p_amount_cur,
                     p_rate, null, null);
+      if p_center_id is not null then
+        update gl_line set cost_center_id = p_center_id where entry_id = p_entry_id and line_no = n;
+      end if;
       return;
     end if;
     v := vat_of(p_vat_code);
@@ -613,6 +627,9 @@ create or replace package body gl_core as
     end if;
     n := put_line(p_entry_id, p_account, p_debit, p_credit, p_descr, p_debit2, p_credit2, p_currency, p_amount_cur,
                   p_rate, v.code, 'B');
+    if p_center_id is not null then
+      update gl_line set cost_center_id = p_center_id where entry_id = p_entry_id and line_no = n;
+    end if;
     select debit, credit into d, c from gl_line where entry_id = p_entry_id and line_no = n;
     vat := nvl(round(p_vat_amount, 2), round((d + c) * v.rate / 100, 2));
     -- (its VAT on the same side: of a sale a credit, of a purchase a debit; of a credit note the other way)
@@ -620,6 +637,91 @@ create or replace package body gl_core as
       n := put_line(p_entry_id, v.account_code, case when d > 0 then vat else 0 end, case when c > 0 then vat else 0 end,
                     p_descr, null, null, null, null, null, v.code, 'V');
     end if;
+  end;
+
+  -- a cost center of a company, active (its id)
+  function center_of(p_company_id number, p_code varchar2) return number is
+    v gl_cost_center%rowtype;
+  begin
+    select * into v from gl_cost_center where company_id = p_company_id and code = upper(trim(p_code));
+    if v.active <> 'Y' then
+      fail(35, 'Το κέντρο κόστους ' || v.code || ' είναι ανενεργό');
+    end if;
+    return v.id;
+  exception
+    when no_data_found then
+      fail(35, 'Η εταιρεία δεν έχει κέντρο κόστους ' || upper(trim(p_code)));
+  end;
+
+  procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
+                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
+                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null,
+                     p_vat_code varchar2 default null, p_vat_amount number default null,
+                     p_cost_center varchar2 default null, p_cc_key varchar2 default null) is
+    co number;
+    k number;
+    kind_ varchar2(1);
+    type t_parts is table of number index by pls_integer;
+    centers t_parts;
+    pcts t_parts;
+    i pls_integer;
+    -- (a part of an amount: by its percentage, the first (the largest) the rest)
+    function part(x number, p_dec number default 2) return number is
+      t number := 0;
+    begin
+      if x is null then
+        return null;
+      end if;
+      if i > 1 then
+        return round(x * pcts(i) / 100, p_dec);
+      end if;
+      for j in 2 .. pcts.count loop
+        t := t + round(x * pcts(j) / 100, p_dec);
+      end loop;
+      return x - t;
+    end;
+  begin
+    if trim(p_cost_center) is null and trim(p_cc_key) is null then
+      add_line1(p_entry_id, p_account, p_debit, p_credit, p_descr, p_debit2, p_credit2, p_currency, p_amount_cur, p_rate,
+                p_vat_code, p_vat_amount, null);
+      return;
+    end if;
+    if trim(p_cost_center) is not null and trim(p_cc_key) is not null then
+      fail(39, 'Κέντρο κόστους ή κλειδί κατανομής: ένα από τα δύο');
+    end if;
+    select company_id into co from gl_entry where id = p_entry_id;
+    select max(kind) into kind_ from gl_account where code = trim(p_account);
+    if kind_ is not null and kind_ not in ('X', 'R') then
+      fail(36, 'Κέντρο κόστους μόνο σε λογαριασμό εξόδων ή εσόδων (όχι ' || trim(p_account) || ')');
+    end if;
+    if trim(p_cost_center) is not null then
+      add_line1(p_entry_id, p_account, p_debit, p_credit, p_descr, p_debit2, p_credit2, p_currency, p_amount_cur, p_rate,
+                p_vat_code, p_vat_amount, center_of(co, p_cost_center));
+      return;
+    end if;
+    select max(id) into k from gl_cc_key where company_id = co and code = upper(trim(p_cc_key));
+    if k is null then
+      fail(38, 'Η εταιρεία δεν έχει κλειδί κατανομής ' || upper(trim(p_cc_key)));
+    end if;
+    select p.center_id, p.pct bulk collect into centers, pcts
+    from gl_cc_key_part p join gl_cost_center c on c.id = p.center_id
+    where p.key_id = k order by p.pct desc, c.code;
+    if centers.count = 0 then
+      fail(38, 'Το κλειδί κατανομής ' || upper(trim(p_cc_key)) || ' δεν έχει κέντρα');
+    end if;
+    select count(*) into i from gl_cc_key_part p join gl_cost_center c on c.id = p.center_id
+    where p.key_id = k and c.active <> 'Y';
+    if i > 0 then
+      fail(35, 'Το κλειδί κατανομής ' || upper(trim(p_cc_key)) || ' έχει ανενεργό κέντρο κόστους');
+    end if;
+    for j in 1 .. centers.count loop
+      i := j;
+      -- (a part of nothing (a small amount): none)
+      if nvl(part(p_debit), 0) + nvl(part(p_credit), 0) <> 0 or nvl(part(p_amount_cur, 4), 0) <> 0 then
+        add_line1(p_entry_id, p_account, part(p_debit), part(p_credit), p_descr, part(p_debit2), part(p_credit2),
+                  p_currency, part(p_amount_cur, 4), p_rate, p_vat_code, part(p_vat_amount), centers(j));
+      end if;
+    end loop;
   end;
 
   -- the second currency of an entry: its debits equal to its credits (the rounding of its lines on the largest one
@@ -728,12 +830,13 @@ create or replace package body gl_core as
                      case when p_date is null or p_date = e.entry_date then e.period end, p_user);
     -- (in the second currency as it was: its rate, its amounts)
     update gl_entry set reverses_id = p_id, currency2 = e.currency2, rate2 = e.rate2 where id = id_;
-    for l in (select account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate, vat_code, vat_role
+    for l in (select account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate, vat_code, vat_role,
+                     cost_center_id
               from gl_line where entry_id = p_id order by line_no) loop
       insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2, currency, amount_cur,
-                           rate, vat_code, vat_role)
+                           rate, vat_code, vat_role, cost_center_id)
       select id_, nvl(max(line_no), 0) + 1, l.account_code, l.credit, l.debit, l.descr, l.credit2, l.debit2, l.currency,
-             l.amount_cur, l.rate, l.vat_code, l.vat_role
+             l.amount_cur, l.rate, l.vat_code, l.vat_role, l.cost_center_id
       from gl_line where entry_id = id_;
     end loop;
     post(id_, p_user);
@@ -1666,6 +1769,79 @@ create or replace package body gl_core as
       rollback to post_bank_;
       raise;
   end;
+
+  procedure set_cost_center(p_company_id number, p_code varchar2, p_descr varchar2, p_active varchar2 default 'Y') is
+    code_ varchar2(100) := upper(trim(p_code));
+  begin
+    company_ok(p_company_id);
+    if code_ is null or not regexp_like(code_, '^[A-Z0-9_-]{1,10}$') then
+      fail(34, 'Κωδικός κέντρου κόστους: έως 10 λατινικά γράμματα, ψηφία, _ ή -');
+    end if;
+    if trim(p_descr) is null then
+      fail(34, 'Το κέντρο κόστους θέλει περιγραφή');
+    end if;
+    if nvl(p_active, '-') not in ('Y', 'N') then
+      fail(34, 'Ενεργό: Y ή N');
+    end if;
+    merge into gl_cost_center c
+    using (select p_company_id company_id, code_ code from dual) s on (c.company_id = s.company_id and c.code = s.code)
+    when matched then update set descr = trim(p_descr), active = p_active
+    when not matched then insert (company_id, code, descr, active) values (p_company_id, code_, trim(p_descr), p_active);
+  end;
+
+  procedure set_cc_key(p_company_id number, p_code varchar2, p_descr varchar2, p_parts varchar2) is
+    code_ varchar2(100) := upper(trim(p_code));
+    k number;
+    tot number := 0;
+    cc varchar2(100);
+    pct number;
+    n number;
+  begin
+    company_ok(p_company_id);
+    if code_ is null or not regexp_like(code_, '^[A-Z0-9_-]{1,10}$') then
+      fail(37, 'Κωδικός κλειδιού κατανομής: έως 10 λατινικά γράμματα, ψηφία, _ ή -');
+    end if;
+    select max(id) into k from gl_cc_key where company_id = p_company_id and code = code_;
+    if trim(p_parts) is null then
+      delete from gl_cc_key_part where key_id = k;
+      delete from gl_cc_key where id = k;
+      return;
+    end if;
+    if trim(p_descr) is null then
+      fail(37, 'Το κλειδί κατανομής θέλει περιγραφή');
+    end if;
+    if k is null then
+      insert into gl_cc_key (company_id, code, descr) values (p_company_id, code_, trim(p_descr)) returning id into k;
+    else
+      update gl_cc_key set descr = trim(p_descr) where id = k;
+      delete from gl_cc_key_part where key_id = k;
+    end if;
+    for x in (select trim(regexp_substr(p_parts, '[^;]+', 1, level)) part from dual
+              connect by level <= regexp_count(p_parts, '[^;]+')) loop
+      if x.part is not null then
+        if not regexp_like(x.part, '^[A-Za-z0-9_-]+ *= *[0-9]+([.,][0-9]+)?$') then
+          fail(37, 'Κλειδί κατανομής: κέντρο=ποσοστό;κέντρο=ποσοστό (όχι «' || x.part || '»)');
+        end if;
+        cc := trim(regexp_substr(x.part, '^[^=]+'));
+        pct := to_number(replace(trim(regexp_substr(x.part, '[^=]+$')), ',', '.'), '9999D9999',
+                         'NLS_NUMERIC_CHARACTERS=''.,''');
+        if pct <= 0 or pct > 100 then
+          fail(37, 'Κλειδί κατανομής: ποσοστό πάνω από 0 και έως 100 (' || x.part || ')');
+        end if;
+        n := center_of(p_company_id, cc);
+        select count(*) into tot from gl_cc_key_part where key_id = k and center_id = n;
+        if tot > 0 then
+          fail(37, 'Κλειδί κατανομής: το κέντρο ' || upper(cc) || ' δύο φορές');
+        end if;
+        insert into gl_cc_key_part (key_id, center_id, pct) values (k, n, pct);
+      end if;
+    end loop;
+    select nvl(sum(pct), 0) into tot from gl_cc_key_part where key_id = k;
+    if tot <> 100 then
+      fail(37, 'Κλειδί κατανομής: τα ποσοστά κάνουν ' || to_char(tot, 'FM990D0999', 'NLS_NUMERIC_CHARACTERS='',.''')
+               || ', όχι 100');
+    end if;
+  end;
 end gl_core;
 /
 
@@ -1700,6 +1876,19 @@ from gl_period p
 group by p.company_id, p.year;
 
 -- what is wrong (none: all is right)
+-- the posted lines of the expenses and the revenues (kinds X R) with their cost center (none: null): an expense its
+-- amount debit - credit, a revenue credit - debit
+create or replace view gl_cc_v as
+select e.company_id, e.year, e.period, e.entry_date, e.id entry_id, e.journal_code, e.no, e.descr entry_descr,
+       l.line_no, l.account_code, a.descr account_descr, a.kind, l.debit, l.credit, l.descr,
+       case a.kind when 'X' then l.debit - l.credit else l.credit - l.debit end amount,
+       c.id center_id, c.code center_code, c.descr center_descr
+from gl_line l
+join gl_entry e on e.id = l.entry_id
+join gl_account a on a.code = l.account_code
+left join gl_cost_center c on c.id = l.cost_center_id
+where e.status = 'P' and a.kind in ('X', 'R');
+
 create or replace view gl_check as
 select 'BALANCE' what, to_char(e.id) ref, 'debits ' || nvl(sum(l.debit), 0) || ', credits ' || nvl(sum(l.credit), 0)
        || ', lines ' || count(l.id) detail
@@ -1725,6 +1914,12 @@ from gl_line l
 where l.vat_role = 'V'
   and not exists (select 1 from gl_line b where b.entry_id = l.entry_id and b.line_no = l.line_no - 1
                                           and b.vat_role = 'B' and b.vat_code = l.vat_code)
+union all
+select 'CC', l.entry_id || '/' || l.line_no, 'the cost center ' || c.code || ' of another company, or not on an '
+       || 'expense or a revenue (' || l.account_code || ')'
+from gl_line l join gl_entry e on e.id = l.entry_id join gl_cost_center c on c.id = l.cost_center_id
+join gl_account a on a.code = l.account_code
+where c.company_id <> e.company_id or a.kind not in ('X', 'R')
 union all
 select 'PARENT', a.code, 'its parent ' || a.parent_code || ', the code says ' || nvl(gl_core.parent_of(a.code), '-')
 from gl_account a

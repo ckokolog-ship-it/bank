@@ -78,12 +78,23 @@ import java.util.Map;
  *                                                 none: of all; gl_code none: taken away) (M)
  *   POST /api/ledger/bank/post {company_id, to, post}   the movements up to the day into the books
  *                                                 (gl_core.post_bank; post false: drafts) (M)
+ *   GET  /api/ledger/cost-centers?company=        its cost centers and its keys of allocation (parts CODE=PCT;...)
+ *   POST /api/ledger/cost-centers {company_id, code, descr, active}   a center new or changed (M)
+ *   POST /api/ledger/cost-centers/keys {company_id, code, descr, parts}   a key new or changed ("ADM=50;SAL=50";
+ *                                                 parts none: taken away) (M)
+ *   GET  /api/ledger/cost-centers/trial?company=&year=&from=1&to=12&center=   the results by center: each
+ *                                                 account of an expense or a revenue its sums (center: an id, or
+ *                                                 none for the lines without one; blank: all)
+ *   GET  /api/ledger/cost-centers/lines?company=&year=&from=&to=&center=&account=   the card of a center
  *   GET  /api/ledger/reports                      where the reports of the ledger open (GL_BALANCE, GL_TRIAL,
  *                                                 GL_DAYBOOK, GL_LEDGER of the Reports Server): the rwservlet of
  *                                                 bk_setting REPORTS_URL and its format (none: not set)
  *
  * A line in a foreign currency (lines: {currency, amount_cur, rate}): in the books in € (its debit or credit; none:
  * the amount / the rate, its side by the sign); the realized exchange differences written by themselves.
+ *
+ * A line of an expense or a revenue with its cost center (lines: {cost_center}: a code of the company) or split by a
+ * key of allocation (lines: {cc_key}: one line a center); seen again: cost_center of each line.
  *
  * A line with a code of the VAT (lines: {vat_code, vat_amount}): its net value; its VAT by itself on the next line
  * (on the account of the code, the same side; vat_amount none: the value x the rate). Seen again: their vat_code, and
@@ -374,6 +385,31 @@ final class Ledger {
                     return bank(c, company, to, made);
                 }
             }
+            case "cost-centers" -> {
+                if (get && p.length == 2) {
+                    return costCenters(c, Http.id(q.getOrDefault("company", "")));
+                }
+                if (get && p.length == 3 && "trial".equals(p[2])) {
+                    return ccTrial(c, q);
+                }
+                if (get && p.length == 3 && "lines".equals(p[2])) {
+                    return ccLines(c, q);
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    Db.exec(c, "begin gl_core.set_cost_center(?, ?, ?, nvl(?, 'Y')); end;", company,
+                            Http.text(in, "code", true), Http.text(in, "descr", true), Http.text(in, "active", false));
+                    return costCenters(c, company);
+                }
+                if (!get && p.length == 3 && "keys".equals(p[2])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    Db.exec(c, "begin gl_core.set_cc_key(?, ?, ?, ?); end;", company, Http.text(in, "code", true),
+                            Http.text(in, "descr", false), Http.text(in, "parts", false));
+                    return costCenters(c, company);
+                }
+            }
             case "check" -> {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select what, ref, detail from gl_check order by what, ref");
@@ -527,15 +563,17 @@ final class Ledger {
         }
         if (!(v instanceof List<?> l) || l.stream().anyMatch(x -> !(x instanceof Map))) {
             throw new Http.Fail(400, "bad_lines",
-                    "lines: a list of {account, debit, credit, descr, currency, amount_cur, rate, vat_code, vat_amount}");
+                    "lines: a list of {account, debit, credit, descr, currency, amount_cur, rate, vat_code, vat_amount, "
+                    + "cost_center, cc_key}");
         }
         for (Map<String, Object> line : (List<Map<String, Object>>) l) {
-            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?); end;", id,
+            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?, ?, ?); end;", id,
                     Http.text(line, "account", true), Http.decimal(line, "debit", BigDecimal.ZERO),
                     Http.decimal(line, "credit", BigDecimal.ZERO), Http.text(line, "descr", false),
                     Http.text(line, "currency", false), Http.decimal(line, "amount_cur", null),
                     Http.decimal(line, "rate", null), Http.text(line, "vat_code", false),
-                    Http.decimal(line, "vat_amount", null));
+                    Http.decimal(line, "vat_amount", null), Http.text(line, "cost_center", false),
+                    Http.text(line, "cc_key", false));
         }
     }
 
@@ -546,8 +584,10 @@ final class Ledger {
         }
         Map<String, Object> r = new LinkedHashMap<>(e);
         r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
-                + "l.descr, l.debit2, l.credit2, l.currency, l.amount_cur, l.rate, l.vat_code, l.vat_role from gl_line l "
-                + "join gl_account a on a.code = l.account_code where l.entry_id = ? "
+                + "l.descr, l.debit2, l.credit2, l.currency, l.amount_cur, l.rate, l.vat_code, l.vat_role, "
+                + "cc.code cost_center, a.kind account_kind from gl_line l "
+                + "join gl_account a on a.code = l.account_code "
+                + "left join gl_cost_center cc on cc.id = l.cost_center_id where l.entry_id = ? "
                 + "order by l.line_no", id));
         return r;
     }
@@ -624,6 +664,72 @@ final class Ledger {
                 + "(select sum(l.debit) from gl_line l where l.entry_id = e.id) amount from gl_entry e "
                 + "where e.company_id = ? and e.source like 'BK:%' order by e.entry_date desc, e.id desc "
                 + "fetch first 50 rows only", company));
+        return r;
+    }
+
+    /** the cost centers of a company (their lines), its keys of allocation (their centers as CODE=PCT;...) */
+    private static Map<String, Object> costCenters(Connection c, long company) throws SQLException {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("centers", Db.rows(c, "select c.id, c.code, c.descr, c.active, "
+                + "(select count(*) from gl_line l where l.cost_center_id = c.id) lines "
+                + "from gl_cost_center c where c.company_id = ? order by c.code", company));
+        r.put("keys", Db.rows(c, "select k.id, k.code, k.descr, "
+                + "listagg(c.code || '=' || rtrim(to_char(p.pct, 'FM990.9999'), '.'), ';') within group (order by p.pct desc, c.code) parts "
+                + "from gl_cc_key k left join gl_cc_key_part p on p.key_id = k.id "
+                + "left join gl_cost_center c on c.id = p.center_id where k.company_id = ? "
+                + "group by k.id, k.code, k.descr order by k.code", company));
+        return r;
+    }
+
+    /** a center of the query: its id, none (blank) all, "none" the lines without one */
+    private static final String CC_OF = "(? is null or (? = 'none' and v.center_id is null) "
+            + "or to_char(v.center_id) = ?)";
+
+    /**
+     * the results by cost center of the periods of a year: each center (and the lines without one), each account of
+     * an expense or a revenue its debits, its credits, its amount (an expense debit - credit, a revenue the other way)
+     */
+    private static Map<String, Object> ccTrial(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 1, 0, 13);
+        int to = Http.number(q, "to", 12, 0, 13);
+        String cc = blank(q.get("center"));
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("center", cc);
+        r.put("rows", Db.rows(c, "select v.center_id, v.center_code, v.center_descr, v.kind, v.account_code, "
+                + "v.account_descr, sum(v.debit) debit, sum(v.credit) credit, sum(v.amount) amount, count(*) lines "
+                + "from gl_cc_v v where v.company_id = ? and v.year = ? and v.period between ? and ? and " + CC_OF
+                + " group by v.center_id, v.center_code, v.center_descr, v.kind, v.account_code, v.account_descr "
+                + "order by v.center_code nulls last, decode(v.kind, 'R', 1, 2), "
+                + "nlssort(v.account_code, 'NLS_SORT=BINARY')", company, year, from, to, cc, cc, cc));
+        return r;
+    }
+
+    /** the lines of a cost center (none: "none") on an account (none: all) in the periods of a year */
+    private static Map<String, Object> ccLines(Connection c, Map<String, String> q) throws SQLException {
+        long company = Http.id(q.getOrDefault("company", ""));
+        int year = Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100);
+        int from = Http.number(q, "from", 1, 0, 13);
+        int to = Http.number(q, "to", 12, 0, 13);
+        String cc = blank(q.get("center"));
+        String acc = blank(q.get("account"));
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("center", cc);
+        r.put("account", acc);
+        r.put("lines", Db.rows(c, "select v.entry_id, v.journal_code, v.no, v.entry_date, v.period, v.entry_descr, "
+                + "v.line_no, v.account_code, v.account_descr, v.kind, v.debit, v.credit, v.amount, v.descr, "
+                + "v.center_code from gl_cc_v v where v.company_id = ? and v.year = ? and v.period between ? and ? "
+                + "and " + CC_OF + " and (? is null or v.account_code = ?) "
+                + "order by v.entry_date, v.journal_code, v.no, v.line_no fetch first " + MAX_LINES + " rows only",
+                company, year, from, to, cc, cc, cc, acc, acc));
         return r;
     }
 
