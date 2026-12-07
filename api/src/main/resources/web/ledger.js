@@ -190,6 +190,7 @@ const MENU = [
   { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['daybook', 'Ημερολόγιο'], ['trial', 'Ισοζύγιο'],
     ['card', 'Καθολικό - καρτέλα'], ['balance', 'Ισολογισμός'], ['results', 'Αποτελέσματα χρήσης'],
     ['fx', 'Συναλλαγματικές διαφορές'], ['vat', 'ΦΠΑ'], ['check', 'Έλεγχος']] },
+  { key: 'bank', title: '🏦 Τράπεζα', items: [['bank', 'Κινήσεις λογαριασμών'], ['bmap', 'Αντιστοίχιση κινήσεων']] },
   { key: 'payroll', title: '💼 Μισθοδοσία', items: [['payroll', 'Λογιστικοποίηση'], ['pmap', 'Αντιστοίχιση στοιχείων']] },
   { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
     ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια'], ['vatcodes', 'Κωδικοί ΦΠΑ']] }];
@@ -240,7 +241,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, fx, vat, vatcodes, payroll, pmap, check }[page] || entries;
+    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, fx, vat, vatcodes, bank, bmap, payroll, pmap, check }[page] || entries;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -1041,6 +1042,131 @@ async function vatcodes() {
         td(v.side === 'S' ? 'Πωλήσεις' : 'Αγορές - δαπάνες'), tdn(Number(v.rate).toLocaleString('el-GR') + '%'),
         td(v.account_code ? [h('span', { class: 'mono' }, v.account_code), ' ', h('span', { class: 'muted' }, v.account_descr || '')] : '—'),
         td(v.active === 'Y' ? 'Ναι' : 'Όχι'), tdn(v.lines))))), edit);
+}
+
+// ---------------------------------------------------------------------------------------------
+// the bank into the books: the accounts of the bank of the company, their movements not yet in the books (each entry
+// of the bank an entry BNK), the account against each kind of movement
+const BANK_OP = { DEP: 'Κατάθεση μετρητών', WDR: 'Ανάληψη μετρητών', TRI: 'Μεταφορά προς τον λογαριασμό', TRO: 'Μεταφορά από τον λογαριασμό',
+  INC: 'Εισερχόμενο έμβασμα', OUT: 'Εξερχόμενο έμβασμα', PUR: 'Αγορά με κάρτα', FEE: 'Προμήθεια τράπεζας', INT: 'Πιστωτικοί τόκοι',
+  TAX: 'Φόρος τόκων', IEX: 'Χρεωστικοί τόκοι' };
+const PRODUCT = { CUR: 'Όψεως', SAV: 'Ταμιευτηρίου' };
+
+async function bank() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S.bank = S.bank || {};
+  const [r, accs] = await Promise.all([gl('bank?' + qs({ company: C.c.id, to: F.to })), gl('accounts')]);
+  const mgr = can('MANAGER');
+  const list = h('datalist', { id: 'acc-bank' }, accs.filter((a) => a.postable === 'Y' && a.code.startsWith('38')).map((a) => h('option', { value: a.code }, a.code + ' · ' + a.descr)));
+  const edit = h('div');
+  function editor(a) {
+    const iban = h('input', { name: 'iban', value: a ? a.iban : '', class: 'mono', required: true, readonly: a && a.gl_code ? true : null, size: 30 });
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, a && a.gl_code ? 'Λογαριασμός ' + a.iban : 'Νέος λογαριασμός τράπεζας'),
+      form([field('IBAN', iban),
+        field('Λογαριασμός λογιστικής', h('input', { name: 'gl_code', value: a ? a.gl_code || '38.03.00' : '38.03.00', list: 'acc-bank', class: 'mono', required: true, size: 10 })),
+        field('Κινήσεις από (κενό: αρχή της πρώτης χρήσης)', h('input', { type: 'date', name: 'from_date', value: a && a.from_date ? a.from_date.slice(0, 10) : '' })),
+        field('Ενεργός', sel('active', { Y: 'Ναι', N: 'Όχι' }, a && a.active ? a.active : 'Y'))],
+      async (f) => {
+        await gl('bank/accounts', Object.assign({ company_id: C.c.id }, values(f)));
+        toast('Αποθηκεύτηκε');
+        route();
+      }),
+      a && a.gl_code ? h('div', { class: 'actions' }, btn('Αφαίρεση', 'danger', async () => {
+        if (!confirm('Αφαίρεση του ' + a.iban + '; (τα άρθρα που έγιναν μένουν)')) return;
+        await gl('bank/accounts', { company_id: C.c.id, account_id: a.account_id, gl_code: null });
+        toast('Αφαιρέθηκε');
+        route();
+      })) : null));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  box.append(list, h('div', { class: 'card' }, h('h2', null, 'Λογαριασμοί τράπεζας · ' + C.c.name),
+    h('p', { class: 'muted' }, 'Οι λογαριασμοί καταθέσεων της εταιρείας στην τράπεζα και ο λογαριασμός τους στο λογιστικό σχέδιο. '
+      + 'Κάθε κίνησή τους (από την ημερομηνία έναρξης) γίνεται ένα άρθρο BNK, με αντίθετο λογαριασμό από την αντιστοίχιση κινήσεων. '
+      + 'Οι πληρωμές της μισθοδοσίας δεν μπαίνουν από εδώ (τις γράφει η λογιστικοποίηση της μισθοδοσίας).' + (mgr ? ' Κλικ σε λογαριασμό: αλλαγή.' : '')),
+    mgr ? h('div', { class: 'actions' }, btn('+ Λογαριασμός τράπεζας', 'primary', async () => editor(null))) : null,
+    r.accounts.length ? table(['IBAN', 'Είδος', 'Νόμισμα', '#Υπόλοιπο τράπεζας', 'Λογαριασμός', 'Από', 'Ενεργός'],
+      r.accounts.map((a) => h('tr', { class: mgr ? 'click' : null, onclick: () => mgr && editor(a) }, td(a.iban, 'mono'),
+        td(PRODUCT[a.product_kind] || a.product_kind), td(a.currency), tdn(money(a.balance)),
+        td([h('span', { class: 'mono' }, a.gl_code), ' ', h('span', { class: 'muted' }, a.gl_descr || '')]), td(date(a.from_date)),
+        td(a.active === 'Y' ? 'Ναι' : 'Όχι')))) : h('p', null, 'Κανένας λογαριασμός τράπεζας ακόμη.'),
+    mgr && r.candidates.length ? [h('h3', null, 'Λογαριασμοί που μπορούν να προστεθούν'),
+      h('p', { class: 'muted' }, 'Του εργοδότη της μισθοδοσίας ή πελατών της τράπεζας με τον ΑΦΜ της εταιρείας. Κλικ: προσθήκη.'),
+      table(['IBAN', 'Όνομα', 'Είδος', 'Νόμισμα', '#Υπόλοιπο'],
+        r.candidates.map((a) => h('tr', { class: 'click', onclick: () => editor(a) }, td(a.iban, 'mono'), td(a.name || ''),
+          td(PRODUCT[a.product_kind] || a.product_kind), td(a.currency), tdn(money(a.balance)))))] : null), edit);
+  // the movements not yet in the books
+  const f = form([field('Έως ημερομηνία (κενό: όλες)', h('input', { type: 'date', name: 'to', value: F.to || '' }))],
+    async (x) => { F.to = values(x).to || null; route(); }, 'Εμφάνιση');
+  const missing = r.pending.filter((x) => x.internal === 'N' && !x.contra_code).length;
+  const post = (asDraft) => async () => {
+    if (!confirm((asDraft ? 'Πρόχειρα άρθρα' : 'Καταχώριση') + ' για ' + r.pending_entries + ' κινήσεις της τράπεζας' + (F.to ? ' έως ' + date(F.to) : '') + ';')) return;
+    const x = await gl('bank/post', { company_id: C.c.id, to: F.to || null, post: !asDraft });
+    toast(x.made + (asDraft ? ' πρόχειρα άρθρα' : ' άρθρα καταχωρίστηκαν'));
+    route();
+  };
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Κινήσεις που δεν έχουν λογιστικοποιηθεί'),
+    h('p', null, r.pending_entries ? r.pending_entries + ' κινήσεις της τράπεζας (' + r.pending_lines + ' γραμμές)' + (r.pending_lines > r.pending.length ? ' · φαίνονται οι πρώτες ' + r.pending.length : '') : 'Καμία: όλες οι κινήσεις είναι στα βιβλία.'),
+    h('div', { class: 'noprint' }, f),
+    r.pending.length ? table(['Ημερομηνία', '#Κίνηση', 'Αιτιολογία', 'IBAN', 'Είδος', '#Χρέωση', '#Πίστωση', 'Λογαριασμός', 'Αντίθετος'],
+      r.pending.map((x) => h('tr', null, td(date(x.book_date)), tdn(x.entry_id), td(x.descr || ''), td(x.iban, 'mono'), td(BANK_OP[x.op] || x.op),
+        tdn(money0(x.debit)), tdn(money0(x.credit)), td(x.gl_code, 'mono'),
+        td(x.internal === 'Y' ? h('span', { class: 'muted' }, 'μεταφορά μεταξύ των λογαριασμών της') : x.contra_code ? h('span', { class: 'mono' }, x.contra_code) : h('span', { class: 'error' }, 'χωρίς λογαριασμό'))))) : null,
+    h('p', { class: 'muted' }, 'Όπως τα βλέπει η εταιρεία: χρέωση ο λογαριασμός της τράπεζας όταν μπαίνουν χρήματα, πίστωση όταν βγαίνουν. '
+      + 'Ποσά σε ευρώ (λογαριασμός σε ξένο νόμισμα: με το ποσό του νομίσματος στη γραμμή). Μεταφορά μεταξύ δύο λογαριασμών της: μόνο αυτοί, η διαφορά ισοτιμίας στο 81. '
+      + 'Ένα άρθρο ανά κίνηση· ξανά μόνο αν αντιλογιστεί.'),
+    missing ? h('p', { class: 'error' }, missing + ' γραμμές χωρίς αντίθετο λογαριασμό: ', h('a', { href: '#/bmap' }, 'Αντιστοίχιση κινήσεων'), '.') : null,
+    mgr && r.pending_entries ? h('div', { class: 'actions noprint' }, btn('✓ Καταχώριση (' + r.pending_entries + ')', 'primary', post(false)),
+      btn('Πρόχειρα άρθρα', null, post(true))) : null));
+  box.append(h('div', { class: 'card' }, h('h3', null, 'Τελευταία άρθρα από την τράπεζα'),
+    r.entries.length ? table(['Ημερομηνία', 'Άρθρο', 'Αιτιολογία', '#Ποσό', 'Κατάσταση'],
+      r.entries.map((x) => h('tr', null, td(date(x.entry_date)), td(entryLink(x.id, x.no ? x.journal_code + ' / ' + x.no : 'πρόχειρο #' + x.id), 'mono'), td(x.descr),
+        tdn(money(x.amount)), td(x.reversed_by ? h('span', { class: 'muted' }, 'Αντιλογίστηκε') : STATUS[x.status])))) : h('p', { class: 'muted' }, 'Κανένα ακόμη.')));
+  return box;
+}
+
+// the account against each kind of movement of the bank: of all the companies, of this one
+async function bmap() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  const cid = C.c ? C.c.id : 0;
+  const [r, accs] = await Promise.all([gl('bank?company=' + cid), gl('accounts')]);
+  const list = h('datalist', { id: 'acc-post' }, accs.filter((a) => a.postable === 'Y').map((a) => h('option', { value: a.code }, a.code + ' · ' + a.descr)));
+  const name = Object.fromEntries(accs.map((a) => [a.code, a.descr]));
+  const mgr = can('MANAGER');
+  const edit = h('div');
+  function editor(m, own) {
+    if (!mgr || (own && !C.c)) return;
+    const acc = h('input', { value: (own ? m.own_code : m.all_code) || m.gl_code || '', list: 'acc-post', class: 'mono' });
+    const body = (code) => ({ company_id: own ? C.c.id : null, op: m.op, gl_code: code });
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, m.descr + ' (' + m.op + ')'),
+      h('p', { class: 'muted' }, own ? 'Μόνο για την εταιρεία ' + C.c.name + '.' : 'Για όλες τις εταιρείες (όσες δεν έχουν δική τους).'),
+      h('div', { class: 'row' }, field('Αντίθετος λογαριασμός', acc)),
+      h('div', { class: 'actions' },
+        btn('Αποθήκευση', 'primary', async () => {
+          await gl('bank/map', body(acc.value.trim()));
+          toast('Αποθηκεύτηκε');
+          route();
+        }),
+        (own ? m.own_code : m.all_code) ? btn(own ? 'Χωρίς δική της' : 'Αφαίρεση', 'danger', async () => {
+          await gl('bank/map', body(null));
+          toast('Αφαιρέθηκε');
+          route();
+        }) : null)));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  const acc = (code) => code ? [h('span', { class: 'mono' }, code), ' ', h('span', { class: 'muted' }, name[code] || '')] : h('span', { class: 'error' }, 'κανένας');
+  box.append(list, h('div', { class: 'card' }, h('h2', null, 'Αντιστοίχιση κινήσεων τράπεζας'),
+    h('p', { class: 'muted' }, 'Ο αντίθετος λογαριασμός κάθε είδους κίνησης ενός λογαριασμού της τράπεζας. Ισχύει της εταιρείας, αλλιώς για όλες. '
+      + 'Ένα πρόχειρο άρθρο αλλάζει πριν την καταχώριση (π.χ. μια μεταφορά προς συγκεκριμένο προμηθευτή).' + (mgr ? ' Κλικ στη στήλη «Όλες» ή «Της εταιρείας»: αλλαγή.' : '')),
+    table(['Κίνηση', 'Όλες οι εταιρείες', C.c ? 'Της εταιρείας' : '', 'Ισχύει'],
+      r.map.map((m) => h('tr', null, td([h('span', { class: 'mono' }, m.op), ' ', m.descr]),
+        h('td', { class: mgr ? 'click' : null, onclick: () => editor(m, false) }, m.all_code ? h('span', { class: 'mono' }, m.all_code) : h('span', { class: 'muted' }, '—')),
+        h('td', { class: mgr && C.c ? 'click' : null, onclick: () => editor(m, true) }, C.c ? (m.own_code ? h('span', { class: 'mono' }, m.own_code) : h('span', { class: 'muted' }, '—')) : ''),
+        td(acc(m.gl_code)))))));
+  box.append(edit);
+  return box;
 }
 
 // ---------------------------------------------------------------------------------------------

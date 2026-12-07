@@ -135,7 +135,7 @@ def test_the_rest_of_the_ledger():
                  'gl_core.vat_settled', 'l.vat_code, l.vat_role', 'Http.text(line, "vat_code", false)'):
         assert call in j, call
     # what writes: MANAGER, each one
-    assert j.count('need(u);') == 20
+    assert j.count('need(u);') == 23
 
 
 def test_the_pages_of_the_ledger():
@@ -775,4 +775,112 @@ def test_db_the_vat_settled(cur, books):
     assert v[0][0] == 'H' and ('A', 'T24', 1000, 240) in v and v[-1] == ('T', None, None, 240)
     assert 'έως την περίοδο 2' in cur.callfunc('gl_report.period', str, ['V', books, 2026, 1, 1])
     assert cur.callfunc('gl_report.label', str, ['N3', 'V', books, 2026]) == 'ΦΠΑ'
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_the_bank_into_the_books():
+    """its tables (before the chart, the companies and the accounts of the bank they read: dropped first), its map of
+    the base (each kind of movement on an account of the chart), its package, its REST, its pages, its demo"""
+    t = read('GL_TABLES.sql')
+    assert 'create table if not exists gl_bank (' in t and 'create table if not exists gl_bank_map (' in t
+    assert 'constraint gl_bank_account_fk references bk_account' in t
+    assert "check (op in ('DEP', 'WDR', 'TRI', 'TRO', 'INC', 'OUT', 'PUR', 'FEE', 'INT', 'TAX', 'IEX'))" in t
+    u = read('UNINSTALL.sql')
+    for x in ('gl_bank_map', 'gl_bank'):
+        assert u.index('drop table if exists %s purge;' % x) < u.index('gl_account purge') < u.index('bk_account purge')
+    m = dict(re.findall(r"select '([A-Z]{3})'(?: op)?, '([0-9.]+)'(?: acc)? from dual", read('GL_BASE.sql')))
+    assert set(m) == {'DEP', 'WDR', 'TRI', 'TRO', 'INC', 'OUT', 'PUR', 'FEE', 'INT', 'TAX', 'IEX'}
+    chart = {r[0] for r in base_accounts()}
+    assert all(a in chart for a in m.values()), m
+    assert m['DEP'] == m['WDR'] == '38.00.00' and m['INT'] == '76.03.00' and m['TAX'] == '33.13.00'
+    c = read('GL_CORE.sql')
+    for f in ('procedure set_bank(', 'procedure set_bank_map(', 'function bank_account(', 'function bank_pending(',
+              'function post_bank('):
+        assert c.count(f) == 2, f
+    body = c[c.index('package body'):]
+    # (one entry BNK a movement, again only when reversed; not the payments of the payroll; all or none)
+    assert "next_source(p_company_id, 'BK:' || r.entry_id)" in body and "re.entry_id in (x.id, o.id)" in body
+    assert 'rollback to post_bank_;' in body and "'81.02.00', 0, fx" in body and "'81.00.00', -fx, 0" in body
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    for call in ('case "bank" -> {', 'gl_core.set_bank(', 'gl_core.set_bank_map(', 'gl_core.post_bank(',
+                 'table(gl_core.bank_pending(?, ?))', 'gl_core.bank_account(?, k.op)'):
+        assert call in j, call
+    js = src('resources', 'web', 'ledger.js')
+    for call in ("['bank', 'Κινήσεις λογαριασμών']", "['bmap', 'Αντιστοίχιση κινήσεων']", "gl('bank?",
+                 "gl('bank/accounts', ", "gl('bank/map', ", "gl('bank/post', {", 'bank, bmap,'):
+        assert call in js, call
+    d = read('GL_DEMO.sql')
+    assert "gl_core.set_bank(fxp, co, '38.03.00');" in d and "gl_core.post_bank(co, to_date(n || '-12-31'" in d
+
+
+def test_db_the_bank_into_the_books(cur, books):
+    """two accounts of the bank of a company: each movement an entry BNK, once (again when reversed, a draft too); a
+    transfer between them only on them; the books as the bank; the map of the company before that of all; refused"""
+    x = cur.execute(
+        "select t.entry_id, t.account_id, i.account_id from bk_line t join bk_line i on i.entry_id = t.entry_id "
+        "join bk_entry e on e.id = t.entry_id "
+        "join bk_account a on a.id = t.account_id join bk_product pa on pa.id = a.product_id "
+        "join bk_account b on b.id = i.account_id join bk_product pb on pb.id = b.product_id "
+        "where e.kind = 'TRF' and t.op = 'TRO' and i.op = 'TRI' and t.account_id <> i.account_id "
+        "and pa.kind in ('CUR', 'SAV') and pb.kind in ('CUR', 'SAV') and a.currency = 'EUR' and b.currency = 'EUR' "
+        "and t.debit = i.credit "
+        "and not exists (select 1 from gl_bank g where g.account_id in (a.id, b.id)) "
+        "and not exists (select 1 from py_employer p where p.account_id in (a.id, b.id)) "
+        "order by t.entry_id fetch first 1 rows only").fetchone()
+    if not x:
+        pytest.skip('no transfer between two accounts of deposits in € (the demo of the bank)')
+    trf, a1, a2 = x
+    # (each year of their movements open)
+    for (y,) in cur.execute('select distinct extract(year from e.book_date) from bk_line l join bk_entry e '
+                            'on e.id = l.entry_id where l.account_id in (:1, :2)', [a1, a2]).fetchall():
+        if y != 2026:
+            cur.callproc('gl_core.open_year', [books, y])
+    day0 = datetime.date(2000, 1, 1)
+    cur.callproc('gl_core.set_bank', [a1, books, '38.03.00', day0, 'Y'])
+    cur.callproc('gl_core.set_bank', [a2, books, '38.03.00', day0, 'Y'])
+    pend = cur.execute('select entry_id, op, internal, contra_code from table(gl_core.bank_pending(:1))',
+                       [books]).fetchall()
+    assert pend and {(p[1], p[2], p[3]) for p in pend if p[0] == trf} == {('TRO', 'Y', None), ('TRI', 'Y', None)}
+    assert all(p[3] for p in pend if p[2] == 'N')
+    made = cur.callfunc('gl_core.post_bank', int, [books, None, 'Y', 'test'])
+    assert made == len({p[0] for p in pend})
+    assert cur.callfunc('gl_core.post_bank', int, [books, None, 'Y', 'test']) == 0
+    assert cur.execute('select count(*) from table(gl_core.bank_pending(:1))', [books]).fetchone() == (0,)
+    # the books as the bank: 38.03.00 the money of the two accounts (their credits - their debits)
+    bank = cur.execute('select sum(nvl(base_credit, credit) - nvl(base_debit, debit)) from bk_line '
+                       'where account_id in (:1, :2)', [a1, a2]).fetchone()[0]
+    gl = cur.execute("select sum(l.debit - l.credit) from gl_line l join gl_entry e on e.id = l.entry_id "
+                     "where e.company_id = :1 and l.account_code = '38.03.00'", [books]).fetchone()[0]
+    assert gl == bank
+    # the transfer between them: only on them
+    e = cur.callfunc('gl_core.source_entry', int, [books, 'BK:%d' % trf])
+    assert {r[0] for r in cur.execute('select account_code from gl_line where entry_id = :1', [e])} == {'38.03.00'}
+    assert cur.execute('select journal_code, status from gl_entry where id = :1', [e]).fetchone() == ('BNK', 'P')
+    # reversed in the books: again, here a draft (BK:<entry>#2); a draft: not again
+    cur.callfunc('gl_core.reverse', int, [e, None, 'test'])
+    assert cur.execute('select count(distinct entry_id) from table(gl_core.bank_pending(:1))', [books]).fetchone() == (1,)
+    assert cur.callfunc('gl_core.post_bank', int, [books, None, 'N', 'test']) == 1
+    assert cur.execute("select status from gl_entry where company_id = :1 and source = :2",
+                       [books, 'BK:%d#2' % trf]).fetchone() == ('D',)
+    assert cur.callfunc('gl_core.post_bank', int, [books, None, 'Y', 'test']) == 0
+    # the map: of the company before that of all
+    cur.callproc('gl_core.set_bank_map', [books, 'FEE', '64.98.00'])
+    assert cur.callfunc('gl_core.bank_account', str, [books, 'FEE']) == '64.98.00'
+    assert cur.callfunc('gl_core.bank_account', str, [None, 'FEE']) == '65.98.00'
+    cur.callproc('gl_core.set_bank_map', [books, 'FEE', None])
+    assert cur.callfunc('gl_core.bank_account', str, [books, 'FEE']) == '65.98.00'
+    # refused
+    loan = cur.execute("select a.id from bk_account a join bk_product p on p.id = a.product_id where p.kind not in "
+                       "('CUR', 'SAV') fetch first 1 rows only").fetchone()
+    if loan:
+        fails(cur, 'GL-423', 'gl_core.set_bank', loan[0], books, '38.03.00', day0, 'Y')
+    fails(cur, 'GL-424', 'gl_core.set_bank', a1, books, '38.03', day0, 'Y')
+    fails(cur, 'GL-425', 'gl_core.set_bank_map', books, 'XXX', '65.98.00')
+    fails(cur, 'GL-426', 'gl_core.set_bank_map', books, 'FEE', '65.98')
+    fails(cur, 'GL-428', 'gl_core.post_bank', books, None, 'X', 'test', fn=int)
+    other = cur.callfunc('gl_core.new_company', int, ['Χωρίς χρήση', None, None])
+    fails(cur, 'GL-429', 'gl_core.set_bank', a1, other, '38.03.00', None, 'Y')
+    # the payments of the payroll: never from the bank (post_payroll writes them)
+    assert cur.execute("select count(*) from gl_entry g join py_run_emp r on g.source = 'BK:' || r.entry_id").fetchone() \
+        == (0,)
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
