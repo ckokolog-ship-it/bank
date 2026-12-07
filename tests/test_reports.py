@@ -452,8 +452,13 @@ def test_the_voucher_of_an_entry(db):
     assert vtext(db, 'WORDS_EUR', e).startswith('ΠΟΣΟ ΟΛΟΓΡΑΦΩΣ ΕΥΡΩ   : ')
     # the lines of the head: text of a fixed width (Courier), the headings at the places of the fields
     assert vtext(db, 'LINE6', e).startswith('Test παραστατικό')
-    l8 = vtext(db, 'LINE8', e)
-    assert len(l8) == 97 and l8.endswith('ΠΙΣΤΩΣΗ')
+    # (each line of the head at most 80 letters, its headings whole: cut at 80, the last one was lost)
+    for i in range(9):
+        assert len(vtext(db, 'LINE%d' % i, e) or '') <= (160 if i == 6 else 80), i
+    l7, l8 = vtext(db, 'LINE7', e), vtext(db, 'LINE8', e)
+    assert len(l7) == 80 and l7.endswith(' ΕΥΡΩ')
+    assert len(l8) == 80 and l8.endswith(' ΠΙΣΤΩΣΗ') and l8.split() == [
+        'ΠΕΡΙΓΡΑΦΗ', 'ΝΟΜ.', 'ΧΡΕΩΣΗ', 'ΠΙΣΤΩΣΗ', 'ΧΡΕΩΣΗ', 'ΠΙΣΤΩΣΗ']
     # a withdrawal: an ΕΝΤΑΛΜΑ ΠΛΗΡΩΜΗΣ, and «ΕΛΑΒΑ ΤΟ ΠΑΡΑΠΑΝΩ ΠΟΣΟ»
     w = db.fn('withdraw', int, a, 10, 'Test ανάληψη')
     db.conn.commit()
