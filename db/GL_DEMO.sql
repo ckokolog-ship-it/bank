@@ -1,8 +1,9 @@
 -- GL_DEMO.sql -- books to try (GL_*): a trading company with entries at random in the year of the open day of the
--- bank, from 1/1 up to it -- its opening, invoices of sales (goods and services, ΦΠΑ 24%) and of purchases and
--- expenses, receipts from customers, payments to suppliers, rent, electricity, telephone, fees of the bank, cash;
--- some drafts in its last month and one reversal. Then each employer of the payroll gets a company (if it has
--- none), its year opened, its paid runs into its books. All through GL_CORE (its rules as always), GL_CHECK after.
+-- bank, from 1/1 up to it -- its opening, invoices of sales (goods and services, ΦΠΑ 24%: each its code of the VAT,
+-- the VAT by itself) and of purchases and expenses, receipts from customers, payments to suppliers, rent,
+-- electricity, telephone, fees of the bank, cash; some drafts in its last month and one reversal; the VAT of each
+-- month before the last settled and paid. Then each employer of the payroll gets a company (if it has none), its
+-- year opened, its paid runs into its books. All through GL_CORE (its rules as always), GL_CHECK after.
 -- Its purchases from abroad in USD and its sales abroad in GBP, at the rates of the bank, most of them paid later at
 -- the rate of that day (the exchange differences by themselves); its second currency none (that of a company, not
 -- used: taken away, if the demo of before set it). Names and numbers made up. Again: the company of the demo is not
@@ -60,6 +61,21 @@ declare
       drafts := drafts + 1;
     end if;
   end;
+  -- an invoice: its net value on p_acc with a code of the VAT (its VAT by itself), the partner p_partner the total;
+  -- of a sale (S) the partner debited, of a purchase (P) credited
+  procedure invoice_(p_journal varchar2, p_day date, p_descr varchar2, p_partner varchar2, p_acc varchar2,
+                     p_net number, p_code varchar2) is
+    tot number;
+    sale boolean := p_code like 'S%';
+  begin
+    e := gl_core.new_entry(co, p_journal, p_day, p_descr, null, 'demo');
+    gl_core.add_line(e, p_acc, case when sale then 0 else p_net end, case when sale then p_net else 0 end,
+                     p_vat_code => p_code);
+    select sum(debit + credit) into tot from gl_line where entry_id = e;
+    gl_core.add_line(e, p_partner, case when sale then tot else 0 end, case when sale then 0 else tot end);
+    gl_core.post(e, 'demo');
+    made := made + 1;
+  end;
   function t(v number) return varchar2 is
   begin
     return to_char(v, 'FM999999990D00', 'NLS_NUMERIC_CHARACTERS=''.,''');
@@ -99,21 +115,19 @@ begin
       -- sales on credit: goods or services, ΦΠΑ 24%
       for k in 1 .. trunc(dbms_random.value(6, 11)) loop
         net := amount(150, 4200);
-        vat := round(net * 0.24, 2);
         if dbms_random.value < 0.6 then
-          entry_('SAL', a_day(m), 'Τιμολόγιο πώλησης εμπορευμάτων · ' || pick(customers), sys.odcivarchar2list(
-            '30.00.00', t(net + vat), '0', '70.00.00', '0', t(net), '54.00.70', '0', t(vat)));
+          invoice_('SAL', a_day(m), 'Τιμολόγιο πώλησης εμπορευμάτων · ' || pick(customers), '30.00.00', '70.00.00',
+                   net, 'S24');
         else
-          entry_('SAL', a_day(m), 'Τιμολόγιο παροχής υπηρεσιών · ' || pick(customers), sys.odcivarchar2list(
-            '30.00.00', t(net + vat), '0', '73.00.00', '0', t(net), '54.00.70', '0', t(vat)));
+          invoice_('SAL', a_day(m), 'Τιμολόγιο παροχής υπηρεσιών · ' || pick(customers), '30.00.00', '73.00.00',
+                   net, 'S24');
         end if;
       end loop;
       -- retail sales in cash, then the cash into the bank
       net := amount(300, 1500);
       vat := round(net * 0.24, 2);
       day_ := a_day(m);
-      entry_('SAL', day_, 'Λιανικές πωλήσεις μετρητοίς', sys.odcivarchar2list(
-        '38.00.00', t(net + vat), '0', '70.01', '0', t(net), '54.00.70', '0', t(vat)));
+      invoice_('SAL', day_, 'Λιανικές πωλήσεις μετρητοίς', '38.00.00', '70.01', net, 'S24');
       entry_('BNK', least(day_ + 1, d), 'Κατάθεση μετρητών στην τράπεζα', sys.odcivarchar2list(
         '38.03.00', t(net + vat), '0', '38.00.00', '0', t(net + vat)));
       -- receipts from customers
@@ -125,28 +139,22 @@ begin
       -- purchases of goods on credit
       for k in 1 .. trunc(dbms_random.value(3, 6)) loop
         net := amount(500, 3500);
-        vat := round(net * 0.24, 2);
-        entry_('PUR', a_day(m), 'Τιμολόγιο αγοράς εμπορευμάτων · ' || pick(suppliers), sys.odcivarchar2list(
-          '20.01', t(net), '0', '54.00.29', t(vat), '0', '50.00.00', '0', t(net + vat)));
+        invoice_('PUR', a_day(m), 'Τιμολόγιο αγοράς εμπορευμάτων · ' || pick(suppliers), '50.00.00', '20.01', net, 'P24');
       end loop;
       -- the expenses of the month
       entry_('PUR', least(to_date(y || '-' || m || '-05', 'YYYY-MM-DD'), d), 'Ενοίκιο καταστήματος ' || lpad(m, 2, '0') || '/' || y,
         sys.odcivarchar2list('62.04.00', '1200.00', '0', '38.03.00', '0', '1200.00'));
       net := amount(180, 420);
-      entry_('PUR', a_day(m), 'Λογαριασμός ρεύματος', sys.odcivarchar2list(
-        '62.00.00', t(net), '0', '54.00.29', t(round(net * 0.06, 2)), '0', '50.00.00', '0', t(net + round(net * 0.06, 2))));
+      invoice_('PUR', a_day(m), 'Λογαριασμός ρεύματος', '50.00.00', '62.00.00', net, 'P6');
       net := amount(60, 140);
-      entry_('PUR', a_day(m), 'Λογαριασμός τηλεφώνου - internet', sys.odcivarchar2list(
-        '62.03.00', t(net), '0', '54.00.29', t(round(net * 0.24, 2)), '0', '38.03.00', '0', t(net + round(net * 0.24, 2))));
+      invoice_('PUR', a_day(m), 'Λογαριασμός τηλεφώνου - internet', '38.03.00', '62.03.00', net, 'P24');
       if dbms_random.value < 0.6 then
         net := amount(40, 260);
-        entry_('PUR', a_day(m), 'Γραφική ύλη', sys.odcivarchar2list(
-          '64.07.00', t(net), '0', '54.00.29', t(round(net * 0.24, 2)), '0', '38.00.00', '0', t(net + round(net * 0.24, 2))));
+        invoice_('PUR', a_day(m), 'Γραφική ύλη', '38.00.00', '64.07.00', net, 'P24');
       end if;
       if dbms_random.value < 0.4 then
         net := amount(300, 1200);
-        entry_('PUR', a_day(m), 'Αμοιβή λογιστή', sys.odcivarchar2list(
-          '61.00.00', t(net), '0', '54.00.29', t(round(net * 0.24, 2)), '0', '50.00.00', '0', t(net + round(net * 0.24, 2))));
+        invoice_('PUR', a_day(m), 'Αμοιβή λογιστή', '50.00.00', '61.00.00', net, 'P24');
       end if;
       -- payments to suppliers, fees of the bank
       for k in 1 .. trunc(dbms_random.value(2, 5)) loop
@@ -159,11 +167,12 @@ begin
         sys.odcivarchar2list('65.98.00', t(net), '0', '38.03.00', '0', t(net)));
     end loop;
     -- in the last month: two drafts (not in the trial balance), and an entry reversed
-    entry_('SAL', d, 'Τιμολόγιο πώλησης (πρόχειρο) · ' || pick(customers), sys.odcivarchar2list(
-      '30.00.00', '620.00', '0', '70.00.00', '0', '500.00', '54.00.70', '0', '120.00'), false);
+    e := gl_core.new_entry(co, 'SAL', d, 'Τιμολόγιο πώλησης (πρόχειρο) · ' || pick(customers), null, 'demo');
+    gl_core.add_line(e, '70.00.00', 0, 500, p_vat_code => 'S24');
+    gl_core.add_line(e, '30.00.00', 620, 0);
+    drafts := drafts + 1;
     entry_('GEN', d, 'Διόρθωση (πρόχειρο)', sys.odcivarchar2list('64.98.00', '35.00', '0', '38.00.00', '0', '35.00'), false);
-    entry_('PUR', d, 'Τιμολόγιο αγοράς σε λάθος λογαριασμό · ' || pick(suppliers), sys.odcivarchar2list(
-      '64.98.00', '800.00', '0', '54.00.29', '192.00', '0', '50.00.00', '0', '992.00'));
+    invoice_('PUR', d, 'Τιμολόγιο αγοράς σε λάθος λογαριασμό · ' || pick(suppliers), '50.00.00', '64.98.00', 800, 'P24');
     n := gl_core.reverse(e, d, 'demo');
     made := made + 1;
     dbms_output.put_line('== Εμπορική Δοκιμής (lab): ' || made || ' άρθρα καταχωρημένα (ένας αντιλογισμός), '
@@ -223,6 +232,52 @@ begin
         dbms_output.put_line('   ξένα νομίσματα (κανένα): ' || sqlerrm);
     end;
   end if;
+
+  -- the VAT: each month before that of the open day settled (gl_core.vat_settle, to 54.00.99), what it brought to pay
+  -- paid from the bank on the last day of the month after (if by the open day); the VAT of the year before (of the
+  -- opening, on 54.00.99) in January. Only what is missing (also for books of the demo of before, their lines without
+  -- codes: settled by their accounts)
+  savepoint vat;
+  begin
+    n := 0;
+    fxp := 0;
+    -- (the year before: its credit on 54.00.99 of the opening, paid on the last day of January)
+    select nvl(sum(l.credit - l.debit), 0) into net
+    from gl_line l join gl_entry x on x.id = l.entry_id
+    where x.company_id = co and x.year = y and x.period = 0 and x.status = 'P' and l.account_code = '54.00.99';
+    day_ := to_date(y || '-01-31', 'YYYY-MM-DD');
+    if net > 0 and day_ <= d and gl_core.source_entry(co, 'VATPAY:' || (y - 1) || ':12') is null then
+      e := gl_core.new_entry(co, 'BNK', day_, 'Απόδοση ΦΠΑ 12/' || (y - 1), null, 'demo', 'VATPAY:' || (y - 1) || ':12');
+      gl_core.add_line(e, '54.00.99', net, 0);
+      gl_core.add_line(e, '38.03.00', 0, net);
+      gl_core.post(e, 'demo');
+      fxp := fxp + 1;
+    end if;
+    for m in 1 .. extract(month from d) - 1 loop
+      if gl_core.vat_settled(co, y) < m then
+        e := gl_core.vat_settle(co, y, m, m, '54.00.99', 'demo');
+        n := n + case when e is not null then 1 else 0 end;
+      end if;
+      -- (what this settlement brought to pay: its credit on 54.00.99)
+      select nvl(sum(l.credit - l.debit), 0) into net
+      from gl_line l
+      where l.entry_id = gl_core.source_entry(co, 'VAT:' || y || ':' || m) and l.account_code = '54.00.99';
+      day_ := last_day(to_date(y || '-' || (m + 1) || '-01', 'YYYY-MM-DD'));
+      if net > 0 and day_ <= d and gl_core.source_entry(co, 'VATPAY:' || y || ':' || m) is null then
+        e := gl_core.new_entry(co, 'BNK', day_, 'Απόδοση ΦΠΑ ' || lpad(m, 2, '0') || '/' || y, null, 'demo',
+                               'VATPAY:' || y || ':' || m);
+        gl_core.add_line(e, '54.00.99', net, 0);
+        gl_core.add_line(e, '38.03.00', 0, net);
+        gl_core.post(e, 'demo');
+        fxp := fxp + 1;
+      end if;
+    end loop;
+    dbms_output.put_line('== Εμπορική Δοκιμής (lab): ' || n || ' εκκαθαρίσεις ΦΠΑ, ' || fxp || ' αποδόσεις ΦΠΑ');
+  exception
+    when others then
+      rollback to vat;
+      dbms_output.put_line('   ΦΠΑ (καμία εκκαθάριση): ' || sqlerrm);
+  end;
 
   -- the payroll: each employer its company, its paid runs into its books
   for er in (select r.id, r.name, r.afm from py_employer r order by r.id) loop

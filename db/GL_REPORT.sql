@@ -357,9 +357,9 @@ create or replace package body gl_report as
       r.n4 := two(a3); r.n5 := two(a4); r.n6 := two(b2);
     end;
   begin
-    if k is null or k not in ('B', 'R', 'T', 'D', 'L') then
+    if k is null or k not in ('B', 'R', 'T', 'D', 'L', 'V') then
       raise_application_error(-20485, 'GL-485: print_rows: B ισολογισμός, R αποτελέσματα, T ισοζύγιο, D ημερολόγιο, '
-                                      || 'L αναλυτικό καθολικό');
+                                      || 'L αναλυτικό καθολικό, V ΦΠΑ');
     end if;
 
     if k in ('B', 'R') then
@@ -411,6 +411,47 @@ create or replace package body gl_report as
       put('T', null, null, null, 'Σύνολα');
       r.n1 := a1; r.n2 := a2; r.n3 := a3; r.n4 := a1 + a2 - a3;
       r.n5 := two(b1); r.n6 := two(a4); r.n7 := two(b2); r.n8 := two(b1 + a4 - b2);
+      pipe row (r);
+
+    elsif k = 'V' then
+      -- the VAT: the sales (S), the purchases (P), each code (its rate, its net value, its VAT) and the lines without a
+      -- code; their sums; the VAT to pay (or the credit)
+      for sd in (select 'S' side, 'Εκροές (πωλήσεις)' descr, 'Σύνολο εκροών' total from dual union all
+                 select 'P', 'Εισροές (αγορές - δαπάνες)', 'Σύνολο εισροών' from dual) loop
+        r := z;
+        put('H', null, null, null, sd.descr);
+        pipe row (r);
+        a1 := 0;
+        a2 := 0;
+        for x in (select * from table(gl_core.vat_rows(p_company_id, p_year, f, t)) where side = sd.side) loop
+          r := z;
+          if x.code is not null then
+            put('A', null, null, x.code, x.descr);
+            r.n1 := x.rate;
+            r.n2 := x.base;
+          else
+            put('A', null, null, x.account_code, 'Χωρίς κωδικό ΦΠΑ · ' || x.descr);
+          end if;
+          r.n3 := x.vat;
+          a1 := a1 + nvl(x.base, 0);
+          a2 := a2 + x.vat;
+          pipe row (r);
+        end loop;
+        r := z;
+        put('T', null, null, null, sd.total);
+        r.n2 := a1;
+        r.n3 := a2;
+        pipe row (r);
+        if sd.side = 'S' then
+          b1 := a2;
+        else
+          b2 := a2;
+        end if;
+      end loop;
+      r := z;
+      put('T', null, null, null, case when b1 - b2 >= 0 then 'ΦΠΑ για απόδοση (εκροές - εισροές)'
+                                      else 'Πιστωτικό υπόλοιπο (εισροές - εκροές)' end);
+      r.n3 := abs(b1 - b2);
       pipe row (r);
 
     elsif k = 'D' then
@@ -520,6 +561,7 @@ create or replace package body gl_report as
     select name || '  ·  ΑΦΜ ' || afm into t from gl_company where id = p_company_id;
     return case upper(p_kind) when 'B' then 'Ισολογισμός' when 'R' then 'Αποτελέσματα χρήσης'
                               when 'T' then 'Ισοζύγιο λογαριασμών' when 'D' then 'Ημερολόγιο'
+                              when 'V' then 'ΦΠΑ: εκροές και εισροές'
                               else 'Αναλυτικό καθολικό' end || ' ' || p_year || '  ·  ' || t;
   exception
     when no_data_found then
@@ -539,6 +581,12 @@ create or replace package body gl_report as
            || ', δίπλα η χρήση ' || (p_year - 1);
     else
       s := 'Περίοδοι ' || nvl(p_from, 0) || '–' || nvl(p_to, 13);
+    end if;
+    if k = 'V' then
+      s := 'Περίοδοι ' || greatest(nvl(p_from, 1), 1) || '–' || least(nvl(p_to, 12), 12) || '  ·  εκκαθαρισμένος έως '
+           || case when gl_core.vat_settled(p_company_id, p_year) > 0
+                   then 'την περίοδο ' || gl_core.vat_settled(p_company_id, p_year) else 'καμία περίοδο' end;
+      return s;
     end if;
     if k = 'T' and p_level is not null then
       s := s || '  ·  ως το βαθμό ' || p_level;
@@ -576,6 +624,9 @@ create or replace package body gl_report as
         when 'N1' then 'Από μεταφ.' when 'N2' then 'Χρέωση' when 'N3' then 'Πίστωση' when 'N4' then 'Υπόλοιπο'
         when 'N5' then two('Από μετ.') when 'N6' then two('Χρέωση') when 'N7' then two('Πίστωση')
         when 'N8' then two('Υπόλοιπο') end;
+    elsif k = 'V' then
+      return case key_ when 'CODE' then 'Κωδικός' when 'DESCR' then 'Περιγραφή' when 'N1' then 'Συντελ. %'
+        when 'N2' then 'Καθαρή αξία' when 'N3' then 'ΦΠΑ' end;
     elsif k = 'D' then
       return case key_ when 'DATE' then 'Ημερομηνία' when 'DOC' then 'Άρθρο' when 'CODE' then 'Λογαριασμός'
         when 'DESCR' then 'Περιγραφή' when 'N1' then 'Χρέωση' when 'N2' then 'Πίστωση'

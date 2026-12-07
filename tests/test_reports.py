@@ -66,10 +66,11 @@ def test_the_xml_of_a_report(name):
 
 
 def test_the_reports_of_the_ledger():
-    """GL_BALANCE, GL_TRIAL, GL_DAYBOOK, GL_LEDGER: their columns, the second currency in its own; the words bold of
-    the headings and the totals (DESCR_B over DESCR); the carry-over of each page of the journal book, both currencies"""
-    assert set(mkreports.GL_REPORTS) == {'GL_BALANCE', 'GL_TRIAL', 'GL_DAYBOOK', 'GL_LEDGER'}
-    want = {'GL_BALANCE': 4, 'GL_TRIAL': 8, 'GL_DAYBOOK': 4, 'GL_LEDGER': 6}
+    """GL_BALANCE, GL_TRIAL, GL_DAYBOOK, GL_LEDGER, GL_VAT: their columns, the second currency in its own; the words
+    bold of the headings and the totals (DESCR_B over DESCR); the carry-over of each page of the journal book, both
+    currencies"""
+    assert set(mkreports.GL_REPORTS) == {'GL_BALANCE', 'GL_TRIAL', 'GL_DAYBOOK', 'GL_LEDGER', 'GL_VAT'}
+    want = {'GL_BALANCE': 4, 'GL_TRIAL': 8, 'GL_DAYBOOK': 4, 'GL_LEDGER': 6, 'GL_VAT': 3}
     for name, n in want.items():
         root = ET.fromstring(BUILT[name])
         r = {f.get('name'): f for f in root.find('.//repeatingFrame[@name="R_ROWS"]').iter('field')}
@@ -89,7 +90,7 @@ def test_the_reports_of_the_ledger():
         else:
             assert not sums, name
     b = open(os.path.join(HERE, '..', 'reports', 'build_reports.sh'), encoding='utf-8').read()
-    assert 'GL_BALANCE GL_TRIAL GL_DAYBOOK\n  GL_LEDGER}' in b
+    assert 'GL_BALANCE GL_TRIAL GL_DAYBOOK\n  GL_LEDGER GL_VAT}' in b
 
 
 def test_db_the_rows_of_the_reports_of_the_ledger(db):

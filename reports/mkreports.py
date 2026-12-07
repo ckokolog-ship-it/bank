@@ -35,6 +35,8 @@ second currency of the company beside, its columns empty when it has none):
                 carry-over of each page, in both currencies; a line in a foreign currency: its amount and rate (FX)
   GL_LEDGER     the ledger (αναλυτικό καθολικό): each account (P_ACCOUNT and those under it, or all), its balance
                 before, its lines with the balance after each one (in a foreign currency: its amount and rate), its sums
+  GL_VAT        the VAT (P_KIND V) of the periods P_FROM-P_TO (1-12): the sales and the purchases, each code its rate,
+                its net value and its VAT, the lines without a code; their sums, the VAT to pay (or the credit)
 
 Their parameters: P_KIND, P_COMPANY, P_YEAR, P_FROM, P_TO (periods 0-13), P_ACCOUNT, P_JOURNAL, P_LEVEL.
 
@@ -919,6 +921,7 @@ GL_REPORTS = {
                                                        + [('N%d' % i, 1.13) for i in range(1, 5)])),
     'GL_LEDGER': dict(kind='L', cols=gl_cols([('LDATE', 0.70), ('DOC', 0.70), ('DESCR', 1.83), ('FX', 1.34)]
                                              + [('N%d' % i, 1.00) for i in range(1, 7)])),
+    'GL_VAT': dict(kind='V', cols=gl_cols([('CODE', 0.85), ('DESCR', 5.40)] + [('N%d' % i, 1.40) for i in range(1, 4)])),
 }
 
 

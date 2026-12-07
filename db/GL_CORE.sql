@@ -18,6 +18,9 @@
 --     (81.00.00 a loss, 81.02.00 a gain) by themselves: when an entry brings the balance of an account in a currency
 --     to zero (realized: source FXP:<entry>), at a day asked (fx_differences: the balances in the currencies at the
 --     rate of that day) and at the closing of a year (its step FX); only the accounts of the groups 0-5
+--   * the VAT (GL_VAT): a line of a net value with its code, its VAT by itself on the next line (on the account of
+--     the code, on the same side); the VAT of the periods by code (vat_rows); settled up to a period to 54.00.99
+--     (vat_settle: each account of the VAT to zero, an entry GEN on the last day of the period, source VAT:<year>:<to>)
 create or replace package gl_core as
   procedure fail(p_no pls_integer, p_text varchar2);
   -- the parent of a code (null: a group), its level (1 a group, 2 an account, 3 ...)
@@ -48,9 +51,12 @@ create or replace package gl_core as
   -- (in the second currency: its amount at the rate of the entry, or p_debit2 / p_credit2)
   -- (in a foreign currency p_currency: its amount in it p_amount_cur, above 0 a debit, below a credit; its rate
   -- p_rate, none: of the day of the entry; in the base currency p_debit / p_credit, none: the amount / the rate)
+  -- (with a code of the VAT p_vat_code: the line its net value, its VAT by itself on the next line, on the account of
+  -- the code and on the same side; its amount p_vat_amount, none: the value x the rate, rounded to the cent)
   procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
                      p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
-                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null);
+                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null,
+                     p_vat_code varchar2 default null, p_vat_amount number default null);
   procedure post(p_id number, p_user varchar2 default null);
   procedure remove_entry(p_id number);
   -- a reversal of a posted entry: a new one, posted, on a day (none: that of the entry)
@@ -116,6 +122,34 @@ create or replace package gl_core as
   -- their differences written (journal GEN, that day; source FX:<day>): the entry, or null (none)
   function fx_differences(p_company_id number, p_day date, p_account varchar2 default null,
                           p_user varchar2 default null) return number;
+
+  -- a code of the VAT, new or changed: its words, its side (S sales, P purchases and expenses), its rate (0-100), the
+  -- account of its VAT (none only at 0%), active or not (Y N)
+  procedure set_vat(p_code varchar2, p_descr varchar2, p_side varchar2, p_rate number, p_account varchar2,
+                    p_active varchar2 default 'Y');
+  -- the VAT of the periods p_from-p_to (1-12) of a year: each code its net value and its VAT (of the sales: credit -
+  -- debit, of the purchases: debit - credit; a reversal with its sign, a credit note below zero); then each account of
+  -- the VAT with lines without a code (CODE none: entered by hand), not those of a settlement, of the closing and of
+  -- the opening
+  type t_vat is record (
+    side         varchar2(1),
+    code         varchar2(6),
+    account_code varchar2(30),
+    descr        varchar2(200 char),
+    rate         number,
+    base         number,
+    vat          number);
+  type t_vats is table of t_vat;
+  function vat_rows(p_company_id number, p_year number, p_from number default 1, p_to number default 12)
+    return t_vats pipelined;
+  -- the settlement of the VAT (εκκαθάριση) up to a period (1-12): each account of the VAT its balance at its end to
+  -- zero, against the account of the settlement (54.00.99: credit, the VAT to pay; debit, a credit to carry). An
+  -- entry GEN on the last day of the period, source VAT:<year>:<to>; only after the last one standing (again: its
+  -- reversal first). P_FROM only for its words (a quarter: 1-3). The entry, or null (nothing to settle)
+  function vat_settle(p_company_id number, p_year number, p_to number, p_from number default null,
+                      p_account varchar2 default '54.00.99', p_user varchar2 default null) return number;
+  -- the last period settled in a year (the settlement standing; none: 0)
+  function vat_settled(p_company_id number, p_year number) return number;
 end gl_core;
 /
 
@@ -431,9 +465,10 @@ create or replace package body gl_core as
     where id = p_id;
   end;
 
-  procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
-                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
-                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null) is
+  -- a line (add_line: with its VAT on the next one); its line number
+  function put_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number, p_descr varchar2,
+                    p_debit2 number, p_credit2 number, p_currency varchar2, p_amount_cur number, p_rate number,
+                    p_vat_code varchar2, p_vat_role varchar2) return number is
     e gl_entry%rowtype := draft(p_entry_id);
     d number := round(nvl(p_debit, 0), 2);
     c number := round(nvl(p_credit, 0), 2);
@@ -482,11 +517,67 @@ create or replace package body gl_core as
       fail(53, 'Κάθε γραμμή: χρέωση ή πίστωση, μία από τις δύο');
     end if;
     select nvl(max(line_no), 0) + 1 into n from gl_line where entry_id = p_entry_id;
-    insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate)
+    insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate,
+                         vat_code, vat_role)
     values (p_entry_id, n, trim(p_account), d, c, p_descr,
             case when e.currency2 is not null then round(nvl(p_debit2, d * e.rate2), dec2) end,
             case when e.currency2 is not null then round(nvl(p_credit2, c * e.rate2), dec2) end,
-            cur, amt, rt);
+            cur, amt, rt, p_vat_code, p_vat_role);
+    return n;
+  end;
+
+  -- a code of the VAT that may go on a line (it exists, active)
+  function vat_of(p_code varchar2) return gl_vat%rowtype is
+    v gl_vat%rowtype;
+  begin
+    select * into v from gl_vat where code = upper(trim(p_code));
+    if v.active <> 'Y' then
+      fail(90, 'Ο κωδικός ΦΠΑ ' || v.code || ' είναι ανενεργός');
+    end if;
+    return v;
+  exception
+    when no_data_found then
+      fail(90, 'Δεν υπάρχει κωδικός ΦΠΑ ' || p_code);
+  end;
+
+  procedure add_line(p_entry_id number, p_account varchar2, p_debit number, p_credit number,
+                     p_descr varchar2 default null, p_debit2 number default null, p_credit2 number default null,
+                     p_currency varchar2 default null, p_amount_cur number default null, p_rate number default null,
+                     p_vat_code varchar2 default null, p_vat_amount number default null) is
+    v gl_vat%rowtype;
+    n number;
+    d number;
+    c number;
+    vat number;
+  begin
+    if trim(p_vat_code) is null then
+      if p_vat_amount is not null then
+        fail(94, 'Ποσό ΦΠΑ χωρίς κωδικό ΦΠΑ');
+      end if;
+      n := put_line(p_entry_id, p_account, p_debit, p_credit, p_descr, p_debit2, p_credit2, p_currency, p_amount_cur,
+                    p_rate, null, null);
+      return;
+    end if;
+    v := vat_of(p_vat_code);
+    if trim(p_account) = v.account_code then
+      fail(93, 'Ο κωδικός ΦΠΑ μπαίνει στη γραμμή της καθαρής αξίας, όχι στον λογαριασμό του ΦΠΑ ' || v.account_code
+               || ' (η γραμμή του ΦΠΑ γράφεται μόνη της)');
+    end if;
+    if p_vat_amount < 0 then
+      fail(94, 'Ποσό ΦΠΑ: όχι αρνητικό (στο πιστωτικό η γραμμή είναι στην άλλη στήλη)');
+    end if;
+    if v.rate = 0 and p_vat_amount <> 0 then
+      fail(94, 'Ο κωδικός ΦΠΑ ' || v.code || ' είναι 0%: χωρίς ποσό ΦΠΑ');
+    end if;
+    n := put_line(p_entry_id, p_account, p_debit, p_credit, p_descr, p_debit2, p_credit2, p_currency, p_amount_cur,
+                  p_rate, v.code, 'B');
+    select debit, credit into d, c from gl_line where entry_id = p_entry_id and line_no = n;
+    vat := nvl(round(p_vat_amount, 2), round((d + c) * v.rate / 100, 2));
+    -- (its VAT on the same side: of a sale a credit, of a purchase a debit; of a credit note the other way)
+    if vat > 0 then
+      n := put_line(p_entry_id, v.account_code, case when d > 0 then vat else 0 end, case when c > 0 then vat else 0 end,
+                    p_descr, null, null, null, null, null, v.code, 'V');
+    end if;
   end;
 
   -- the second currency of an entry: its debits equal to its credits (the rounding of its lines on the largest one
@@ -595,12 +686,12 @@ create or replace package body gl_core as
                      case when p_date is null or p_date = e.entry_date then e.period end, p_user);
     -- (in the second currency as it was: its rate, its amounts)
     update gl_entry set reverses_id = p_id, currency2 = e.currency2, rate2 = e.rate2 where id = id_;
-    for l in (select account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate from gl_line
-              where entry_id = p_id order by line_no) loop
+    for l in (select account_code, debit, credit, descr, debit2, credit2, currency, amount_cur, rate, vat_code, vat_role
+              from gl_line where entry_id = p_id order by line_no) loop
       insert into gl_line (entry_id, line_no, account_code, debit, credit, descr, debit2, credit2, currency, amount_cur,
-                           rate)
+                           rate, vat_code, vat_role)
       select id_, nvl(max(line_no), 0) + 1, l.account_code, l.credit, l.debit, l.descr, l.credit2, l.debit2, l.currency,
-             l.amount_cur, l.rate
+             l.amount_cur, l.rate, l.vat_code, l.vat_role
       from gl_line where entry_id = id_;
     end loop;
     post(id_, p_user);
@@ -1147,6 +1238,182 @@ create or replace package body gl_core as
                     next_source(p_company_id, 'FX:' || to_char(p_day, 'YYYY-MM-DD')),
                     'Συναλλαγματικές διαφορές αποτίμησης ' || to_char(p_day, 'DD/MM/YYYY'), null, p_user);
   end;
+
+  procedure set_vat(p_code varchar2, p_descr varchar2, p_side varchar2, p_rate number, p_account varchar2,
+                    p_active varchar2 default 'Y') is
+    code_ varchar2(30) := upper(trim(p_code));
+    acc varchar2(30) := trim(p_account);
+  begin
+    if code_ is null or not regexp_like(code_, '^[A-Z0-9]{1,6}$') then
+      fail(91, 'Κωδικός ΦΠΑ: 1-6 λατινικά κεφαλαία ή ψηφία (π.χ. S24)');
+    end if;
+    if trim(p_descr) is null then
+      fail(91, 'Ο κωδικός ΦΠΑ θέλει περιγραφή');
+    end if;
+    if nvl(upper(p_side), '-') not in ('S', 'P') then
+      fail(91, 'Κωδικός ΦΠΑ: S πωλήσεις (εκροές) ή P αγορές - δαπάνες (εισροές)');
+    end if;
+    if p_rate is null or p_rate < 0 or p_rate > 100 then
+      fail(91, 'Συντελεστής ΦΠΑ: 0 έως 100');
+    end if;
+    if nvl(upper(p_active), 'Y') not in ('Y', 'N') then
+      fail(91, 'Ενεργός: Y ή N');
+    end if;
+    if acc is null and p_rate > 0 then
+      fail(92, 'Ο κωδικός ΦΠΑ ' || code_ || ' (' || p_rate || '%) θέλει λογαριασμό ΦΠΑ (π.χ. 54.00.70)');
+    end if;
+    if acc is not null and postable(acc) = 'N' then
+      fail(92, 'Ο λογαριασμός ' || acc || ' δεν υπάρχει ή δεν κινείται (έχει αναλυτικούς ή είναι ανενεργός)');
+    end if;
+    merge into gl_vat v
+    using (select code_ code from dual) x on (v.code = x.code)
+    when matched then update set v.descr = trim(p_descr), v.side = upper(p_side), v.rate = p_rate, v.account_code = acc,
+                                 v.active = nvl(upper(p_active), 'Y')
+    when not matched then insert (code, descr, side, rate, account_code, active)
+                          values (code_, trim(p_descr), upper(p_side), p_rate, acc, nvl(upper(p_active), 'Y'));
+  end;
+
+  function vat_rows(p_company_id number, p_year number, p_from number default 1, p_to number default 12)
+    return t_vats pipelined is
+    f number := greatest(nvl(p_from, 1), 1);
+    t number := least(nvl(p_to, 12), 12);
+    r t_vat;
+  begin
+    -- each code: those active, and those with lines in the periods
+    for x in (select v.side, v.code, v.account_code, v.descr, v.rate, v.active,
+                     sum(case when l.vat_role = 'B' then case v.side when 'S' then l.credit - l.debit
+                                                                     else l.debit - l.credit end end) base,
+                     sum(case when l.vat_role = 'V' then case v.side when 'S' then l.credit - l.debit
+                                                                     else l.debit - l.credit end end) vat,
+                     count(l.id) lines
+              from gl_vat v
+              left join (gl_line l join gl_entry e on e.id = l.entry_id and e.company_id = p_company_id
+                                                  and e.year = p_year and e.status = 'P' and e.period between f and t)
+                on l.vat_code = v.code
+              group by v.side, v.code, v.account_code, v.descr, v.rate, v.active
+              having count(l.id) > 0 or v.active = 'Y'
+              order by decode(v.side, 'S', 1, 2), v.rate desc, v.code) loop
+      r.side := x.side;
+      r.code := x.code;
+      r.account_code := x.account_code;
+      r.descr := x.descr;
+      r.rate := x.rate;
+      r.base := nvl(x.base, 0);
+      r.vat := nvl(x.vat, 0);
+      pipe row (r);
+    end loop;
+    -- the lines without a code on the accounts of the VAT (those of the codes, those of their lines of VAT)
+    for x in (with acc as (
+                select account_code, max(side) side
+                from (select account_code, side from gl_vat where account_code is not null
+                      union
+                      select l.account_code, v.side from gl_line l join gl_vat v on v.code = l.vat_code
+                      where l.vat_role = 'V')
+                group by account_code)
+              select acc.side, acc.account_code, a.descr,
+                     sum(case acc.side when 'S' then l.credit - l.debit else l.debit - l.credit end) vat
+              from gl_line l join acc on acc.account_code = l.account_code
+              join gl_account a on a.code = l.account_code
+              join gl_entry e on e.id = l.entry_id
+              left join gl_entry o on o.id = e.reverses_id
+              where e.company_id = p_company_id and e.year = p_year and e.status = 'P' and e.period between f and t
+                and l.vat_code is null
+                -- (not a settlement of the VAT, the closing, the opening, nor a reversal of one)
+                and coalesce(e.source, o.source, '-') not like 'VAT:%'
+                and coalesce(e.source, o.source, '-') not like 'CLOSE:%'
+                and coalesce(e.source, o.source, '-') not like 'OPEN:%'
+              group by acc.side, acc.account_code, a.descr
+              having sum(l.debit - l.credit) <> 0
+              order by decode(acc.side, 'S', 1, 2), acc.account_code) loop
+      r.side := x.side;
+      r.code := null;
+      r.account_code := x.account_code;
+      r.descr := x.descr;
+      r.rate := null;
+      r.base := null;
+      r.vat := x.vat;
+      pipe row (r);
+    end loop;
+    return;
+  end;
+
+  function vat_settled(p_company_id number, p_year number) return number is
+    v number;
+  begin
+    select max(to_number(regexp_substr(e.source, '^VAT:[0-9]+:([0-9]+)', 1, 1, null, 1))) into v
+    from gl_entry e
+    where e.company_id = p_company_id and e.year = p_year and e.status = 'P' and e.source like 'VAT:' || p_year || ':%'
+      and not exists (select 1 from gl_entry r where r.reverses_id = e.id);
+    return nvl(v, 0);
+  end;
+
+  function vat_settle(p_company_id number, p_year number, p_to number, p_from number default null,
+                      p_account varchar2 default '54.00.99', p_user varchar2 default null) return number is
+    type t_bal is table of number index by varchar2(30);
+    bal t_bal;
+    acc varchar2(30) := nvl(trim(p_account), '54.00.99');
+    f number := nvl(p_from, p_to);
+    last_ number;
+    tot number := 0;
+    e number;
+    k varchar2(30);
+    words varchar2(200 char);
+  begin
+    company_ok(p_company_id);
+    if p_to is null or p_to not between 1 and 12 or f not between 1 and p_to or trunc(p_to) <> p_to or trunc(f) <> f then
+      fail(95, 'Εκκαθάριση ΦΠΑ: έως μια περίοδο 1-12 (από: 1 έως αυτή)');
+    end if;
+    if postable(acc) = 'N' then
+      fail(92, 'Ο λογαριασμός ' || acc || ' δεν υπάρχει ή δεν κινείται (έχει αναλυτικούς ή είναι ανενεργός)');
+    end if;
+    last_ := vat_settled(p_company_id, p_year);
+    if last_ >= p_to then
+      fail(96, 'Ο ΦΠΑ του ' || p_year || ' έχει εκκαθαριστεί έως την περίοδο ' || last_
+               || ': η επόμενη εκκαθάριση μετά από αυτή (ή πρώτα αντιλογισμός της)');
+    end if;
+    -- each account of the VAT, its balance at the end of the period (with the settlements before)
+    for x in (with va as (
+                select account_code from gl_vat where account_code is not null
+                union
+                select l.account_code from gl_line l where l.vat_role = 'V')
+              select l.account_code, sum(l.debit - l.credit) bal
+              from gl_line l join gl_entry e on e.id = l.entry_id
+              where e.company_id = p_company_id and e.year = p_year and e.status = 'P' and e.period <= p_to
+                and l.account_code in (select account_code from va) and l.account_code <> acc
+              group by l.account_code
+              having sum(l.debit - l.credit) <> 0) loop
+      bal(x.account_code) := x.bal;
+      tot := tot + x.bal;
+    end loop;
+    if bal.count = 0 then
+      return null;
+    end if;
+    words := 'Εκκαθάριση ΦΠΑ ' || case when f < p_to then lpad(f, 2, '0') || '-' end || lpad(p_to, 2, '0') || '/' || p_year
+             || case when tot < 0 then ' · για απόδοση ' || money(-tot)
+                     when tot > 0 then ' · πιστωτικό υπόλοιπο ' || money(tot)
+                     else ' · μηδενικό' end;
+    e := new_entry(p_company_id, 'GEN', last_day(to_date(p_year || '-' || p_to || '-01', 'YYYY-MM-DD')), words, p_to,
+                   p_user, next_source(p_company_id, 'VAT:' || p_year || ':' || p_to));
+    -- (each account to zero; the debits first, each in the order of the chart)
+    for pass in 1 .. 2 loop
+      k := bal.first;
+      while k is not null loop
+        if pass = 1 and bal(k) < 0 then
+          add_line(e, k, -bal(k), 0);
+        elsif pass = 2 and bal(k) > 0 then
+          add_line(e, k, 0, bal(k));
+        end if;
+        k := bal.next(k);
+      end loop;
+    end loop;
+    if tot > 0 then
+      add_line(e, acc, tot, 0);
+    elsif tot < 0 then
+      add_line(e, acc, 0, -tot);
+    end if;
+    post(e, p_user);
+    return e;
+  end;
 end gl_core;
 /
 
@@ -1199,6 +1466,13 @@ union all
 select 'ACCOUNT', l.entry_id || '/' || l.line_no, 'on ' || l.account_code || ', an account with children'
 from gl_line l
 where exists (select 1 from gl_account c where c.parent_code = l.account_code)
+union all
+-- a line of VAT: right after the line of its net value, of the same code
+select 'VAT', l.entry_id || '/' || l.line_no, 'a line of VAT ' || l.vat_code || ' not after its net value'
+from gl_line l
+where l.vat_role = 'V'
+  and not exists (select 1 from gl_line b where b.entry_id = l.entry_id and b.line_no = l.line_no - 1
+                                          and b.vat_role = 'B' and b.vat_code = l.vat_code)
 union all
 select 'PARENT', a.code, 'its parent ' || a.parent_code || ', the code says ' || nvl(gl_core.parent_of(a.code), '-')
 from gl_account a
