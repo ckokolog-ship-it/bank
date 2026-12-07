@@ -130,12 +130,12 @@ def test_the_rest_of_the_ledger():
                  'case "currencies" -> {', 'l.debit2, l.credit2', 'opening2', 'amount2, prior2',
                  'case "reports" -> {', "where name = 'REPORTS_URL'", 'case "rate" -> {', 'case "fx" -> {',
                  'gl_core.fx_differences', 'gl_core.fx_balances',
-                 'gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?)', 'l.currency, l.amount_cur, l.rate',
+                 'gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?, ?, ?)', 'l.currency, l.amount_cur, l.rate',
                  'case "vat-codes" -> {', 'gl_core.set_vat', 'case "vat" -> {', 'gl_core.vat_rows', 'gl_core.vat_settle',
                  'gl_core.vat_settled', 'l.vat_code, l.vat_role', 'Http.text(line, "vat_code", false)'):
         assert call in j, call
     # what writes: MANAGER, each one
-    assert j.count('need(u);') == 23
+    assert j.count('need(u);') == 25
 
 
 def test_the_pages_of_the_ledger():
@@ -883,4 +883,112 @@ def test_db_the_bank_into_the_books(cur, books):
     # the payments of the payroll: never from the bank (post_payroll writes them)
     assert cur.execute("select count(*) from gl_entry g join py_run_emp r on g.source = 'BK:' || r.entry_id").fetchone() \
         == (0,)
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_the_cost_centers():
+    """its tables (a line its center: dropped after the lines), a posted line its center never changed, add_line with a
+    center or a key, the reversal with its centers, its view, its check, its REST, its pages, its demo"""
+    t = read('GL_TABLES.sql')
+    for x in ('gl_cost_center', 'gl_cc_key', 'gl_cc_key_part'):
+        assert 'create table if not exists %s (' % x in t, x
+    assert t.index('create table if not exists gl_cost_center (') < t.index("col('gl_line', 'cost_center_id'")
+    assert "col('gl_line', 'cost_center_id', 'number constraint gl_line_cc_fk references gl_cost_center');" in t
+    assert 'same(:new.cost_center_id, :old.cost_center_id)' in t
+    u = read('UNINSTALL.sql')
+    assert u.index('gl_line purge') < u.index('gl_cc_key_part purge') < u.index('gl_cc_key purge') \
+        < u.index('gl_cost_center purge') < u.index('gl_company purge')
+    assert 'drop view if exists gl_cc_v;' in u
+    c = read('GL_CORE.sql')
+    for f in ('procedure set_cost_center(', 'procedure set_cc_key('):
+        assert c.count(f) == 2, f
+    assert c.count('p_cost_center varchar2 default null, p_cc_key varchar2 default null') == 2
+    body = c[c.index('package body'):]
+    assert 'l.vat_code, l.vat_role, l.cost_center_id' in body
+    assert "if kind_ is not null and kind_ not in ('X', 'R') then" in body
+    assert 'create or replace view gl_cc_v as' in c and "select 'CC', l.entry_id || '/' || l.line_no" in c
+    j = src('java', 'bk', 'api', 'Ledger.java')
+    for call in ('case "cost-centers" -> {', 'gl_core.set_cost_center(', 'gl_core.set_cc_key(', 'from gl_cc_v v',
+                 'Http.text(line, "cost_center", false)', 'Http.text(line, "cc_key", false)', 'cc.code cost_center'):
+        assert call in j, call
+    js = src('resources', 'web', 'ledger.js')
+    for call in ("['centers', 'Κέντρα κόστους']", "['cctrial', 'Κέντρα κόστους']", "gl('cost-centers?company=",
+                 "gl('cost-centers', ", "gl('cost-centers/keys', {", "gl('cost-centers/trial?", "gl('cost-centers/lines?",
+                 "x.cost_center = l.cc.slice(2)", "x.cc_key = l.cc.slice(2)", 'centers, cctrial,'):
+        assert call in js, call
+    d = read('GL_DEMO.sql')
+    assert "gl_core.set_cc_key(co, 'GEN', 'Γενικά έξοδα', 'ADM=50;SAL=30;WH=20');" in d
+    assert "p_cc_key => 'GEN'" in d and "p_cost_center => 'SAL'" in d
+
+
+def test_db_the_cost_centers(cur, books):
+    """a line its center; split by a key (the rounding on the largest, its VAT each part); only on an expense or a
+    revenue, a center of the company, active; the reversal with its centers; the results by center; posted: never
+    changed"""
+    d = datetime.date
+    for code, descr in (('ADM', 'Διοίκηση'), ('sal', 'Πωλήσεις'), ('WH', 'Αποθήκη')):
+        cur.callproc('gl_core.set_cost_center', [books, code, descr, 'Y'])
+    cur.callproc('gl_core.set_cc_key', [books, 'GEN', 'Γενικά', 'ADM=50; SAL=30 ;WH=20'])
+
+    def add(e, acc, dr, cr, vat=None, cc=None, key=None):
+        cur.callproc('gl_core.add_line', [e, acc, dr, cr, None, None, None, None, None, None, vat, None, cc, key])
+    e = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', d(2026, 3, 31), 'ενοίκιο', None, 'test', None])
+    add(e, '62.04.00', 1000.01, 0, vat='P24', key='GEN')
+    add(e, '64.08.00', 100, 0, cc='wh')
+    add(e, '73.00.00', 0, 50, cc='SAL')
+    add(e, '50.00.00', 0, 1290.01)
+    cur.callproc('gl_core.post', [e, 'test'])
+    lines = cur.execute('select l.account_code, l.debit, l.credit, l.vat_role, c.code from gl_line l '
+                        'left join gl_cost_center c on c.id = l.cost_center_id where l.entry_id = :1 order by l.line_no',
+                        [e]).fetchall()
+    assert lines == [('62.04.00', 500.01, 0, 'B', 'ADM'), ('54.00.29', 120, 0, 'V', None),
+                     ('62.04.00', 300, 0, 'B', 'SAL'), ('54.00.29', 72, 0, 'V', None),
+                     ('62.04.00', 200, 0, 'B', 'WH'), ('54.00.29', 48, 0, 'V', None),
+                     ('64.08.00', 100, 0, None, 'WH'), ('73.00.00', 0, 50, None, 'SAL'),
+                     ('50.00.00', 0, 1290.01, None, None)]
+
+    def by_center():
+        return dict(cur.execute('select nvl(center_code, \'-\'), sum(case kind when \'R\' then amount else -amount end) '
+                                'from gl_cc_v where company_id = :1 group by center_code', [books]).fetchall())
+    assert by_center() == {'ADM': -500.01, 'SAL': -250, 'WH': -300}
+    # posted: its center never changed
+    with pytest.raises(oracledb.DatabaseError) as x:
+        cur.execute('update gl_line set cost_center_id = null where entry_id = :1 and line_no = 1', [e])
+    assert 'GL-499' in str(x.value)
+    # reversed: with its centers
+    r = cur.callfunc('gl_core.reverse', int, [e, None, 'test'])
+    assert cur.execute('select count(*) from gl_line where entry_id = :1 and cost_center_id is not null', [r]).fetchone() \
+        == (5,)
+    assert by_center() == {'ADM': 0, 'SAL': 0, 'WH': 0}
+    # refused
+    n = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', d(2026, 3, 31), 'x', None, 'test', None])
+    for args, code in (((n, '50.00.00', 1, 0, None, 'ADM'), 'GL-436'), ((n, '62.04.00', 1, 0, None, 'NONE'), 'GL-435'),
+                       ((n, '62.04.00', 1, 0, None, 'ADM', 'GEN'), 'GL-439'), ((n, '62.04.00', 1, 0, None, None, 'XX'),
+                                                                               'GL-438')):
+        with pytest.raises(oracledb.DatabaseError) as x:
+            add(*args)
+        assert code in str(x.value), args
+    fails(cur, 'GL-437', 'gl_core.set_cc_key', books, 'BAD', 'x', 'ADM=50;SAL=40')
+    fails(cur, 'GL-437', 'gl_core.set_cc_key', books, 'BAD', 'x', 'ADM50')
+    fails(cur, 'GL-437', 'gl_core.set_cc_key', books, 'BAD', 'x', 'ADM=50;ADM=50')
+    fails(cur, 'GL-434', 'gl_core.set_cost_center', books, 'A B', 'x', 'Y')
+    # a center of another company: not here
+    other = cur.callfunc('gl_core.new_company', int, ['Άλλη', None, None])
+    cur.callproc('gl_core.set_cost_center', [other, 'OTH', 'Άλλο', 'Y'])
+    with pytest.raises(oracledb.DatabaseError) as x:
+        add(n, '62.04.00', 1, 0, None, 'OTH')
+    assert 'GL-435' in str(x.value)
+    # inactive: not on a line, nor by a key
+    cur.callproc('gl_core.set_cost_center', [books, 'WH', 'Αποθήκη', 'N'])
+    for args in ((n, '62.04.00', 1, 0, None, 'WH'), (n, '62.04.00', 1, 0, None, None, 'GEN')):
+        with pytest.raises(oracledb.DatabaseError) as x:
+            add(*args)
+        assert 'GL-435' in str(x.value), args
+    cur.callproc('gl_core.set_cost_center', [books, 'WH', 'Αποθήκη', 'Y'])
+    # a small amount by the key: one line (the largest), none of nothing
+    add(n, '62.04.00', 0.01, 0, None, None, 'GEN')
+    assert cur.execute('select count(*) from gl_line where entry_id = :1', [n]).fetchone() == (1,)
+    # the key taken away: the lines split by it stay
+    cur.callproc('gl_core.set_cc_key', [books, 'GEN', None, None])
+    assert cur.execute('select count(*) from gl_cc_key where company_id = :1', [books]).fetchone() == (0,)
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0

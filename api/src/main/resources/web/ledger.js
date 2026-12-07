@@ -189,11 +189,12 @@ $('logout').addEventListener('click', () => logout(false));
 const MENU = [
   { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['daybook', 'Ημερολόγιο'], ['trial', 'Ισοζύγιο'],
     ['card', 'Καθολικό - καρτέλα'], ['balance', 'Ισολογισμός'], ['results', 'Αποτελέσματα χρήσης'],
-    ['fx', 'Συναλλαγματικές διαφορές'], ['vat', 'ΦΠΑ'], ['check', 'Έλεγχος']] },
+    ['fx', 'Συναλλαγματικές διαφορές'], ['vat', 'ΦΠΑ'], ['cctrial', 'Κέντρα κόστους'], ['check', 'Έλεγχος']] },
   { key: 'bank', title: '🏦 Τράπεζα', items: [['bank', 'Κινήσεις λογαριασμών'], ['bmap', 'Αντιστοίχιση κινήσεων']] },
   { key: 'payroll', title: '💼 Μισθοδοσία', items: [['payroll', 'Λογιστικοποίηση'], ['pmap', 'Αντιστοίχιση στοιχείων']] },
   { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
-    ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια'], ['vatcodes', 'Κωδικοί ΦΠΑ']] }];
+    ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια'], ['vatcodes', 'Κωδικοί ΦΠΑ'],
+    ['centers', 'Κέντρα κόστους']] }];
 const MENU_OF = { entry: 'entries' };
 
 function nav() {
@@ -241,7 +242,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, fx, vat, vatcodes, bank, bmap, payroll, pmap, check }[page] || entries;
+    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, fx, vat, vatcodes, centers, cctrial, bank, bmap, payroll, pmap, check }[page] || entries;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -492,7 +493,7 @@ async function entries() {
   return box;
 }
 
-const newLine = () => ({ account: '', descr: '', debit: '', credit: '', currency: '', amount_cur: '', rate: '', vat_code: '', vat_amount: '', vatAuto: true });
+const newLine = () => ({ account: '', descr: '', debit: '', credit: '', currency: '', amount_cur: '', rate: '', vat_code: '', vat_amount: '', vatAuto: true, cc: '' });
 // the VAT of a line: its code (the line of the VAT itself: «S24 · ΦΠΑ»)
 const vatText = (l) => l.vat_code ? l.vat_code + (l.vat_role === 'V' ? ' · ΦΠΑ' : '') : '';
 // the VAT of an amount at a rate, to the cent
@@ -502,23 +503,26 @@ const vatOf = (base, rate) => Math.round(Number((base * rate).toFixed(4))) / 100
 async function entry(id) {
   const C = await company();
   if (!C.c) return companyBar(C);
-  const [js, accs, curs, vcs] = await Promise.all([gl('journals'), gl('accounts'), gl('currencies'), gl('vat-codes')]);
+  const [js, accs, curs, vcs, ccs] = await Promise.all([gl('journals'), gl('accounts'), gl('currencies'), gl('vat-codes'),
+    gl('cost-centers?company=' + C.c.id)]);
   const e = id && id !== 'new' ? await gl('entries/' + id) : null;
   const box = h('div');
   const title = e ? 'Άρθρο ' + (e.no ? e.journal_code + ' / ' + e.no : '#' + e.id + ' (πρόχειρο)') : 'Νέο άρθρο';
   const c2 = e && e.currency2;
   const fx = e && anyFx(e.lines_of);
   const hasVat = e && e.lines_of.some((l) => l.vat_code);
+  // (the cost centers: a column only when the company has some, or the entry)
+  const hasCc = (e && e.lines_of.some((l) => l.cost_center)) || ccs.centers.length > 0;
   if (e && (e.status === 'P' || !can('MANAGER'))) {
     box.append(h('div', { class: 'card' }, h('h2', null, title),
       h('p', null, date(e.entry_date) + ' · περίοδος ' + PERIOD(e.period) + ' · ' + statusOf(e)
         + (c2 ? ' · ισοτιμία 1 € = ' + rateText(e.rate2) + ' ' + c2 : '')),
       h('p', null, h('b', null, e.descr)),
-      table(['Λογαριασμός', 'Περιγραφή', ...(hasVat ? ['ΦΠΑ'] : []), ...(fx ? ['#Σε νόμισμα'] : []), '#Χρέωση', '#Πίστωση', ...(c2 ? ['#Χρέωση ' + c2, '#Πίστωση ' + c2] : [])],
+      table(['Λογαριασμός', 'Περιγραφή', ...(hasVat ? ['ΦΠΑ'] : []), ...(hasCc ? ['Κέντρο'] : []), ...(fx ? ['#Σε νόμισμα'] : []), '#Χρέωση', '#Πίστωση', ...(c2 ? ['#Χρέωση ' + c2, '#Πίστωση ' + c2] : [])],
         e.lines_of.map((l) => h('tr', null, td(h('a', { href: '#/card', onclick: () => { S.card = { year: e.year, from: 0, to: 13, account: l.account_code }; } }, l.account_code), 'mono'),
-          td(l.descr || l.account_descr), ...(hasVat ? [td(vatText(l), 'mono')] : []), ...(fx ? [tdn(fxText(l))] : []),
+          td(l.descr || l.account_descr), ...(hasVat ? [td(vatText(l), 'mono')] : []), ...(hasCc ? [td(l.cost_center || '', 'mono')] : []), ...(fx ? [tdn(fxText(l))] : []),
           tdn(money0(l.debit)), tdn(money0(l.credit)), ...(c2 ? [tdn(money0(l.debit2)), tdn(money0(l.credit2))] : []))),
-        h('tr', { class: 'tot' }, td('Σύνολα'), td(''), ...(hasVat ? [td('')] : []), ...(fx ? [td('')] : []), tdn(money(e.debit)), tdn(money(e.credit)),
+        h('tr', { class: 'tot' }, td('Σύνολα'), td(''), ...(hasVat ? [td('')] : []), ...(hasCc ? [td('')] : []), ...(fx ? [td('')] : []), tdn(money(e.debit)), tdn(money(e.credit)),
           ...(c2 ? [tdn(money(e.debit2)), tdn(money(e.credit2))] : []))),
       h('p', { class: 'muted' }, 'Από ' + (e.created_by || '—') + ' ' + dateTime(e.created_at)
         + (e.posted_at ? ' · καταχωρίστηκε από ' + (e.posted_by || '—') + ' ' + dateTime(e.posted_at) : '')
@@ -566,13 +570,18 @@ async function entry(id) {
     }
     L.push({ account: l.account_code, descr: l.descr || '', debit: money0(l.debit), credit: money0(l.credit),
       currency: l.currency || '', amount_cur: l.currency ? money(l.amount_cur) : '', rate: l.currency ? rateText(l.rate) : '',
-      vat_code: l.vat_role === 'B' ? l.vat_code : '', vat_amount: '', vatAuto: l.vat_role !== 'B' });
+      vat_code: l.vat_role === 'B' ? l.vat_code : '', vat_amount: '', vatAuto: l.vat_role !== 'B',
+      cc: l.cost_center ? 'C:' + l.cost_center : '' });
   }
   if (!e) L.push(newLine(), newLine());
   const VC = Object.fromEntries(vcs.map((v) => [v.code, v]));
   // (the codes alone: the line is wide; their words in the title)
   const vatOptions = Object.assign({ '': '—' }, Object.fromEntries(vcs.filter((v) => v.active === 'Y').map((v) => [v.code, v.code])));
   const vatTitle = vcs.map((v) => v.code + ': ' + v.descr).join('\n');
+  // (a cost center of the line, or a key of allocation: split into one line a center when saved)
+  const ccOptions = Object.assign({ '': '—' }, Object.fromEntries(ccs.centers.filter((x) => x.active === 'Y').map((x) => ['C:' + x.code, x.code])),
+    Object.fromEntries(ccs.keys.map((k) => ['K:' + k.code, '⚖ ' + k.code])));
+  const ccTitle = ccs.centers.map((x) => x.code + ': ' + x.descr).concat(ccs.keys.map((k) => '⚖ ' + k.code + ': ' + k.descr + ' (' + (k.parts || '') + ')')).join('\n');
   // (the VAT of a line, on the side of its value: in the sums with it)
   const vatAmt = (l) => l.vat_code ? amount(l.vat_amount) || 0 : 0;
   const body = h('tbody');
@@ -588,9 +597,9 @@ async function entry(id) {
     d = Math.round(d * 100) / 100;
     c = Math.round(c * 100) / 100;
     const diff = Math.round((d - c) * 100) / 100;
-    foot.replaceChildren(h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), td(''), td(''), tdn(money(d)), tdn(money(c)), td(''), td(''), td('')),
+    foot.replaceChildren(h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), td(''), td(''), tdn(money(d)), tdn(money(c)), td(''), td(''), ...(hasCc ? [td('')] : []), td('')),
       h('tr', { class: diff ? 'bad' : 'ok' }, td(diff ? 'Διαφορά' : 'Ισοσκελίζεται ✓'), td(''), td(''), td(''), td(''), td(''),
-        tdn(diff < 0 ? money(-diff) : ''), tdn(diff > 0 ? money(diff) : ''), td(''), td(''), td('')));
+        tdn(diff < 0 ? money(-diff) : ''), tdn(diff > 0 ? money(diff) : ''), td(''), td(''), ...(hasCc ? [td('')] : []), td('')));
     return diff;
   }
   function draw() {
@@ -658,7 +667,10 @@ async function entry(id) {
       });
       const rm = h('button', { type: 'button', class: 'link', title: 'Διαγραφή γραμμής' }, '✕');
       rm.addEventListener('click', () => { L.splice(i, 1); draw(); });
-      return h('tr', null, td(acc), td(nm), td(ds), td(cu), td(am), td(rt), td(dr), td(cr), td(vc), td(va), td([fill, ' ', rm]));
+      const cc = sel('cc', ccOptions, l.cc);
+      cc.title = ccTitle;
+      cc.addEventListener('change', () => { l.cc = cc.value; });
+      return h('tr', null, td(acc), td(nm), td(ds), td(cu), td(am), td(rt), td(dr), td(cr), td(vc), td(va), ...(hasCc ? [td(cc)] : []), td([fill, ' ', rm]));
     }));
     sums();
   }
@@ -683,6 +695,8 @@ async function entry(id) {
         x.vat_amount = String(l.vat_amount).trim() ? amount(l.vat_amount) : null;
         if (Number.isNaN(x.vat_amount)) throw new Error('Γραμμή ' + (i + 1) + ': λάθος ποσό ΦΠΑ');
       }
+      if (l.cc.startsWith('C:')) x.cost_center = l.cc.slice(2);
+      if (l.cc.startsWith('K:')) x.cc_key = l.cc.slice(2);
       lines.push(x);
     }
     let r2 = null;
@@ -710,12 +724,13 @@ async function entry(id) {
       + 'το ποσό σε € βγαίνει μόνο του, στη χρέωση ή στην πίστωση που έχει η γραμμή. Όταν ένα άρθρο μηδενίζει το υπόλοιπο ενός λογαριασμού στο νόμισμα, '
       + 'η συναλλαγματική διαφορά γράφεται μόνη της (81.00.00 / 81.02.00). '
       + 'Κωδικός ΦΠΑ στη γραμμή της καθαρής αξίας (π.χ. 70.00.00 με S24): η γραμμή του ΦΠΑ (54.00.70) γράφεται μόνη της, στην ίδια πλευρά· '
-      + 'το ποσό του από τον συντελεστή, ή όπως το γράψεις.'),
+      + 'το ποσό του από τον συντελεστή, ή όπως το γράψεις.'
+      + (hasCc ? ' Κέντρο κόστους σε γραμμή εξόδων ή εσόδων· με κλειδί κατανομής (⚖) η γραμμή γίνεται μία ανά κέντρο, με τα ποσοστά του.' : '')),
     h('div', { class: 'table-wrap' }, h('table', { class: 'lines' },
       h('thead', null, h('tr', null, h('th', null, 'Λογαριασμός'), h('th', null, ''), h('th', null, 'Περιγραφή γραμμής'),
         h('th', null, 'Νόμισμα'), h('th', { class: 'num' }, 'Ποσό σε νόμισμα'), h('th', { class: 'num' }, 'Ισοτιμία (1 €)'),
         h('th', { class: 'num' }, 'Χρέωση €'), h('th', { class: 'num' }, 'Πίστωση €'), h('th', null, 'ΦΠΑ'),
-        h('th', { class: 'num' }, 'Ποσό ΦΠΑ'), h('th', null, ''))),
+        h('th', { class: 'num' }, 'Ποσό ΦΠΑ'), ...(hasCc ? [h('th', null, 'Κέντρο')] : []), h('th', null, ''))),
       body, foot)),
     h('div', { class: 'actions' },
       btn('+ Γραμμή', null, async () => { L.push(newLine()); draw(); }),
@@ -1042,6 +1057,141 @@ async function vatcodes() {
         td(v.side === 'S' ? 'Πωλήσεις' : 'Αγορές - δαπάνες'), tdn(Number(v.rate).toLocaleString('el-GR') + '%'),
         td(v.account_code ? [h('span', { class: 'mono' }, v.account_code), ' ', h('span', { class: 'muted' }, v.account_descr || '')] : '—'),
         td(v.active === 'Y' ? 'Ναι' : 'Όχι'), tdn(v.lines))))), edit);
+}
+
+// ---------------------------------------------------------------------------------------------
+// the cost centers of the company and its keys of allocation
+async function centers() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const r = await gl('cost-centers?company=' + C.c.id);
+  const mgr = can('MANAGER');
+  const edit = h('div');
+  function editor(x) {
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, x ? 'Κέντρο ' + x.code : 'Νέο κέντρο κόστους'),
+      form([field('Κωδικός', h('input', { name: 'code', value: x ? x.code : '', class: 'mono', maxlength: 10, required: true, readonly: x ? true : null, placeholder: 'ADM' })),
+        field('Περιγραφή', h('input', { name: 'descr', value: x ? x.descr : '', required: true, maxlength: 100 })),
+        field('Ενεργό', sel('active', { Y: 'Ναι', N: 'Όχι' }, x ? x.active : 'Y'))],
+      async (f) => {
+        await gl('cost-centers', Object.assign({ company_id: C.c.id }, values(f)));
+        toast('Αποθηκεύτηκε');
+        route();
+      })));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  function keyEditor(k) {
+    const act = r.centers.filter((x) => x.active === 'Y');
+    const had = Object.fromEntries((k && k.parts ? k.parts.split(';') : []).map((p) => p.split('=')));
+    const pcts = act.map((x) => h('input', { value: had[x.code] ? String(had[x.code]).replace('.', ',') : '', inputmode: 'decimal', class: 'num', size: 6, 'data-cc': x.code }));
+    const tot = h('b');
+    const sum = () => {
+      const t = pcts.reduce((a, i) => a + (amount(i.value) || 0), 0);
+      tot.textContent = t.toLocaleString('el-GR', { maximumFractionDigits: 4 }) + '%';
+      tot.className = Math.abs(t - 100) < 0.00005 ? 'ok' : 'error';
+    };
+    pcts.forEach((i) => i.addEventListener('input', sum));
+    sum();
+    const code = h('input', { value: k ? k.code : '', class: 'mono', maxlength: 10, required: true, readonly: k ? true : null, placeholder: 'GEN' });
+    const descr = h('input', { value: k ? k.descr : '', maxlength: 100 });
+    const parts = () => pcts.filter((i) => amount(i.value) > 0).map((i) => i.dataset.cc + '=' + amount(i.value)).join(';');
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, k ? 'Κλειδί κατανομής ' + k.code : 'Νέο κλειδί κατανομής'),
+      h('div', { class: 'row' }, field('Κωδικός', code), field('Περιγραφή', descr)),
+      act.length ? table(['Κέντρο', 'Περιγραφή', '#Ποσοστό %'], act.map((x, i) => h('tr', null, td(x.code, 'mono'), td(x.descr), td(pcts[i], 'num'))),
+        h('tr', { class: 'tot' }, td('Σύνολο'), td(''), h('td', { class: 'num' }, tot))) : h('p', { class: 'muted' }, 'Πρώτα κέντρα κόστους.'),
+      h('div', { class: 'actions' },
+        btn('Αποθήκευση', 'primary', async () => {
+          await gl('cost-centers/keys', { company_id: C.c.id, code: code.value.trim(), descr: descr.value.trim(), parts: parts() });
+          toast('Αποθηκεύτηκε');
+          route();
+        }),
+        k ? btn('Αφαίρεση', 'danger', async () => {
+          if (!confirm('Αφαίρεση του κλειδιού ' + k.code + '; (οι γραμμές που μοιράστηκαν μένουν)')) return;
+          await gl('cost-centers/keys', { company_id: C.c.id, code: k.code, parts: null });
+          toast('Αφαιρέθηκε');
+          route();
+        }) : null)));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Κέντρα κόστους · ' + C.c.name),
+    h('p', { class: 'muted' }, 'Ένα κέντρο κόστους (τμήμα, κατάστημα, έργο) μπαίνει σε γραμμή άρθρου ενός λογαριασμού εξόδων ή εσόδων (ομάδες 6, 7). '
+      + 'Τα αποτελέσματα ανά κέντρο: Βιβλία → Κέντρα κόστους.' + (mgr ? ' Κλικ: αλλαγή.' : '')),
+    mgr ? h('div', { class: 'actions' }, btn('+ Νέο κέντρο', 'primary', async () => editor(null))) : null,
+    r.centers.length ? table(['Κωδικός', 'Περιγραφή', 'Ενεργό', '#Γραμμές'],
+      r.centers.map((x) => h('tr', { class: mgr ? 'click' : null, onclick: () => mgr && editor(x) }, td(x.code, 'mono'), td(x.descr),
+        td(x.active === 'Y' ? 'Ναι' : 'Όχι'), tdn(x.lines)))) : h('p', null, 'Κανένα κέντρο κόστους ακόμη.')),
+  h('div', { class: 'card' }, h('h2', null, 'Κλειδιά κατανομής'),
+    h('p', { class: 'muted' }, 'Ένα κλειδί μοιράζει μια γραμμή στα κέντρα του με ποσοστά (σύνολο 100%). Στο άρθρο η γραμμή με κλειδί (⚖) γίνεται μία γραμμή ανά κέντρο· '
+      + 'η στρογγύλευση πηγαίνει στο μεγαλύτερο. Το κλειδί αλλάζει χωρίς να πειράξει τα άρθρα που έγιναν.'),
+    mgr && r.centers.length ? h('div', { class: 'actions' }, btn('+ Νέο κλειδί', 'primary', async () => keyEditor(null))) : null,
+    r.keys.length ? table(['Κωδικός', 'Περιγραφή', 'Κατανομή'],
+      r.keys.map((k) => h('tr', { class: mgr ? 'click' : null, onclick: () => mgr && keyEditor(k) }, td(k.code, 'mono'), td(k.descr),
+        td((k.parts || '').split(';').map((p) => p.replace('=', ' ') + '%').join(' · '), 'mono')))) : h('p', null, 'Κανένα κλειδί ακόμη.')), edit);
+  return box;
+}
+
+// the results by cost center: each center its revenues and its expenses by account, its result; a click: its lines
+const PERIODS = Object.fromEntries([...Array(14).keys()].map((p) => [p, PERIOD(p)]));
+
+async function cctrial() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S.cc = S.cc || {};
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const cc = await gl('cost-centers?company=' + C.c.id);
+  const f = form([
+    field('Χρήση', sel('year', Object.fromEntries((C.years.length ? C.years : [F.year]).map((y) => [y, y])), F.year)),
+    field('Από περίοδο', sel('from', PERIODS, F.from ?? 1)),
+    field('Έως περίοδο', sel('to', PERIODS, F.to ?? 12)),
+    field('Κέντρο', sel('center', Object.assign({ '': 'Όλα', none: 'Χωρίς κέντρο' }, Object.fromEntries(cc.centers.map((x) => [x.id, x.code + ' · ' + x.descr]))), F.center || ''))],
+  async (x) => { Object.assign(F, values(x)); F.lines = null; route(); }, 'Εμφάνιση');
+  const q = { company: C.c.id, year: F.year, from: F.from ?? 1, to: F.to ?? 12, center: F.center };
+  const r = await gl('cost-centers/trial?' + qs(q));
+  const groups = [];
+  for (const x of r.rows) {
+    const k = x.center_id == null ? 'none' : String(x.center_id);
+    let g = groups.find((y) => y.k === k);
+    if (!g) groups.push(g = { k, title: x.center_code ? x.center_code + ' · ' + x.center_descr : 'Χωρίς κέντρο κόστους', rows: [], R: 0, X: 0 });
+    g.rows.push(x);
+    g[x.kind] += Number(x.amount);
+  }
+  const lines = h('div');
+  async function show(center, account, what) {
+    const l = await gl('cost-centers/lines?' + qs(Object.assign({}, q, { center, account })));
+    lines.replaceChildren(h('div', { class: 'card' }, h('h3', null, what),
+      table(['Ημερομηνία', 'Άρθρο', 'Αιτιολογία', 'Λογαριασμός', 'Κέντρο', '#Χρέωση', '#Πίστωση'],
+        l.lines.map((x) => h('tr', null, td(date(x.entry_date)), td(entryLink(x.entry_id, x.journal_code + ' / ' + x.no), 'mono'),
+          td(x.descr || x.entry_descr), td(x.account_code, 'mono'), td(x.center_code || '—', 'mono'), tdn(money0(x.debit)), tdn(money0(x.credit)))),
+        h('tr', { class: 'tot' }, td('Σύνολο'), td(''), td(''), td(''), td(''),
+          tdn(money(l.lines.reduce((a, x) => a + Number(x.debit), 0))), tdn(money(l.lines.reduce((a, x) => a + Number(x.credit), 0)))))));
+    lines.scrollIntoView({ behavior: 'smooth' });
+  }
+  const rows = [];
+  const all = { R: 0, X: 0 };
+  for (const g of groups) {
+    all.R += g.R;
+    all.X += g.X;
+    rows.push(h('tr', { class: 'st-head click', onclick: () => show(g.k, null, g.title) }, h('td', { colspan: 5 }, g.title)));
+    for (const x of g.rows) {
+      rows.push(h('tr', { class: 'click', onclick: () => show(g.k, x.account_code, g.title + ' · ' + x.account_code + ' ' + x.account_descr) },
+        td(x.account_code, 'mono'), td([x.account_descr, ' ', h('span', { class: 'muted' }, x.kind === 'R' ? '(έσοδο)' : '(έξοδο)')]),
+        tdn(money0(x.debit)), tdn(money0(x.credit)), tdn(money(x.amount))));
+    }
+    const res = Math.round((g.R - g.X) * 100) / 100;
+    rows.push(h('tr', { class: 'tot' }, td(''), td('Έσοδα ' + money(g.R) + ' · έξοδα ' + money(g.X) + ' · ' + (res >= 0 ? 'κέρδος' : 'ζημιά')), td(''), td(''), tdn(money(Math.abs(res)))));
+  }
+  const res = Math.round((all.R - all.X) * 100) / 100;
+  box.append(h('div', { class: 'card' }, h('h2', null, 'Κέντρα κόστους · ' + C.c.name),
+    h('p', null, 'Χρήση ' + r.year + ' · περίοδοι ' + PERIOD(r.from) + ' έως ' + PERIOD(r.to)),
+    h('div', { class: 'noprint' }, f),
+    rows.length ? table(['Λογαριασμός', 'Περιγραφή', '#Χρεώσεις', '#Πιστώσεις', '#Ποσό'], rows,
+      groups.length > 1 ? h('tr', { class: 'tot' }, td(''), td('Όλα: έσοδα ' + money(all.R) + ' · έξοδα ' + money(all.X) + ' · ' + (res >= 0 ? 'κέρδος' : 'ζημιά')),
+        td(''), td(''), tdn(money(Math.abs(res)))) : null, 'statement') : h('p', null, 'Καμία γραμμή εξόδων ή εσόδων.'),
+    h('p', { class: 'muted noprint' }, 'Μόνο καταχωρημένα άρθρα, λογαριασμοί εξόδων και εσόδων. Ποσό: του εξόδου χρέωση - πίστωση, του εσόδου πίστωση - χρέωση. '
+      + 'Κλικ σε κέντρο ή λογαριασμό: οι γραμμές του.'),
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()))), lines);
+  return box;
 }
 
 // ---------------------------------------------------------------------------------------------
