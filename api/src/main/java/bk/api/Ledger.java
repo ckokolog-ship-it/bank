@@ -61,12 +61,23 @@ import java.util.Map;
  *   GET  /api/ledger/fx?company=&day=&account=   the balances in the foreign currencies on a day: each account and
  *                                                 currency, in it and in €, at the rate of the day, the difference
  *   POST /api/ledger/fx {company_id, day, account}   their exchange differences written (gl_core.fx_differences) (M)
+ *   GET  /api/ledger/vat-codes                    the codes of the VAT: side (S sales, P purchases), rate, account
+ *   POST /api/ledger/vat-codes {code, descr, side, rate, account, active}   a new one or changed (M)
+ *   GET  /api/ledger/vat?company=&year=&from=1&to=12   the VAT of the periods: each code its net value and its VAT
+ *                                                 (gl_core.vat_rows), the lines without a code on its accounts, the
+ *                                                 settlements of the year (their entries) and the last period settled
+ *   POST /api/ledger/vat/settle {company_id, year, from, to, account}   the VAT settled up to the period to
+ *                                                 (gl_core.vat_settle: to 54.00.99, or the account given) (M)
  *   GET  /api/ledger/reports                      where the reports of the ledger open (GL_BALANCE, GL_TRIAL,
  *                                                 GL_DAYBOOK, GL_LEDGER of the Reports Server): the rwservlet of
  *                                                 bk_setting REPORTS_URL and its format (none: not set)
  *
  * A line in a foreign currency (lines: {currency, amount_cur, rate}): in the books in € (its debit or credit; none:
  * the amount / the rate, its side by the sign); the realized exchange differences written by themselves.
+ *
+ * A line with a code of the VAT (lines: {vat_code, vat_amount}): its net value; its VAT by itself on the next line
+ * (on the account of the code, the same side; vat_amount none: the value x the rate). Seen again: their vat_code, and
+ * vat_role B (the value) or V (its VAT).
  *
  * The second currency of a company (currency2 of companies: its entries again in it, gl_core.set_currency2): an entry
  * its rate2 (of its day, from the rates of the bank; given: that one), each line its debit2 and credit2; the trial
@@ -283,6 +294,35 @@ final class Ledger {
                     return payrollMap(c, company == null ? 0 : company);
                 }
             }
+            case "vat-codes" -> {
+                if (get && p.length == 2) {
+                    return vatCodes(c);
+                }
+                if (!get && p.length == 2) {
+                    need(u);
+                    Db.exec(c, "begin gl_core.set_vat(?, ?, ?, ?, ?, ?); end;", Http.text(in, "code", true),
+                            Http.text(in, "descr", true), Http.text(in, "side", true), Http.decimal(in, "rate", null),
+                            Http.text(in, "account", false), Http.text(in, "active", false));
+                    return vatCodes(c);
+                }
+            }
+            case "vat" -> {
+                if (get && p.length == 2) {
+                    return vat(c, Http.id(q.getOrDefault("company", "")),
+                            Http.number(q, "year", LocalDate.now().getYear(), 2000, 2100),
+                            Http.number(q, "from", 1, 1, 12), Http.number(q, "to", 12, 1, 12), null);
+                }
+                if (!get && p.length == 3 && "settle".equals(p[2])) {
+                    need(u);
+                    long company = required(in, "company_id");
+                    long year = required(in, "year");
+                    long to = required(in, "to");
+                    Long from = Http.longValue(in, "from");
+                    Object made = Db.row(c, "select gl_core.vat_settle(?, ?, ?, ?, nvl(?, '54.00.99'), ?) id from dual",
+                            company, year, to, from, Http.text(in, "account", false), u.username()).get("id");
+                    return vat(c, company, (int) year, from == null ? (int) to : from.intValue(), (int) to, made);
+                }
+            }
             case "check" -> {
                 if (get && p.length == 2) {
                     return Db.rows(c, "select what, ref, detail from gl_check order by what, ref");
@@ -435,14 +475,16 @@ final class Ledger {
             return;
         }
         if (!(v instanceof List<?> l) || l.stream().anyMatch(x -> !(x instanceof Map))) {
-            throw new Http.Fail(400, "bad_lines", "lines: a list of {account, debit, credit, descr, currency, amount_cur, rate}");
+            throw new Http.Fail(400, "bad_lines",
+                    "lines: a list of {account, debit, credit, descr, currency, amount_cur, rate, vat_code, vat_amount}");
         }
         for (Map<String, Object> line : (List<Map<String, Object>>) l) {
-            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?); end;", id,
+            Db.exec(c, "begin gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?); end;", id,
                     Http.text(line, "account", true), Http.decimal(line, "debit", BigDecimal.ZERO),
                     Http.decimal(line, "credit", BigDecimal.ZERO), Http.text(line, "descr", false),
                     Http.text(line, "currency", false), Http.decimal(line, "amount_cur", null),
-                    Http.decimal(line, "rate", null));
+                    Http.decimal(line, "rate", null), Http.text(line, "vat_code", false),
+                    Http.decimal(line, "vat_amount", null));
         }
     }
 
@@ -453,9 +495,35 @@ final class Ledger {
         }
         Map<String, Object> r = new LinkedHashMap<>(e);
         r.put("lines_of", Db.rows(c, "select l.line_no, l.account_code, a.descr account_descr, l.debit, l.credit, "
-                + "l.descr, l.debit2, l.credit2, l.currency, l.amount_cur, l.rate from gl_line l "
+                + "l.descr, l.debit2, l.credit2, l.currency, l.amount_cur, l.rate, l.vat_code, l.vat_role from gl_line l "
                 + "join gl_account a on a.code = l.account_code where l.entry_id = ? "
                 + "order by l.line_no", id));
+        return r;
+    }
+
+    private static List<Map<String, Object>> vatCodes(Connection c) throws SQLException {
+        return Db.rows(c, "select v.code, v.descr, v.side, v.rate, v.account_code, a.descr account_descr, v.active, "
+                + "(select count(*) from gl_line l where l.vat_code = v.code and l.vat_role = 'B') lines "
+                + "from gl_vat v left join gl_account a on a.code = v.account_code "
+                + "order by decode(v.side, 'S', 1, 2), v.rate desc, v.code");
+    }
+
+    /** the VAT of the periods of a year: by code, the lines without one, the settlements of the year */
+    private static Map<String, Object> vat(Connection c, long company, int year, int from, int to, Object made)
+            throws SQLException {
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("company", Db.row(c, "select id, name, afm, currency2 from gl_company where id = ?", company));
+        r.put("year", year);
+        r.put("from", from);
+        r.put("to", to);
+        r.put("made", made);
+        r.put("rows", Db.rows(c, "select side, code, account_code, descr, rate, base, vat "
+                + "from table(gl_core.vat_rows(?, ?, ?, ?))", company, year, from, to));
+        r.put("settled_to", Db.row(c, "select gl_core.vat_settled(?, ?) v from dual", company, year).get("v"));
+        r.put("settlements", Db.rows(c, "select e.id, e.journal_code, e.no, e.entry_date, e.period, e.descr, e.source, "
+                + "(select x.id from gl_entry x where x.reverses_id = e.id) reversed_by from gl_entry e "
+                + "where e.company_id = ? and e.year = ? and e.status = 'P' and e.source like 'VAT:%' "
+                + "order by e.entry_date, e.id", company, year));
         return r;
     }
 

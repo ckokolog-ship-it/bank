@@ -89,11 +89,13 @@ def test_installed_and_uninstalled():
         < i.index('@GL_BASE.sql') < i.index('@&auth_file')
     assert "where name in ('GL_CORE', 'GL_REPORT', 'GL_ENTRY_POSTED', 'GL_LINE_POSTED')" in i
     u = read('UNINSTALL.sql')
-    for t in ('gl_line', 'gl_entry', 'gl_counter', 'gl_period', 'gl_journal', 'gl_account', 'gl_company'):
+    for t in ('gl_line', 'gl_entry', 'gl_vat', 'gl_counter', 'gl_period', 'gl_journal', 'gl_account', 'gl_company'):
         assert 'drop table if exists %s purge;' % t in u, t
     # (before the payroll: its companies read its employers; the lines before their entries)
     assert u.index('gl_company purge') < u.index('drop package if exists py_core')
     assert u.index('gl_line purge') < u.index('gl_entry purge') < u.index('gl_company purge')
+    # (the codes of the VAT: after the lines that read them, before the chart they read)
+    assert u.index('gl_line purge') < u.index('gl_vat purge') < u.index('gl_account purge')
     for v in ('gl_check', 'gl_entry_v', 'gl_year_v'):
         assert 'drop view if exists %s;' % v in u
     assert u.index('drop package if exists gl_report;') < u.index('drop package if exists gl_core;')
@@ -108,7 +110,8 @@ def test_installed_and_uninstalled():
               'procedure open_year(', 'procedure set_period(', 'function new_entry(', 'procedure set_entry(',
               'procedure add_line(', 'procedure post(', 'procedure remove_entry(', 'function reverse(',
               'function close_year(', 'function reopen_year(', 'function year_closed(', 'function rate2_of(',
-              'procedure set_currency2(', 'function fx_balances(', 'function fx_differences('):
+              'procedure set_currency2(', 'function fx_balances(', 'function fx_differences(', 'procedure set_vat(',
+              'function vat_rows(', 'function vat_settle(', 'function vat_settled('):
         assert c.count(f) == 2, f          # (in the spec and in the body)
     assert "raise_application_error(-20400 - p_no, 'GL-' || to_char(400 + p_no) || ': ' || p_text);" in c
 
@@ -126,11 +129,13 @@ def test_the_rest_of_the_ledger():
                  'gl_core.reopen_year', 'from gl_year_v', 'gl_report.statement', 'gl_core.set_currency2',
                  'case "currencies" -> {', 'l.debit2, l.credit2', 'opening2', 'amount2, prior2',
                  'case "reports" -> {', "where name = 'REPORTS_URL'", 'case "rate" -> {', 'case "fx" -> {',
-                 'gl_core.fx_differences', 'gl_core.fx_balances', 'gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?)',
-                 'l.currency, l.amount_cur, l.rate'):
+                 'gl_core.fx_differences', 'gl_core.fx_balances',
+                 'gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?)', 'l.currency, l.amount_cur, l.rate',
+                 'case "vat-codes" -> {', 'gl_core.set_vat', 'case "vat" -> {', 'gl_core.vat_rows', 'gl_core.vat_settle',
+                 'gl_core.vat_settled', 'l.vat_code, l.vat_role', 'Http.text(line, "vat_code", false)'):
         assert call in j, call
     # what writes: MANAGER, each one
-    assert j.count('need(u);') == 18
+    assert j.count('need(u);') == 20
 
 
 def test_the_pages_of_the_ledger():
@@ -148,7 +153,9 @@ def test_the_pages_of_the_ledger():
                  "gl('statement?", "'/close'", "'/reopen'", "gl('years?company=", "gl('currencies')", 'rate2: r2',
                  "gl('reports')", "await reportBtn('GL_TRIAL'", "await reportBtn('GL_LEDGER'",
                  "await reportBtn('GL_DAYBOOK'", "await reportBtn('GL_BALANCE'", ".rdf&destype=cache&desformat=",
-                 "gl('rate?", "gl('fx?", "gl('fx', {", 'x.amount_cur = amount(l.amount_cur)', 'fxText('):
+                 "gl('rate?", "gl('fx?", "gl('fx', {", 'x.amount_cur = amount(l.amount_cur)', 'fxText(',
+                 "gl('vat-codes')", "gl('vat-codes', values(f))", "gl('vat?", "gl('vat/settle', {",
+                 "await reportBtn('GL_VAT'", 'x.vat_code = l.vat_code', "['vat', 'ΦΠΑ']", "['vatcodes', 'Κωδικοί ΦΠΑ']"):
         assert call in js, call
     assert 'href="/ledger/"' in src('resources', 'web', 'index.html')
 
@@ -367,7 +374,7 @@ def test_the_demo_of_the_ledger():
     for a in used:
         assert a in codes, a
         assert not any(c.startswith(a + '.') for c in codes), a
-    journals = set(re.findall(r"entry_\('([A-Z]{3})'", t))
+    journals = set(re.findall(r"(?:entry_|invoice_)\('([A-Z]{3})'", t))
     assert journals == {'OPN', 'SAL', 'BNK', 'PUR', 'GEN'}
     base = read('GL_BASE.sql')
     for j in journals:
@@ -621,4 +628,151 @@ def test_db_the_second_currency(cur, books):
                                           "where style = 'T'", [books])}
     assert b['Σύνολο ενεργητικού'] == b['Σύνολο παθητικού'] and b['Σύνολο ενεργητικού'][1] > 0
     fails(cur, 'GL-483', 'gl_core.set_currency2', books, 'GBP')
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_the_vat():
+    """its codes (of the base: the rates of Greece, the accounts of the chart), a line its code and role, a posted one
+    never changed (its VAT neither: a value none compared as such); its rows, its settlement, its report"""
+    t = read('GL_TABLES.sql')
+    assert 'create table if not exists gl_vat (' in t
+    assert t.index('create table if not exists gl_vat (') < t.index("col('gl_line', 'vat_code'")
+    assert "col('gl_line', 'vat_code', 'varchar2(6) constraint gl_line_vat_fk references gl_vat');" in t
+    assert "check (rate = 0 or account_code is not null)" in t
+    # (a = b is null with one of them none, and not (null) let a change through: same() both none, or equal)
+    assert t.count('function same(a varchar2, b varchar2) return boolean is') == 2
+    for x in ('same(:new.reverses_id, :old.reverses_id)', 'same(:new.source, :old.source)',
+              'same(:new.currency, :old.currency)', 'same(:new.vat_code, :old.vat_code)',
+              'same(:new.vat_role, :old.vat_role)', 'same(:new.descr, :old.descr)'):
+        assert x in t, x
+    assert 'is null and :old.' not in t
+    codes = re.findall(r"select '([SP][0-9]+)'(?: code)?, '[^']+'(?: descr)?, '([SP])'(?: side)?, ([0-9]+)(?: rate)?, "
+                       r"(?:'([0-9.]+)'|null)", read('GL_BASE.sql'))
+    assert {c[0] for c in codes} == {'S24', 'S13', 'S6', 'S0', 'P24', 'P13', 'P6', 'P0'}
+    chart = {r[0] for r in base_accounts()}
+    for code, side, rate, acc in codes:
+        assert code[0] == side and code[1:] == rate, code
+        assert (acc == '') == (rate == '0') and (not acc or acc in chart), code
+        assert not acc or acc == ('54.00.70' if side == 'S' else '54.00.29'), code
+    c = read('GL_CORE.sql')
+    body = c[c.index('package body'):]
+    # (its VAT on the next line, on the account of the code, the same side; the settlement after the last one)
+    assert "v.code, 'B');" in body and "v.code, 'V');" in body
+    assert "'VAT:' || p_year || ':' || p_to" in body and 'last_ >= p_to' in body
+    assert "select 'VAT', l.entry_id || '/' || l.line_no" in c
+    assert 'l.vat_code, l.vat_role' in body          # (a reversal: with its codes)
+    r = read('GL_REPORT.sql')
+    assert "k not in ('B', 'R', 'T', 'D', 'L', 'V')" in r and 'gl_core.vat_rows(p_company_id, p_year, f, t)' in r
+    d = read('GL_DEMO.sql')
+    assert "p_vat_code => p_code" in d and "gl_core.vat_settle(co, y, m, m, '54.00.99', 'demo')" in d
+    assert "'54.00.29', t(vat)" not in d and "'54.00.70', '0', t(vat)" not in d
+
+
+def test_db_a_line_with_its_vat(cur, books):
+    """the VAT by itself on the next line, the same side (of a credit note the other way); given; 0%: none; the code
+    not on the account of the VAT; a posted line: its code never changed"""
+    d = datetime.date
+    cur.callproc('gl_core.set_vat', ['T24', 'Δοκιμή 24%', 'S', 24, '54.00.70', 'Y'])
+    cur.callproc('gl_core.set_vat', ['T0', 'Δοκιμή 0%', 'P', 0, None, 'Y'])
+    e = cur.callfunc('gl_core.new_entry', int, [books, 'SAL', d(2026, 2, 3), 'πώληση', None, 'test', None])
+    cur.callproc('gl_core.add_line', [e, '70.00.00', 0, 1000, None, None, None, None, None, None, 'T24'])
+    cur.callproc('gl_core.add_line', [e, '73.00.00', 0, 100, None, None, None, None, None, None, 'T24', 23.99])
+    cur.callproc('gl_core.add_line', [e, '30.00.00', 1363.99, 0, None])
+    cur.callproc('gl_core.post', [e, 'test'])
+    assert cur.execute('select account_code, debit, credit, vat_code, vat_role from gl_line where entry_id = :1 '
+                       'order by line_no', [e]).fetchall() == [
+        ('70.00.00', 0, 1000, 'T24', 'B'), ('54.00.70', 0, 240, 'T24', 'V'),
+        ('73.00.00', 0, 100, 'T24', 'B'), ('54.00.70', 0, 23.99, 'T24', 'V'), ('30.00.00', 1363.99, 0, None, None)]
+    # a credit note: its VAT a debit
+    n = cur.callfunc('gl_core.new_entry', int, [books, 'SAL', d(2026, 2, 9), 'πιστωτικό', None, 'test', None])
+    cur.callproc('gl_core.add_line', [n, '70.00.00', 50, 0, None, None, None, None, None, None, 'T24'])
+    cur.callproc('gl_core.add_line', [n, '64.98.00', 10, 0, None, None, None, None, None, None, 'T0'])
+    assert cur.execute('select account_code, debit, credit from gl_line where entry_id = :1 order by line_no',
+                       [n]).fetchall() == [('70.00.00', 50, 0), ('54.00.70', 12, 0), ('64.98.00', 10, 0)]
+    fails(cur, 'GL-493', 'gl_core.add_line', n, '54.00.70', 0, 10, None, None, None, None, None, None, 'T24')
+    fails(cur, 'GL-490', 'gl_core.add_line', n, '70.00.00', 0, 10, None, None, None, None, None, None, 'NONE')
+    fails(cur, 'GL-494', 'gl_core.add_line', n, '64.98.00', 10, 0, None, None, None, None, None, None, 'T0', 1)
+    fails(cur, 'GL-494', 'gl_core.add_line', n, '70.00.00', 0, 10, None, None, None, None, None, None, 'T24', -1)
+    fails(cur, 'GL-494', 'gl_core.add_line', n, '70.00.00', 0, 10, None, None, None, None, None, None, None, 5)
+    cur.callproc('gl_core.set_vat', ['T24', 'Δοκιμή 24%', 'S', 24, '54.00.70', 'N'])
+    fails(cur, 'GL-490', 'gl_core.add_line', n, '70.00.00', 0, 10, None, None, None, None, None, None, 'T24')
+    fails(cur, 'GL-491', 'gl_core.set_vat', 't-24', 'x', 'S', 24, '54.00.70', 'Y')
+    fails(cur, 'GL-492', 'gl_core.set_vat', 'T9', 'x', 'S', 9, None, 'Y')
+    fails(cur, 'GL-492', 'gl_core.set_vat', 'T9', 'x', 'S', 9, '54.00', 'Y')
+    # posted: its code, its role, its words never changed (none from a value: GL-499 too)
+    for sql in ('update gl_line set vat_code = null, vat_role = null where entry_id = :1 and line_no = 1',
+                "update gl_line set vat_code = 'T0' where entry_id = :1 and line_no = 1",
+                "update gl_line set descr = 'x' where entry_id = :1 and line_no = 1",
+                "update gl_entry set source = 'x' where id = :1"):
+        with pytest.raises(oracledb.DatabaseError) as x:
+            cur.execute(sql, [e])
+        assert 'GL-499' in str(x.value), sql
+    # reversed: with its codes, its VAT the other way
+    r = cur.callfunc('gl_core.reverse', int, [e, None, 'test'])
+    assert cur.execute('select account_code, debit, credit, vat_code, vat_role from gl_line where entry_id = :1 '
+                       'and line_no = 2', [r]).fetchone() == ('54.00.70', 240, 0, 'T24', 'V')
+    assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_db_the_vat_settled(cur, books):
+    """by code its value and its VAT; the lines without a code; the settlement up to a period to 54.00.99, once, after
+    the last one; its reversal, again; the report"""
+    d = datetime.date
+    cur.callproc('gl_core.set_vat', ['T24', 'Δοκιμή πωλήσεις 24%', 'S', 24, '54.00.70', 'Y'])
+    cur.callproc('gl_core.set_vat', ['U24', 'Δοκιμή αγορές 24%', 'P', 24, '54.00.29', 'Y'])
+
+    def invoice(day, acc, net, code, partner):
+        e = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', day, 'τιμολόγιο', None, 'test', None])
+        sale = code == 'T24'
+        cur.callproc('gl_core.add_line', [e, acc, 0 if sale else net, net if sale else 0, None, None, None, None, None,
+                                          None, code])
+        tot = cur.execute('select sum(debit + credit) from gl_line where entry_id = :1', [e]).fetchone()[0]
+        cur.callproc('gl_core.add_line', [e, partner, tot if sale else 0, 0 if sale else tot, None])
+        cur.callproc('gl_core.post', [e, 'test'])
+        return e
+    invoice(d(2026, 1, 10), '70.00.00', 1000, 'T24', '30.00.00')
+    invoice(d(2026, 2, 10), '70.00.00', 500, 'T24', '30.00.00')
+    invoice(d(2026, 2, 12), '20.01', 2000, 'U24', '50.00.00')
+    # by hand on the account of the VAT: without a code
+    entry(cur, books, d(2026, 2, 20), [('54.00.29', 10, 0), ('38.00.00', 0, 10)])
+
+    def rows(f, t):
+        return {(x[0], x[1] or x[2]): x[3:] for x in cur.execute(
+            'select side, code, account_code, base, vat from table(gl_core.vat_rows(:1, 2026, :2, :3)) '
+            'where code in (\'T24\', \'U24\') or code is null', [books, f, t])}
+    assert rows(1, 1) == {('S', 'T24'): (1000, 240), ('P', 'U24'): (0, 0)}
+    assert rows(1, 2) == {('S', 'T24'): (1500, 360), ('P', 'U24'): (2000, 480), ('P', '54.00.29'): (None, 10)}
+    fails(cur, 'GL-495', 'gl_core.vat_settle', books, 2026, 13, fn=int)
+    fails(cur, 'GL-495', 'gl_core.vat_settle', books, 2026, 2, 3, fn=int)
+    # January: 240 to pay
+    s1 = cur.callfunc('gl_core.vat_settle', int, [books, 2026, 1, 1, '54.00.99', 'test'])
+    assert cur.execute('select account_code, debit, credit from gl_line where entry_id = :1 order by line_no',
+                       [s1]).fetchall() == [('54.00.70', 240, 0), ('54.00.99', 0, 240)]
+    assert cur.execute('select source, entry_date, period, journal_code from gl_entry where id = :1', [s1]).fetchone() \
+        == ('VAT:2026:1', datetime.datetime(2026, 1, 31), 1, 'GEN')
+    assert cur.callfunc('gl_core.vat_settled', int, [books, 2026]) == 1
+    fails(cur, 'GL-496', 'gl_core.vat_settle', books, 2026, 1, fn=int)
+    # February: 120 - 490 = a credit of 370 (a debit on 54.00.99); the settlement not among the rows without a code
+    s2 = cur.callfunc('gl_core.vat_settle', int, [books, 2026, 2, None, '54.00.99', 'test'])
+    assert cur.execute('select account_code, debit, credit from gl_line where entry_id = :1 order by line_no',
+                       [s2]).fetchall() == [('54.00.70', 120, 0), ('54.00.29', 0, 490), ('54.00.99', 370, 0)]
+    assert 'πιστωτικό υπόλοιπο 370,00' in cur.execute('select descr from gl_entry where id = :1', [s2]).fetchone()[0]
+    assert rows(1, 2)[('P', '54.00.29')] == (None, 10)
+    fails(cur, 'GL-496', 'gl_core.vat_settle', books, 2026, 1, fn=int)
+    # nothing left: none
+    assert cur.callfunc('gl_core.vat_settle', int, [books, 2026, 3, None, '54.00.99', 'test']) is None
+    # reversed: again (its source #2)
+    cur.callfunc('gl_core.reverse', int, [s2, None, 'test'])
+    assert cur.callfunc('gl_core.vat_settled', int, [books, 2026]) == 1
+    s3 = cur.callfunc('gl_core.vat_settle', int, [books, 2026, 2, None, '54.00.99', 'test'])
+    assert cur.execute('select source from gl_entry where id = :1', [s3]).fetchone() == ('VAT:2026:2#2',)
+    assert cur.execute("select nvl(sum(credit - debit), 0) from gl_line l join gl_entry e on e.id = l.entry_id "
+                       "where e.company_id = :1 and l.account_code in ('54.00.70', '54.00.29')", [books]).fetchone() \
+        == (0,)
+    # the report: its rows, the VAT to pay of January
+    v = cur.execute("select style, code, n2, n3 from table(gl_report.print_rows('V', :1, 2026, 1, 1)) order by seq",
+                    [books]).fetchall()
+    assert v[0][0] == 'H' and ('A', 'T24', 1000, 240) in v and v[-1] == ('T', None, None, 240)
+    assert 'έως την περίοδο 2' in cur.callfunc('gl_report.period', str, ['V', books, 2026, 1, 1])
+    assert cur.callfunc('gl_report.label', str, ['N3', 'V', books, 2026]) == 'ΦΠΑ'
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0

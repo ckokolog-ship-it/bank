@@ -1,7 +1,7 @@
 -- GL_BASE.sql -- what the general ledger starts with: its journals and a chart of accounts in the codes of the
 -- Greek chart (ΕΓΛΣ, the groups 1-8 and 0, as most keep it under the ΕΛΠ of ν. 4308/2014): the groups, the accounts
 -- of the first degree, the main ones of the second, and the analytical ones most books need (cash, banks, VAT,
--- the payroll and its contributions). Only what is missing (a second run is safe; what was changed stays); more from the page, or
+-- the payroll and its contributions); the codes of the VAT. Only what is missing (a second run is safe; what was changed stays); more from the page, or
 -- with gl_core.new_account.
 declare
   type t_row is record (code varchar2(30), descr varchar2(200 char), kind varchar2(1));
@@ -380,6 +380,21 @@ begin
     where (m.item is null or exists (select 1 from py_item where code = m.item))
       and not exists (select 1 from gl_py_map where company_id is null and nvl(item_code, -1) = nvl(m.item, -1)
                                                  and nvl(kind, '-') = nvl(m.kind, '-'));
+  end loop;
+  -- the codes of the VAT (GL_VAT): the rates of Greece (24%, 13%, 6%) and 0% (exempt), of the sales on 54.00.70 and of
+  -- the purchases and expenses on 54.00.29; only those missing (what was changed stays)
+  for v in (select 'S24' code, 'Πωλήσεις 24%' descr, 'S' side, 24 rate, '54.00.70' acc from dual
+            union all select 'S13', 'Πωλήσεις 13%', 'S', 13, '54.00.70' from dual
+            union all select 'S6', 'Πωλήσεις 6%', 'S', 6, '54.00.70' from dual
+            union all select 'S0', 'Πωλήσεις απαλλασσόμενες (0%)', 'S', 0, null from dual
+            union all select 'P24', 'Αγορές - δαπάνες 24%', 'P', 24, '54.00.29' from dual
+            union all select 'P13', 'Αγορές - δαπάνες 13%', 'P', 13, '54.00.29' from dual
+            union all select 'P6', 'Αγορές - δαπάνες 6%', 'P', 6, '54.00.29' from dual
+            union all select 'P0', 'Αγορές - δαπάνες χωρίς ΦΠΑ (0%)', 'P', 0, null from dual) loop
+    insert into gl_vat (code, descr, side, rate, account_code)
+    select v.code, v.descr, v.side, v.rate, v.acc from dual
+    where not exists (select 1 from gl_vat where code = v.code)
+      and (v.acc is null or exists (select 1 from gl_account where code = v.acc));
   end loop;
   -- (the names of the first version that were not those of the chart: changed, if still so)
   for x in (select '14.03' code, 'Μηχανές γραφείου' old, 'Ηλεκτρονικοί υπολογιστές και ηλεκτρονικά συστήματα' new from dual

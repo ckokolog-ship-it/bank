@@ -14,6 +14,7 @@
 --   * GL_LINE        its lines: an account, a debit or a credit (one of the two); posted only when the debits equal
 --                    the credits
 --   * GL_PY_MAP      the payroll into the books: each item of a run (or each kind of items) on its accounts
+--   * GL_VAT         the codes of the VAT: sales or purchases, the rate, the account of the VAT; a line its code
 -- The second currency (CURRENCY2 of a company, one of BK_CURRENCY): each entry its rate of its day (RATE2: of 1 in the
 -- base currency, from BK_FX_RATE, as the bank), each line its debit and credit in it too (DEBIT2, CREDIT2)
 -- Its rules in GL_CORE (GL_CORE.sql, its errors GL-4xx), its checks in the view GL_CHECK.
@@ -127,6 +128,20 @@ create table if not exists gl_py_map (
 );
 create unique index if not exists gl_py_map_ux on gl_py_map (nvl(company_id, 0), nvl(item_code, -1), nvl(kind, '-'));
 
+-- the codes of the VAT (ΦΠΑ, of all the companies): S of the sales (εκροές), P of the purchases and the expenses
+-- (εισροές); its rate; the account of its VAT (none only at 0%). On a line of an entry (its net value, VAT_ROLE B) its
+-- VAT by itself on the next line (VAT_ROLE V, on the account of the code); settled (gl_core.vat_settle) to 54.00.99
+create table if not exists gl_vat (
+  code        varchar2(6)   constraint gl_vat_pk primary key,
+  descr       varchar2(100 char) not null,
+  side        varchar2(1)   not null constraint gl_vat_side_ck check (side in ('S', 'P')),
+  rate        number(5, 2)  not null constraint gl_vat_rate_ck check (rate between 0 and 100),
+  account_code varchar2(30) constraint gl_vat_account_fk references gl_account,
+  active      varchar2(1)   default 'Y' not null constraint gl_vat_active_ck check (active in ('Y', 'N')),
+  constraint gl_vat_code_ck check (regexp_like(code, '^[A-Z0-9]{1,6}$')),
+  constraint gl_vat_account_ck check (rate = 0 or account_code is not null)
+);
+
 -- a posted entry: never changed or deleted (its lines neither), whoever tries it (not only GL_CORE)
 -- the second currency, the foreign currency of a line: added to the tables of the first versions
 declare
@@ -155,19 +170,37 @@ begin
     execute immediate 'alter table gl_line add constraint gl_line_cur_ck check ((currency is null and amount_cur is null '
                       || 'and rate is null) or (currency is not null and amount_cur >= 0 and rate > 0))';
   end if;
+  -- the VAT of a line: its code, its role (B the net value, V its VAT)
+  col('gl_line', 'vat_code', 'varchar2(6) constraint gl_line_vat_fk references gl_vat');
+  col('gl_line', 'vat_role', 'varchar2(1)');
+  select count(*) into n from user_constraints where constraint_name = 'GL_LINE_VAT_CK';
+  if n = 0 then
+    execute immediate 'alter table gl_line add constraint gl_line_vat_ck check ((vat_code is null and vat_role is null) '
+                      || 'or (vat_code is not null and vat_role in (''B'', ''V'')))';
+  end if;
 end;
 /
+create index if not exists gl_line_vat_ix on gl_line (vat_code);
 
 -- a posted entry: never changed (only its second currency, again, by gl_core.set_currency2)
+-- (same: two values equal, or both none; a = b alone is null with one of them none, and not (null) lets it through)
 create or replace trigger gl_entry_posted
 before update or delete on gl_entry for each row
 when (old.status = 'P')
+declare
+  function same(a varchar2, b varchar2) return boolean is
+  begin
+    return (a is null and b is null) or (a is not null and b is not null and a = b);
+  end;
+  function same(a number, b number) return boolean is
+  begin
+    return (a is null and b is null) or (a is not null and b is not null and a = b);
+  end;
 begin
   if deleting or not (:new.company_id = :old.company_id and :new.journal_code = :old.journal_code
                       and :new.year = :old.year and :new.period = :old.period and :new.no = :old.no
                       and :new.entry_date = :old.entry_date and :new.descr = :old.descr and :new.status = :old.status
-                      and (:new.reverses_id = :old.reverses_id or (:new.reverses_id is null and :old.reverses_id is null))
-                      and (:new.source = :old.source or (:new.source is null and :old.source is null))) then
+                      and same(:new.reverses_id, :old.reverses_id) and same(:new.source, :old.source)) then
     raise_application_error(-20499, 'GL-499: Το άρθρο ' || :old.id || ' είναι καταχωρημένο: δεν αλλάζει (αντιλογισμός)');
   end if;
 end;
@@ -177,15 +210,22 @@ create or replace trigger gl_line_posted
 before insert or update or delete on gl_line for each row
 declare
   s varchar2(1);
+  function same(a varchar2, b varchar2) return boolean is
+  begin
+    return (a is null and b is null) or (a is not null and b is not null and a = b);
+  end;
+  function same(a number, b number) return boolean is
+  begin
+    return (a is null and b is null) or (a is not null and b is not null and a = b);
+  end;
 begin
   select max(status) into s from gl_entry where id = nvl(:new.entry_id, :old.entry_id);
   if s = 'P' and not (updating and :new.entry_id = :old.entry_id and :new.line_no = :old.line_no
                       and :new.account_code = :old.account_code and :new.debit = :old.debit
                       and :new.credit = :old.credit
-                      and (:new.currency = :old.currency or (:new.currency is null and :old.currency is null))
-                      and (:new.amount_cur = :old.amount_cur or (:new.amount_cur is null and :old.amount_cur is null))
-                      and (:new.rate = :old.rate or (:new.rate is null and :old.rate is null))
-                      and (:new.descr = :old.descr or (:new.descr is null and :old.descr is null))) then
+                      and same(:new.currency, :old.currency) and same(:new.amount_cur, :old.amount_cur)
+                      and same(:new.rate, :old.rate) and same(:new.vat_code, :old.vat_code)
+                      and same(:new.vat_role, :old.vat_role) and same(:new.descr, :old.descr)) then
     raise_application_error(-20499, 'GL-499: Το άρθρο ' || nvl(:new.entry_id, :old.entry_id)
                             || ' είναι καταχωρημένο: οι γραμμές του δεν αλλάζουν');
   end if;

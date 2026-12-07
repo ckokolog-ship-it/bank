@@ -189,10 +189,10 @@ $('logout').addEventListener('click', () => logout(false));
 const MENU = [
   { key: 'books', title: '📒 Βιβλία', items: [['entries', 'Άρθρα'], ['daybook', 'Ημερολόγιο'], ['trial', 'Ισοζύγιο'],
     ['card', 'Καθολικό - καρτέλα'], ['balance', 'Ισολογισμός'], ['results', 'Αποτελέσματα χρήσης'],
-    ['fx', 'Συναλλαγματικές διαφορές'], ['check', 'Έλεγχος']] },
+    ['fx', 'Συναλλαγματικές διαφορές'], ['vat', 'ΦΠΑ'], ['check', 'Έλεγχος']] },
   { key: 'payroll', title: '💼 Μισθοδοσία', items: [['payroll', 'Λογιστικοποίηση'], ['pmap', 'Αντιστοίχιση στοιχείων']] },
   { key: 'setup', title: '⚙️ Ρυθμίσεις', items: [['companies', 'Εταιρείες'], ['accounts', 'Λογιστικό σχέδιο'],
-    ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια']] }];
+    ['years', 'Χρήσεις και περίοδοι'], ['journals', 'Ημερολόγια'], ['vatcodes', 'Κωδικοί ΦΠΑ']] }];
 const MENU_OF = { entry: 'entries' };
 
 function nav() {
@@ -240,7 +240,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, fx, payroll, pmap, check }[page] || entries;
+    const f = { companies, accounts, years, journals, entries, entry, trial, card, daybook, balance, results, fx, vat, vatcodes, payroll, pmap, check }[page] || entries;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -491,28 +491,33 @@ async function entries() {
   return box;
 }
 
-const newLine = () => ({ account: '', descr: '', debit: '', credit: '', currency: '', amount_cur: '', rate: '' });
+const newLine = () => ({ account: '', descr: '', debit: '', credit: '', currency: '', amount_cur: '', rate: '', vat_code: '', vat_amount: '', vatAuto: true });
+// the VAT of a line: its code (the line of the VAT itself: «S24 · ΦΠΑ»)
+const vatText = (l) => l.vat_code ? l.vat_code + (l.vat_role === 'V' ? ' · ΦΠΑ' : '') : '';
+// the VAT of an amount at a rate, to the cent
+const vatOf = (base, rate) => Math.round(Number((base * rate).toFixed(4))) / 100;
 
 // one entry: a draft (written, posted) or posted (seen, reversed)
 async function entry(id) {
   const C = await company();
   if (!C.c) return companyBar(C);
-  const [js, accs, curs] = await Promise.all([gl('journals'), gl('accounts'), gl('currencies')]);
+  const [js, accs, curs, vcs] = await Promise.all([gl('journals'), gl('accounts'), gl('currencies'), gl('vat-codes')]);
   const e = id && id !== 'new' ? await gl('entries/' + id) : null;
   const box = h('div');
   const title = e ? 'Άρθρο ' + (e.no ? e.journal_code + ' / ' + e.no : '#' + e.id + ' (πρόχειρο)') : 'Νέο άρθρο';
   const c2 = e && e.currency2;
   const fx = e && anyFx(e.lines_of);
+  const hasVat = e && e.lines_of.some((l) => l.vat_code);
   if (e && (e.status === 'P' || !can('MANAGER'))) {
     box.append(h('div', { class: 'card' }, h('h2', null, title),
       h('p', null, date(e.entry_date) + ' · περίοδος ' + PERIOD(e.period) + ' · ' + statusOf(e)
         + (c2 ? ' · ισοτιμία 1 € = ' + rateText(e.rate2) + ' ' + c2 : '')),
       h('p', null, h('b', null, e.descr)),
-      table(['Λογαριασμός', 'Περιγραφή', ...(fx ? ['#Σε νόμισμα'] : []), '#Χρέωση', '#Πίστωση', ...(c2 ? ['#Χρέωση ' + c2, '#Πίστωση ' + c2] : [])],
+      table(['Λογαριασμός', 'Περιγραφή', ...(hasVat ? ['ΦΠΑ'] : []), ...(fx ? ['#Σε νόμισμα'] : []), '#Χρέωση', '#Πίστωση', ...(c2 ? ['#Χρέωση ' + c2, '#Πίστωση ' + c2] : [])],
         e.lines_of.map((l) => h('tr', null, td(h('a', { href: '#/card', onclick: () => { S.card = { year: e.year, from: 0, to: 13, account: l.account_code }; } }, l.account_code), 'mono'),
-          td(l.descr || l.account_descr), ...(fx ? [tdn(fxText(l))] : []),
+          td(l.descr || l.account_descr), ...(hasVat ? [td(vatText(l), 'mono')] : []), ...(fx ? [tdn(fxText(l))] : []),
           tdn(money0(l.debit)), tdn(money0(l.credit)), ...(c2 ? [tdn(money0(l.debit2)), tdn(money0(l.credit2))] : []))),
-        h('tr', { class: 'tot' }, td('Σύνολα'), td(''), ...(fx ? [td('')] : []), tdn(money(e.debit)), tdn(money(e.credit)),
+        h('tr', { class: 'tot' }, td('Σύνολα'), td(''), ...(hasVat ? [td('')] : []), ...(fx ? [td('')] : []), tdn(money(e.debit)), tdn(money(e.credit)),
           ...(c2 ? [tdn(money(e.debit2)), tdn(money(e.credit2))] : []))),
       h('p', { class: 'muted' }, 'Από ' + (e.created_by || '—') + ' ' + dateTime(e.created_at)
         + (e.posted_at ? ' · καταχωρίστηκε από ' + (e.posted_by || '—') + ' ' + dateTime(e.posted_at) : '')
@@ -549,22 +554,42 @@ async function entry(id) {
   const C2 = cur2(C);
   const rate = h('input', { value: e && e.rate2 ? rateText(e.rate2) : '', inputmode: 'decimal', placeholder: 'της ημέρας (τράπεζα)' });
   // (a line in a foreign currency: its currency, its amount in it, its rate; in € its amount / its rate)
-  const L = e ? e.lines_of.map((l) => ({ account: l.account_code, descr: l.descr || '', debit: money0(l.debit), credit: money0(l.credit),
-    currency: l.currency || '', amount_cur: l.currency ? money(l.amount_cur) : '', rate: l.currency ? rateText(l.rate) : '' }))
-    : [newLine(), newLine()];
+  // (a line with a code of the VAT: its VAT on the next line, here with it again: its amount)
+  const L = [];
+  for (const l of e ? e.lines_of : []) {
+    const prev = L[L.length - 1];
+    if (l.vat_role === 'V' && prev && prev.vat_code === l.vat_code) {
+      prev.vat_amount = money(Number(l.debit) || Number(l.credit));
+      prev.vatAuto = false;
+      continue;
+    }
+    L.push({ account: l.account_code, descr: l.descr || '', debit: money0(l.debit), credit: money0(l.credit),
+      currency: l.currency || '', amount_cur: l.currency ? money(l.amount_cur) : '', rate: l.currency ? rateText(l.rate) : '',
+      vat_code: l.vat_role === 'B' ? l.vat_code : '', vat_amount: '', vatAuto: l.vat_role !== 'B' });
+  }
+  if (!e) L.push(newLine(), newLine());
+  const VC = Object.fromEntries(vcs.map((v) => [v.code, v]));
+  // (the codes alone: the line is wide; their words in the title)
+  const vatOptions = Object.assign({ '': '—' }, Object.fromEntries(vcs.filter((v) => v.active === 'Y').map((v) => [v.code, v.code])));
+  const vatTitle = vcs.map((v) => v.code + ': ' + v.descr).join('\n');
+  // (the VAT of a line, on the side of its value: in the sums with it)
+  const vatAmt = (l) => l.vat_code ? amount(l.vat_amount) || 0 : 0;
   const body = h('tbody');
   const foot = h('tfoot');
   const curOptions = Object.assign({ '': '€' }, Object.fromEntries(curs.map((x) => [x.code, x.code])));
   function sums() {
     let d = 0;
     let c = 0;
-    for (const l of L) { d += amount(l.debit) || 0; c += amount(l.credit) || 0; }
+    for (const l of L) {
+      d += (amount(l.debit) || 0) + (amount(l.debit) > 0 ? vatAmt(l) : 0);
+      c += (amount(l.credit) || 0) + (amount(l.credit) > 0 ? vatAmt(l) : 0);
+    }
     d = Math.round(d * 100) / 100;
     c = Math.round(c * 100) / 100;
     const diff = Math.round((d - c) * 100) / 100;
-    foot.replaceChildren(h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), td(''), td(''), tdn(money(d)), tdn(money(c)), td('')),
+    foot.replaceChildren(h('tr', { class: 'tot' }, td('Σύνολα'), td(''), td(''), td(''), td(''), td(''), tdn(money(d)), tdn(money(c)), td(''), td(''), td('')),
       h('tr', { class: diff ? 'bad' : 'ok' }, td(diff ? 'Διαφορά' : 'Ισοσκελίζεται ✓'), td(''), td(''), td(''), td(''), td(''),
-        tdn(diff < 0 ? money(-diff) : ''), tdn(diff > 0 ? money(diff) : ''), td('')));
+        tdn(diff < 0 ? money(-diff) : ''), tdn(diff > 0 ? money(diff) : ''), td(''), td(''), td('')));
     return diff;
   }
   function draw() {
@@ -576,8 +601,28 @@ async function entry(id) {
       ds.addEventListener('input', () => { l.descr = ds.value; });
       const dr = h('input', { value: l.debit, inputmode: 'decimal', class: 'num', size: 10 });
       const cr = h('input', { value: l.credit, inputmode: 'decimal', class: 'num', size: 10 });
-      dr.addEventListener('input', () => { l.debit = dr.value; sums(); });
-      cr.addEventListener('input', () => { l.credit = cr.value; sums(); });
+      // (its VAT: the code, the amount from the value x the rate, unless typed)
+      const vc = sel('vat_code', vatOptions, l.vat_code);
+      vc.title = vatTitle;
+      const va = h('input', { value: l.vat_amount, inputmode: 'decimal', class: 'num', size: 8, disabled: !l.vat_code || !Number(VC[l.vat_code] && VC[l.vat_code].rate) });
+      const autoVat = () => {
+        if (!l.vat_code || !l.vatAuto) return;
+        const base = amount(l.debit) || amount(l.credit) || 0;
+        l.vat_amount = base ? money(vatOf(base, Number(VC[l.vat_code] ? VC[l.vat_code].rate : 0))) : '';
+        va.value = l.vat_amount;
+      };
+      vc.addEventListener('change', () => {
+        l.vat_code = vc.value;
+        l.vatAuto = true;
+        if (!l.vat_code) l.vat_amount = '';
+        va.value = l.vat_amount;
+        va.disabled = !l.vat_code || !Number(VC[l.vat_code] && VC[l.vat_code].rate);
+        autoVat();
+        sums();
+      });
+      va.addEventListener('input', () => { l.vat_amount = va.value; l.vatAuto = !va.value.trim(); sums(); });
+      dr.addEventListener('input', () => { l.debit = dr.value; autoVat(); sums(); });
+      cr.addEventListener('input', () => { l.credit = cr.value; autoVat(); sums(); });
       // (in a foreign currency: the amount in € from it, on the side the line has, else the debit)
       const cu = sel('currency', curOptions, l.currency);
       const am = h('input', { value: l.amount_cur, inputmode: 'decimal', class: 'num', size: 10, disabled: !l.currency });
@@ -588,6 +633,7 @@ async function entry(id) {
         if (!l.currency || !(a >= 0) || !(r > 0)) return;
         const v = money(Math.round(a / r * 100) / 100);
         if (amount(l.credit) > 0 && !(amount(l.debit) > 0)) { l.credit = v; cr.value = v; l.debit = ''; dr.value = ''; } else { l.debit = v; dr.value = v; l.credit = ''; cr.value = ''; }
+        autoVat();
         sums();
       };
       cu.addEventListener('change', async () => {
@@ -611,7 +657,7 @@ async function entry(id) {
       });
       const rm = h('button', { type: 'button', class: 'link', title: 'Διαγραφή γραμμής' }, '✕');
       rm.addEventListener('click', () => { L.splice(i, 1); draw(); });
-      return h('tr', null, td(acc), td(nm), td(ds), td(cu), td(am), td(rt), td(dr), td(cr), td([fill, ' ', rm]));
+      return h('tr', null, td(acc), td(nm), td(ds), td(cu), td(am), td(rt), td(dr), td(cr), td(vc), td(va), td([fill, ' ', rm]));
     }));
     sums();
   }
@@ -630,6 +676,11 @@ async function entry(id) {
         x.rate = l.rate.trim() ? amount(l.rate) : null;
         if (Number.isNaN(x.amount_cur) || x.amount_cur == null) throw new Error('Γραμμή ' + (i + 1) + ': το ποσό σε ' + l.currency);
         if (x.rate != null && !(x.rate > 0)) throw new Error('Γραμμή ' + (i + 1) + ': ισοτιμία θετικός αριθμός (π.χ. 1,085)');
+      }
+      if (l.vat_code) {
+        x.vat_code = l.vat_code;
+        x.vat_amount = String(l.vat_amount).trim() ? amount(l.vat_amount) : null;
+        if (Number.isNaN(x.vat_amount)) throw new Error('Γραμμή ' + (i + 1) + ': λάθος ποσό ΦΠΑ');
       }
       lines.push(x);
     }
@@ -656,11 +707,14 @@ async function entry(id) {
     field('Αιτιολογία', descr),
     h('p', { class: 'muted' }, 'Γραμμή σε ξένο νόμισμα: το νόμισμα, το ποσό σε αυτό και η ισοτιμία (της ημέρας από την τράπεζα, αλλάζει)· '
       + 'το ποσό σε € βγαίνει μόνο του, στη χρέωση ή στην πίστωση που έχει η γραμμή. Όταν ένα άρθρο μηδενίζει το υπόλοιπο ενός λογαριασμού στο νόμισμα, '
-      + 'η συναλλαγματική διαφορά γράφεται μόνη της (81.00.00 / 81.02.00).'),
+      + 'η συναλλαγματική διαφορά γράφεται μόνη της (81.00.00 / 81.02.00). '
+      + 'Κωδικός ΦΠΑ στη γραμμή της καθαρής αξίας (π.χ. 70.00.00 με S24): η γραμμή του ΦΠΑ (54.00.70) γράφεται μόνη της, στην ίδια πλευρά· '
+      + 'το ποσό του από τον συντελεστή, ή όπως το γράψεις.'),
     h('div', { class: 'table-wrap' }, h('table', { class: 'lines' },
       h('thead', null, h('tr', null, h('th', null, 'Λογαριασμός'), h('th', null, ''), h('th', null, 'Περιγραφή γραμμής'),
         h('th', null, 'Νόμισμα'), h('th', { class: 'num' }, 'Ποσό σε νόμισμα'), h('th', { class: 'num' }, 'Ισοτιμία (1 €)'),
-        h('th', { class: 'num' }, 'Χρέωση €'), h('th', { class: 'num' }, 'Πίστωση €'), h('th', null, ''))),
+        h('th', { class: 'num' }, 'Χρέωση €'), h('th', { class: 'num' }, 'Πίστωση €'), h('th', null, 'ΦΠΑ'),
+        h('th', { class: 'num' }, 'Ποσό ΦΠΑ'), h('th', null, ''))),
       body, foot)),
     h('div', { class: 'actions' },
       btn('+ Γραμμή', null, async () => { L.push(newLine()); draw(); }),
@@ -884,6 +938,110 @@ async function fx() {
   return box;
 }
 const results = () => statement('R');
+
+// ---------------------------------------------------------------------------------------------
+// the VAT of the periods: by code (sales, purchases), what is to pay; its settlement to 54.00.99 (MANAGER)
+const VAT_SIDE = { S: 'Εκροές (πωλήσεις)', P: 'Εισροές (αγορές - δαπάνες)' };
+const MONTHS = Object.fromEntries([...Array(12).keys()].map((p) => [p + 1, PERIOD(p + 1)]));
+
+async function vat() {
+  const C = await company();
+  const box = h('div', null, companyBar(C));
+  if (!C.c) return box;
+  const F = S.vat = S.vat || {};
+  if (F.year == null) F.year = C.years.length ? C.years[C.years.length - 1] : new Date().getFullYear();
+  const f = form([
+    field('Χρήση', sel('year', Object.fromEntries((C.years.length ? C.years : [F.year]).map((y) => [y, y])), F.year)),
+    field('Από περίοδο', sel('from', MONTHS, F.from ?? 1)),
+    field('Έως περίοδο', sel('to', MONTHS, F.to ?? 12))],
+  async (x) => { Object.assign(F, values(x)); route(); }, 'Εμφάνιση');
+  const r = await gl('vat?' + qs({ company: C.c.id, year: F.year, from: F.from ?? 1, to: F.to ?? 12 }));
+  const sum = { S: 0, P: 0 };
+  const rows = [];
+  for (const side of ['S', 'P']) {
+    rows.push(h('tr', { class: 'st-head' }, h('td', { colspan: 5 }, VAT_SIDE[side])));
+    let base = 0;
+    for (const x of r.rows.filter((v) => v.side === side)) {
+      base += Number(x.base || 0);
+      sum[side] += Number(x.vat || 0);
+      rows.push(x.code
+        ? h('tr', null, td(x.code, 'mono'), td(x.descr), tdn(Number(x.rate).toLocaleString('el-GR') + '%'), tdn(money0(x.base)), tdn(money0(x.vat)))
+        : h('tr', { class: 'click', onclick: () => { S.card = { year: r.year, from: r.from, to: r.to, account: x.account_code }; location.hash = '#/card'; } },
+          td(x.account_code, 'mono'), td(['Χωρίς κωδικό ΦΠΑ · ', x.descr]), td(''), td(''), tdn(money0(x.vat))));
+    }
+    rows.push(h('tr', { class: 'tot' }, td(''), td(side === 'S' ? 'Σύνολο εκροών' : 'Σύνολο εισροών'), td(''), tdn(money(base)), tdn(money(sum[side]))));
+  }
+  const due = Math.round((sum.S - sum.P) * 100) / 100;
+  rows.push(h('tr', { class: 'tot' }, td(''), td(due >= 0 ? 'ΦΠΑ για απόδοση (εκροές - εισροές)' : 'Πιστωτικό υπόλοιπο (εισροές - εκροές)'),
+    td(''), td(''), tdn(money(Math.abs(due)))));
+  box.append(h('div', { class: 'card' },
+    h('h2', null, 'ΦΠΑ · ' + C.c.name),
+    h('p', null, 'Χρήση ' + r.year + ' · περίοδοι ' + PERIOD(r.from) + ' έως ' + PERIOD(r.to)
+      + ' · εκκαθαρισμένος ' + (r.settled_to ? 'έως την περίοδο ' + PERIOD(r.settled_to) : 'σε καμία περίοδο')
+      + (r.company && r.company.afm ? ' · ΑΦΜ ' + r.company.afm : '')),
+    h('div', { class: 'noprint' }, f),
+    table(['Κωδικός', 'Περιγραφή', '#Συντελεστής', '#Καθαρή αξία', '#ΦΠΑ'], rows, null, 'statement'),
+    h('p', { class: 'muted noprint' }, 'Μόνο καταχωρημένα άρθρα. Οι πωλήσεις: πίστωση - χρέωση· οι αγορές: χρέωση - πίστωση (ένα πιστωτικό, ένας αντιλογισμός: αρνητικά). '
+      + '«Χωρίς κωδικό»: γραμμές στους λογαριασμούς του ΦΠΑ γραμμένες με το χέρι (κλικ: η καρτέλα τους)· όχι οι εκκαθαρίσεις, το κλείσιμο και το άνοιγμα.'),
+    h('div', { class: 'actions noprint' }, btn('🖨 Εκτύπωση / PDF', null, () => window.print()),
+      await reportBtn('GL_VAT', { P_KIND: 'V', P_COMPANY: C.c.id, P_YEAR: r.year, P_FROM: r.from, P_TO: r.to }))));
+  // the settlement
+  const settle = h('div', { class: 'card noprint' }, h('h3', null, 'Εκκαθάριση ΦΠΑ'),
+    h('p', { class: 'muted' }, 'Το υπόλοιπο κάθε λογαριασμού ΦΠΑ στο τέλος της περιόδου μηδενίζεται στον λογαριασμό εκκαθάρισης (54.00.99): '
+      + 'πίστωση ο ΦΠΑ για απόδοση, χρέωση το πιστωτικό υπόλοιπο που μεταφέρεται. Ένα άρθρο GEN την τελευταία ημέρα της περιόδου. '
+      + 'Η απόδοση στο Δημόσιο: άρθρο τράπεζας (54.00.99 / 38.03.00). Μετά την τελευταία εκκαθάριση μόνο· ξανά: πρώτα αντιλογισμός της.'));
+  if (can('MANAGER') && Number(r.settled_to) < 12) {
+    const next = Number(r.settled_to) + 1;
+    const from = sel('from', MONTHS, next);
+    const to = sel('to', MONTHS, next);
+    const acc = h('input', { value: '54.00.99', class: 'mono', size: 10 });
+    settle.append(h('div', { class: 'row' }, field('Από περίοδο', from), field('Έως περίοδο', to), field('Λογαριασμός εκκαθάρισης', acc)),
+      h('div', { class: 'actions' }, btn('✓ Εκκαθάριση ΦΠΑ', 'primary', async () => {
+        if (!confirm('Εκκαθάριση ΦΠΑ ' + r.year + ' έως την περίοδο ' + PERIOD(Number(to.value)) + ';')) return;
+        const x = await gl('vat/settle', { company_id: C.c.id, year: r.year, from: Number(from.value), to: Number(to.value), account: acc.value.trim() || null });
+        toast(x.made ? 'Καταχωρίστηκε το άρθρο #' + x.made : 'Τίποτα για εκκαθάριση');
+        if (x.made) location.hash = '#/entry/' + x.made; else route();
+      })));
+  }
+  settle.append(table(['Ημερομηνία', 'Άρθρο', 'Αιτιολογία', 'Κατάσταση'],
+    r.settlements.map((x) => h('tr', null, td(date(x.entry_date)), td(entryLink(x.id, x.journal_code + ' / ' + x.no), 'mono'), td(x.descr),
+      td(x.reversed_by ? h('span', { class: 'muted' }, 'Αντιλογίστηκε') : 'Ισχύει')))));
+  box.append(settle);
+  return box;
+}
+
+// the codes of the VAT (of all the companies)
+async function vatcodes() {
+  const [rows, accs] = await Promise.all([gl('vat-codes'), gl('accounts')]);
+  const mgr = can('MANAGER');
+  const list = h('datalist', { id: 'acc-vat' }, accs.filter((a) => a.postable === 'Y' && a.code.startsWith('54')).map((a) => h('option', { value: a.code }, a.code + ' · ' + a.descr)));
+  const edit = h('div');
+  function editor(v) {
+    const code = h('input', { name: 'code', value: v ? v.code : '', class: 'mono', maxlength: 6, required: true, readonly: v ? true : null });
+    edit.replaceChildren(h('div', { class: 'card' }, h('h3', null, v ? 'Κωδικός ' + v.code : 'Νέος κωδικός ΦΠΑ'),
+      form([field('Κωδικός', code),
+        field('Περιγραφή', h('input', { name: 'descr', value: v ? v.descr : '', required: true, maxlength: 100 })),
+        field('Πλευρά', sel('side', { S: 'S · Πωλήσεις (εκροές)', P: 'P · Αγορές - δαπάνες (εισροές)' }, v ? v.side : 'S')),
+        field('Συντελεστής %', h('input', { name: 'rate', value: v ? v.rate : '', inputmode: 'decimal', 'data-num': '1', required: true, size: 6 })),
+        field('Λογαριασμός ΦΠΑ', h('input', { name: 'account', value: v ? v.account_code || '' : '', list: 'acc-vat', class: 'mono', placeholder: '54.00.70' })),
+        field('Ενεργός', sel('active', { Y: 'Ναι', N: 'Όχι' }, v ? v.active : 'Y'))],
+      async (f) => {
+        await gl('vat-codes', values(f));
+        toast('Αποθηκεύτηκε');
+        route();
+      })));
+    edit.scrollIntoView({ behavior: 'smooth' });
+  }
+  return h('div', null, list, h('div', { class: 'card' }, h('h2', null, 'Κωδικοί ΦΠΑ'),
+    h('p', { class: 'muted' }, 'Κοινοί για όλες τις εταιρείες. Ο κωδικός μπαίνει στη γραμμή της καθαρής αξίας ενός άρθρου· η γραμμή του ΦΠΑ πηγαίνει στον λογαριασμό του κωδικού. '
+      + 'Ο συντελεστής αλλάζει χωρίς να πειράξει τα παλιά άρθρα (κρατούν το ποσό τους).' + (mgr ? ' Κλικ σε κωδικό: αλλαγή.' : '')),
+    mgr ? h('div', { class: 'actions' }, btn('+ Νέος κωδικός', 'primary', async () => editor(null))) : null,
+    table(['Κωδικός', 'Περιγραφή', 'Πλευρά', '#Συντελεστής', 'Λογαριασμός ΦΠΑ', 'Ενεργός', '#Γραμμές'],
+      rows.map((v) => h('tr', { class: mgr ? 'click' : null, onclick: () => mgr && editor(v) }, td(v.code, 'mono'), td(v.descr),
+        td(v.side === 'S' ? 'Πωλήσεις' : 'Αγορές - δαπάνες'), tdn(Number(v.rate).toLocaleString('el-GR') + '%'),
+        td(v.account_code ? [h('span', { class: 'mono' }, v.account_code), ' ', h('span', { class: 'muted' }, v.account_descr || '')] : '—'),
+        td(v.active === 'Y' ? 'Ναι' : 'Όχι'), tdn(v.lines))))), edit);
+}
 
 // ---------------------------------------------------------------------------------------------
 // the payroll into the books: its paid runs (an accrual, a payment each), the accounts of its items

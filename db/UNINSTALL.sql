@@ -12,6 +12,7 @@ drop package if exists gl_core;
 drop table if exists gl_py_map purge;
 drop table if exists gl_line purge;
 drop table if exists gl_entry purge;
+drop table if exists gl_vat purge;
 drop table if exists gl_counter purge;
 drop table if exists gl_period purge;
 drop table if exists gl_journal purge;
