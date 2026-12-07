@@ -573,11 +573,12 @@ create or replace package body bk_report as
         return nvl(e.descr, kind_text(e.kind, e.kind));
       -- the headings of the columns as text, as PAY_40: of a fixed width, over the fields of the rows (mkreports.py:
       -- VCOLS in characters of the same width)
+      -- (each whole in the 80 letters of a line of the head: cut there, the last heading was lost)
       when 7 then
-        return rpad('ΚΩΔΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΥ', 41) || rpad('ΝΟΜΙΣΜΑ ΛΟΓ/ΣΜΟΥ', 40) || 'ΕΥΡΩ';
+        return rpad('ΚΩΔΙΚΟΣ ΛΟΓΑΡΙΑΣΜΟΥ', 38) || rpad('ΝΟΜΙΣΜΑ ΛΟΓ/ΣΜΟΥ', 38) || 'ΕΥΡΩ';
       when 8 then
-        return rpad('    ΠΕΡΙΓΡΑΦΗ', 35) || rpad('ΝΟΜ.', 5) || lpad('ΧΡΕΩΣΗ', 14) || lpad('ΠΙΣΤΩΣΗ', 14)
-               || lpad('ΧΡΕΩΣΗ', 16) || lpad('ΠΙΣΤΩΣΗ', 14);
+        return rpad('    ΠΕΡΙΓΡΑΦΗ', 26) || rpad('ΝΟΜ.', 5) || lpad('ΧΡΕΩΣΗ', 12) || lpad('ΠΙΣΤΩΣΗ', 12)
+               || lpad('ΧΡΕΩΣΗ', 13) || lpad('ΠΙΣΤΩΣΗ', 12);
       else
         return null;
     end case;
