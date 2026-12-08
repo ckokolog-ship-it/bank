@@ -223,6 +223,8 @@ begin
   -- (the formulas of a type from a day on: its key with the day; an item out from a day: no formula)
   add_col('py_type_item', 'valid_from', 'date default date ''2000-01-01'' not null');
   add_col('py_result', 'seq', 'number(4)');
+  -- (the hours another system sends, once each: its source, e.g. MM:SHIFT:15 of the mini market)
+  add_col('py_time', 'source', 'varchar2(60) constraint py_time_source_uk unique');
   for c in (select count(*) n from user_cons_columns where constraint_name = 'PY_TYPE_ITEM_PK' having count(*) = 2) loop
     execute immediate 'alter table py_type_item drop constraint py_type_item_pk drop index';
     execute immediate 'alter table py_type_item add constraint py_type_item_pk '

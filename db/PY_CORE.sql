@@ -112,7 +112,8 @@ create or replace package py_core as
   procedure set_contract_var(p_contract_id number, p_name varchar2, p_value number);
   -- the hours of work: in and out (a date and a time each; a night across midnight), taken away; the hours of an
   -- employee from a day to another (not with it): W all, N of the night (NIGHT_FROM .. NIGHT_TO), S of Sundays
-  function add_time(p_employee_id number, p_in date, p_out date) return number;
+  -- hours in and out (PY-330..333); p_source: of another system (MM:SHIFT:15), once: the one there is given back
+  function add_time(p_employee_id number, p_in date, p_out date, p_source varchar2 default null) return number;
   procedure remove_time(p_time_id number);
   function time_hours(p_employee_id number, p_from date, p_to date, p_kind varchar2 default 'W') return number;
   -- (the formula as SQL: its bind variables, for the tests of the formulas)
@@ -835,10 +836,16 @@ create or replace package body py_core as
     when not matched then insert (contract_id, name, value) values (s.contract_id, s.name, p_value);
   end;
 
-  function add_time(p_employee_id number, p_in date, p_out date) return number is
+  function add_time(p_employee_id number, p_in date, p_out date, p_source varchar2 default null) return number is
     n number;
     id_ number;
   begin
+    if trim(p_source) is not null then
+      select max(id) into id_ from py_time where source = trim(p_source);
+      if id_ is not null then
+        return id_;                                      -- (sent again: the one it is)
+      end if;
+    end if;
     if p_in is null or p_out is null or p_out <= p_in then
       fail(30, 'Η έξοδος μετά την είσοδο (ημερομηνία και ώρα: μια νύχτα, 23:00 έως 06:00 της επόμενης)');
     end if;
@@ -857,7 +864,8 @@ create or replace package body py_core as
     if n > 0 then
       fail(33, 'Ο εργαζόμενος είναι ήδη μέσα εκείνες τις ώρες');
     end if;
-    insert into py_time (employee_id, time_in, time_out) values (p_employee_id, p_in, p_out) returning id into id_;
+    insert into py_time (employee_id, time_in, time_out, source) values (p_employee_id, p_in, p_out, trim(p_source))
+    returning id into id_;
     return id_;
   end;
 

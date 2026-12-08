@@ -355,6 +355,9 @@ def test_the_rest_of_the_payroll():
         assert c.count(f) == 2, f          # (in the spec and in the body)
     # in and out: a date and a time (a night across midnight), never a date alone
     assert 'LocalDateTime.parse(s)' in j and 'dateTime(in, "time_in"), dateTime(in, "time_out")' in j
+    # the hours of another system (the shifts of the mini market), once each: its source, the one there is given back
+    assert '"py_core.add_time(?, ?, ?, ?)"' in j and 'Http.text(in, "source", false)' in j and 'r.put("existing", true)' in j
+    assert "add_col('py_time', 'source', 'varchar2(60) constraint py_time_source_uk unique');" in read('PY_TABLES.sql')
 
 
 def to_sql(formula):
@@ -813,3 +816,21 @@ def test_the_calculator_of_a_salary():
     # another branch: its own % of the employee, up to the ceiling
     assert "* nvl(p_rate / 100, param('EFKA_ERG', p_year, p_model)), 2);" in c
     assert round(min(10000, 7761.94) * 0.1637, 2) == 1270.63
+
+
+def test_db_the_hours_of_another_system_once(cur):
+    """add_time with a source (MM:SHIFT:15): again the same one, not a second; overlapping hours of another: PY-333"""
+    import datetime
+    emp = cur.execute('select min(id) from py_employee').fetchone()[0]
+    if emp is None:
+        pytest.skip('no employee (PY_DEMO.sql)')
+    t_in, t_out = datetime.datetime(2099, 3, 2, 9), datetime.datetime(2099, 3, 2, 17)
+    try:
+        a = cur.callfunc('py_core.add_time', int, [emp, t_in, t_out, 'TST:SHIFT:1'])
+        assert cur.callfunc('py_core.add_time', int, [emp, t_in, t_out, 'TST:SHIFT:1']) == a
+        assert cur.execute("select count(*) from py_time where source = 'TST:SHIFT:1'").fetchone()[0] == 1
+        with pytest.raises(oracledb.DatabaseError) as e:
+            cur.callfunc('py_core.add_time', int, [emp, t_in, t_out, 'TST:SHIFT:2'])
+        assert 'PY-333' in str(e.value)
+    finally:
+        cur.connection.rollback()
