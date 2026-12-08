@@ -699,6 +699,10 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
    Free του PC) μένουν με το χέρι: το `lab_update` το θυμίζει.
 3. Το `ship.sh` κάθε project που άλλαξε: στους τρεις κόμβους του k3s, και (χωρίς νέο build) στον **appdr**, εκτός από το
    Cafe POS (η PostgreSQL του δεν έχει αντίγραφο στο DR site).
+   - Του mini market μαζί και ο λογαριασμός του στο bank (`gl.properties` και το κλειδί του, `/etc/mm-api/gl.key`), αν
+     είναι νεότερος από την προηγούμενη φορά (`ship.sh --gl`). Τον γράφει μία φορά το
+     `sudo ~oracle/mini-market/api/erp_link.sh`: λογιστική, μισθοδοσία και κοινοί χρήστες.
+   - Αν λείπει, το `lab_update` το θυμίζει.
 4. Τα `deploy.sh`: **ένα ssh στον k3s1 και ένα στον appdr**, το καθένα ζητά τον κωδικό του sudo του chris εκεί μία φορά,
    για όλες τις εφαρμογές.
 5. Στο τέλος ρωτά κάθε εφαρμογή στο lab και στο DR site: `OK` ή `FAIL`.

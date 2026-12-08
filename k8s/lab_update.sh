@@ -219,16 +219,30 @@ if { [ -n "${CHANGED[bank]:-}" ] && changed_in bank db/; } || { [ -n "${CHANGED[
 fi
 
 DR_MISSED=
+# the account of the mini market at the bank (its ledger, its payroll, the shared users: mini-market api/erp_link.sh
+# writes it): to k3s too (its Secret mm-gl), when it is new since the last time it went
+GL_FILE=/u01/app/oracle/mm-api/gl.properties
+declare -A OPTS
+if [ -n "${CHANGED[mm]:-}" ] && sudo -n test -f "$GL_FILE" && { [ ! -f "$STATE/mm-gl" ] || sudo -n test "$GL_FILE" -nt "$STATE/mm-gl"; }; then
+  OPTS[mm]=--gl
+  echo "== the mini market: its account at the bank (gl.properties) to k3s too"
+fi
+if [ -n "${CHANGED[mm]:-}" ] && ! sudo -n test -f "$GL_FILE"; then
+  echo "   [!] the mini market has no account at the bank (ledger, payroll, shared users) -- once:"
+  echo "       sudo ${DIR[mm]}/api/erp_link.sh   (then lab_update --force mm)"
+fi
 # 3. built and taken to the nodes: the lab, then the DR site (the same image, not built again)
 tag_of() { sed -n 's/.*deploy\.sh \([0-9a-f]\{4,40\}\).*/\1/p' | tail -1; }
 for p in "${GO[@]}"; do
   echo "== $p: to k3s (${LAB_NODES[*]})"
-  out=$(sudo "${DIR[$p]}/${SHIP[$p]}" "${LAB_NODES[@]}" 2>&1) || { echo "$out" | tail -8; die "$p: ship failed"; }
+  # shellcheck disable=SC2086
+  out=$(sudo "${DIR[$p]}/${SHIP[$p]}" ${OPTS[$p]:-} "${LAB_NODES[@]}" 2>&1) || { echo "$out" | tail -8; die "$p: ship failed"; }
   TAG_LAB[$p]=$(echo "$out" | tag_of)
   [ -n "${TAG_LAB[$p]}" ] || { echo "$out" | tail -8; die "$p: no tag from its ship"; }
   if [ -n "$DO_DR" ] && [ "${TO_DR[$p]}" = yes ]; then
     echo "== $p: to appdr ($DR)"
-    if out=$(sudo "${DIR[$p]}/${SHIP[$p]}" --no-build "$DR" 2>&1); then TAG_DR[$p]=$(echo "$out" | tag_of)
+    # shellcheck disable=SC2086
+    if out=$(sudo "${DIR[$p]}/${SHIP[$p]}" --no-build ${OPTS[$p]:-} "$DR" 2>&1); then TAG_DR[$p]=$(echo "$out" | tag_of)
     else echo "$out" | tail -5 | sed 's/^/   /'; echo "   [!] $p: not to appdr (is it on? --no-dr to leave it)"; DR_MISSED=1; fi
   fi
 done
@@ -255,5 +269,6 @@ check
 rc=$?
 if [ -z "$DR_MISSED" ] && [ -n "$DO_DR" ]; then
   for p in "${GO[@]}"; do echo "${HEAD_OF[$p]}" > "$STATE/$p"; done
+  [ -n "${OPTS[mm]:-}" ] && touch "$STATE/mm-gl"
 fi
 exit "$rc"
