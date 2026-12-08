@@ -54,7 +54,7 @@ import java.util.Map;
  *                                                 one before it ends the day before (M)
  *   GET  /api/payroll/employees/{id}/time?from=&to=   its hours in and out, the hours of each, of the night, of
  *                                                 Sundays, and their sums
- *   POST /api/payroll/employees/{id}/time {time_in, time_out}   in and out: a date and a time each (a night:
+ *   POST /api/payroll/employees/{id}/time {time_in, time_out, source}   in and out: a date and a time each (a night:
  *                                                 2026-11-28T23:00 to 2026-11-29T06:00, 7 hours)
  *   POST /api/payroll/time/{id}/remove
  *   GET  /api/payroll/runs?employer=&year=        the payrolls   POST /api/payroll/runs {employer_id, year, month,
@@ -70,7 +70,7 @@ import java.util.Map;
  * </pre>
  */
 final class Payroll {
-    private static final String TIME_COLS = "select id, time_in, time_out, round((time_out - time_in) * 24, 2) hours, "
+    private static final String TIME_COLS = "select id, time_in, time_out, source, round((time_out - time_in) * 24, 2) hours, "
             + "py_core.time_hours(employee_id, time_in, time_out, 'N') night_hours, "
             + "py_core.time_hours(employee_id, time_in, time_out, 'S') sunday_hours from py_time";
 
@@ -513,8 +513,16 @@ final class Payroll {
         }
         if (p.length == 4 && "time".equals(p[3])) {
             if (!get) {
-                long t = Db.fn(c, "py_core.add_time(?, ?, ?)", id, dateTime(in, "time_in"), dateTime(in, "time_out"));
-                return Db.row(c, TIME_COLS + " where id = ?", t);
+                String source = Http.text(in, "source", false);
+                boolean was = source != null && Db.row(c, "select count(*) n from py_time where source = ?", source.trim())
+                        .get("n") instanceof Number n && n.intValue() > 0;
+                long t = Db.fn(c, "py_core.add_time(?, ?, ?, ?)", id, dateTime(in, "time_in"), dateTime(in, "time_out"),
+                        source);
+                Map<String, Object> r = new LinkedHashMap<>(Db.row(c, TIME_COLS + " where id = ?", t));
+                if (was) {
+                    r.put("existing", true);                     // (another system asks again: the one it is)
+                }
+                return r;
             }
             LocalDate to = Http.date(q, "to", LocalDate.now().plusDays(1));
             LocalDate from = Http.date(q, "from", to.minusMonths(1));
