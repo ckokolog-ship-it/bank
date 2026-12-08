@@ -203,11 +203,14 @@ create or replace package gl_core as
   -- a key of allocation of a company, new or changed: its centers and their percentages as 'ADM=50;SAL=30;WH=20' (100
   -- in all, each center active); no centers: taken away (the lines split by it stay)
   procedure set_cc_key(p_company_id number, p_code varchar2, p_descr varchar2, p_parts varchar2);
+
+  -- a source of a company not used yet: the source itself the first time, after a reversal <source>#2, #3 ... (the
+  -- entries other systems send through the REST, once each: MM:<doc> ...)
+  function next_source(p_company_id number, p_source varchar2) return varchar2;
 end gl_core;
 /
 
 create or replace package body gl_core as
-  function next_source(p_company_id number, p_source varchar2) return varchar2;
   function fx_write(p_company_id number, p_day date, p_account varchar2, p_entry_id number, p_source varchar2,
                     p_descr varchar2, p_period number, p_user varchar2) return number;
 

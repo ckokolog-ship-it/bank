@@ -34,7 +34,11 @@ import java.util.Map;
  *   GET  /api/ledger/entries?company=&year=&period=&journal=&status=&account=   the entries (the last 500)
  *   GET  /api/ledger/entries/{id}                 one: its lines
  *   POST /api/ledger/entries {company_id, journal, entry_date, period, descr, lines: [{account, debit, credit,
- *                                                 descr}], post}   a new one: a draft, or posted (post: true) (M)
+ *                                                 descr}], post}   a new one: a draft, or posted (post: true) (M);
+ *                                                 with source (another system: MM:TPY:12 ...): once, its entry
+ *                                                 standing (posted, not reversed) or its draft back as it is
+ *                                                 (existing: true); after a reversal a new one, source #2, #3 ...
+ *   GET  /api/ledger/entries?company=&source=     the entries of a source (with its #2, #3 ...)
  *   POST /api/ledger/entries/{id} {entry_date, period, descr, lines, post}   a draft again, all its lines (M)
  *   POST /api/ledger/entries/{id}/post            posted: its number (M)
  *   POST /api/ledger/entries/{id}/remove          a draft deleted (M)
@@ -492,6 +496,11 @@ final class Ledger {
                                   Map<String, Object> in) throws SQLException {
         if (get && p.length == 2) {
             long company = Http.id(q.getOrDefault("company", ""));
+            String source = q.getOrDefault("source", "").trim();
+            if (!source.isEmpty()) {
+                return Db.rows(c, ENTRY_COLS + " e where company_id = ? and (source = ? or source like ? || '#%') "
+                        + "order by id", company, source, source);
+            }
             String year = q.getOrDefault("year", "").trim();
             String period = q.getOrDefault("period", "").trim();
             String journal = q.getOrDefault("journal", "").trim();
@@ -511,9 +520,24 @@ final class Ledger {
         }
         if (!get && p.length == 2) {
             need(u);
-            long id = Db.fn(c, "gl_core.new_entry(?, ?, ?, ?, ?, ?, null, ?)", Http.longValue(in, "company_id"),
+            String source = Http.text(in, "source", false);
+            Long company = Http.longValue(in, "company_id");
+            if (source != null) {
+                // once: the entry of the source standing, or its draft, as it is (another system asks again)
+                Map<String, Object> was = Db.row(c, "select max(id) id from gl_entry e where company_id = ? "
+                        + "and (source = ? or source like ? || '#%') and (status = 'D' or (status = 'P' and not exists "
+                        + "(select 1 from gl_entry r where r.reverses_id = e.id))) and reverses_id is null",
+                        company, source, source);
+                if (was != null && was.get("id") != null) {
+                    Map<String, Object> r = new LinkedHashMap<>(entry(c, ((Number) was.get("id")).longValue()));
+                    r.put("existing", true);
+                    return r;
+                }
+                source = (String) Db.row(c, "select gl_core.next_source(?, ?) s from dual", company, source).get("s");
+            }
+            long id = Db.fn(c, "gl_core.new_entry(?, ?, ?, ?, ?, ?, ?, ?)", company,
                     Http.text(in, "journal", true), Http.dateValue(in, "entry_date"), Http.text(in, "descr", true),
-                    Http.longValue(in, "period"), u.username(), Http.decimal(in, "rate2", null));
+                    Http.longValue(in, "period"), u.username(), source, Http.decimal(in, "rate2", null));
             lines(c, id, in);
             if (Boolean.TRUE.equals(in.get("post"))) {
                 Db.exec(c, "begin gl_core.post(?, ?); end;", id, u.username());
