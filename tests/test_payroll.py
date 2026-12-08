@@ -834,3 +834,58 @@ def test_db_the_hours_of_another_system_once(cur):
         assert 'PY-333' in str(e.value)
     finally:
         cur.connection.rollback()
+
+
+def test_db_a_law_in_the_middle_of_the_year_and_a_new_type(cur):
+    """docs/ODIGIES_MISTHODOSIA_TYPOI.md §4.4 and §6.2, as written there: a parameter of a new name, in every type of
+    model 1 that reads the old one its own formula from 1/7 with only the name changed -- June as before, July with the
+    new rate; a new type as a copy of the bonus, checked, calculated. All rolled back."""
+    import datetime
+    row = cur.execute("""select e.id, e.employer_id from py_employee e join py_employer r on r.id = e.employer_id
+                         where nvl(e.model_code, r.model_code) = 1
+                           and exists (select 1 from py_contract c where c.employee_id = e.id and c.valid_to is null)
+                         order by e.id fetch first 1 rows only""").fetchone()
+    if row is None:
+        pytest.skip('no employee of model 1 with a contract (PY_DEMO.sql)')
+    emp, er = row
+    day = datetime.datetime(2099, 7, 1)
+    try:
+        cur.execute("insert into py_param (name, year, value, descr, source) values ('TST_EFKA_H2', 2099, 0.1, 'test', 'test')")
+        cur.execute("""begin
+          for f in (select ti.type_code, ti.item_code, ti.formula
+                    from py_type_item ti join py_type ty on ty.code = ti.type_code
+                    where ty.model_code = 1 and instr(ti.formula, 'P(''EFKA_ERG'')') > 0
+                      and ti.valid_from = (select max(x.valid_from) from py_type_item x
+                                           where x.type_code = ti.type_code and x.item_code = ti.item_code
+                                             and x.valid_from <= :d)) loop
+            py_core.set_formula(f.type_code, f.item_code,
+                                replace(f.formula, 'P(''EFKA_ERG'')', 'P(''TST_EFKA_H2'')'), :d);
+          end loop;
+        end;""", d=day)
+        efka = {}
+        for month in (6, 7):
+            r = cur.callfunc('py_core.new_run', int, [er, 2099, month, 1])
+            cur.callproc('py_core.calculate', [r])
+            efka[month] = cur.execute('select amount from py_result where run_id = :r and employee_id = :e and item_code = 310',
+                                      r=r, e=emp).fetchone()[0]
+            base = cur.execute('select least(amount, py_core.param(\'EFKA_CEIL\', 2099)) from py_result '
+                               'where run_id = :r and employee_id = :e and item_code = 210', r=r, e=emp).fetchone()[0]
+            rate = cur.execute("select py_core.param('EFKA_ERG', 2099) from dual").fetchone()[0] if month == 6 else 0.1
+            assert abs(float(efka[month]) - round(float(base) * float(rate), 2)) < 0.006, (month, efka[month], base)
+        code = 98
+        assert cur.execute('select count(*) from py_type where code = :c', c=code).fetchone()[0] == 0
+        cur.execute("""begin
+          py_core.new_type(:c, 'Test επίδομα παραγωγικότητας', 1);
+          for f in (select item_code, formula, valid_from from py_type_item where type_code = 3) loop
+            py_core.add_formula(:c, f.item_code, f.formula, f.valid_from);
+          end loop;
+          py_core.check_type(:c);
+        end;""", c=code)
+        r = cur.callfunc('py_core.new_run', int, [er, 2099, 7, code])
+        cur.callproc('py_core.set_input', [r, emp, 'AMOUNT', 300])
+        cur.callproc('py_core.calculate', [r])
+        got = dict(cur.execute('select item_code, amount from py_result where run_id = :r and employee_id = :e',
+                               r=r, e=emp).fetchall())
+        assert got[200] == 300 and float(got[310]) == 30.0 and float(got[900]) == round(300 - 30 - got[400], 2)
+    finally:
+        cur.connection.rollback()
