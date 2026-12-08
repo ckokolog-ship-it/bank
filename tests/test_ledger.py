@@ -132,7 +132,9 @@ def test_the_rest_of_the_ledger():
                  'gl_core.fx_differences', 'gl_core.fx_balances',
                  'gl_core.add_line(?, ?, ?, ?, ?, null, null, ?, ?, ?, ?, ?, ?, ?)', 'l.currency, l.amount_cur, l.rate',
                  'case "vat-codes" -> {', 'gl_core.set_vat', 'case "vat" -> {', 'gl_core.vat_rows', 'gl_core.vat_settle',
-                 'gl_core.vat_settled', 'l.vat_code, l.vat_role', 'Http.text(line, "vat_code", false)'):
+                 'gl_core.vat_settled', 'l.vat_code, l.vat_role', 'Http.text(line, "vat_code", false)',
+                 'Http.text(in, "source", false)', 'gl_core.next_source(?, ?)', 'r.put("existing", true)',
+                 "(source = ? or source like ? || '#%')"):
         assert call in j, call
     # what writes: MANAGER, each one
     assert j.count('need(u);') == 25
@@ -992,3 +994,20 @@ def test_db_the_cost_centers(cur, books):
     cur.callproc('gl_core.set_cc_key', [books, 'GEN', None, None])
     assert cur.execute('select count(*) from gl_cc_key where company_id = :1', [books]).fetchone() == (0,)
     assert cur.execute('select count(*) from gl_check').fetchone()[0] == 0
+
+
+def test_db_the_source_of_another_system(cur, books):
+    """next_source, public for the REST (another system sends its documents once each): the source itself, after a
+    reversal <source>#2"""
+    assert cur.callfunc('gl_core.next_source', str, [books, 'MM:TPY:1']) == 'MM:TPY:1'
+    e = cur.callfunc('gl_core.new_entry', int, [books, 'GEN', datetime.date(2026, 3, 5), 'τιμολόγιο', None, 'test',
+                                                'MM:TPY:1'])
+    cur.callproc('gl_core.add_line', [e, '38.00.00', 10, 0, None])
+    cur.callproc('gl_core.add_line', [e, '70.00.00', 0, 10, None])
+    cur.callproc('gl_core.post', [e, 'test'])
+    cur.callfunc('gl_core.reverse', int, [e, datetime.date(2026, 3, 6), 'test'])
+    assert cur.callfunc('gl_core.next_source', str, [books, 'MM:TPY:1']) not in ('MM:TPY:1', None)
+    assert cur.callfunc('gl_core.next_source', str, [books, 'MM:TPY:1']).startswith('MM:TPY:1#')
+    assert cur.callfunc('gl_core.next_source', str, [books, 'MM:TPY:2']) == 'MM:TPY:2'
+    assert 'function next_source(p_company_id number, p_source varchar2) return varchar2;\nend gl_core;' \
+        in read('GL_CORE.sql')
