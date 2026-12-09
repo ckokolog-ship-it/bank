@@ -34,8 +34,7 @@ add mm    "$ORA/mini-market"      oracle "k3s/ship.sh"       mm-k3s       yes 83
 add propo "$ORA/PROPOApplication" oracle "k3s/ship.sh"       propo-k3s    yes 3000 /
 add cafe  "$HOME_ME/cafe-pos"     "$ME"  "k3s/ship.sh"       cafe-k3s     no  8100 /
 add wheel "$HOME_ME/wheellab"     "$ME"  "k3s/ship.sh"       wheellab-k3s yes 8200 /
-# the book of income and expenses: only its database yet (no k3s, no address: '-'; its ee-api to k3s comes later)
-add ee    "$ORA/esoda-exoda"      oracle -                   -            no  -    -
+add ee    "$ORA/esoda-exoda"      oracle "k3s/ship.sh"       ee-k3s       yes 8600 /api/health
 ALL=(bank mm propo cafe wheel ee)
 
 WANT=()
@@ -258,15 +257,19 @@ if [ -n "${CHANGED[mm]:-}" ] && ! sudo -n test -f "$GL_FILE"; then
 fi
 # 3. built and taken to the nodes: the lab, then the DR site (the same image, not built again)
 tag_of() { sed -n 's/.*deploy\.sh \([0-9a-f]\{4,40\}\).*/\1/p' | tail -1; }
+# what was built: the images its ship named ("== the image X", "== the images X, Y")
+built_of() { sed -n 's/^== the images\{0,1\} \([^(]*[^ (]\).*/\1/p' | paste -sd' ' -; }
 for p in "${GO[@]}"; do
   [ "${SHIP[$p]}" = - ] && continue                         # (not on k3s: its database only, above)
-  echo "== $p: to k3s (${LAB_NODES[*]})"
+  echo "== $p: built and taken to k3s (${LAB_NODES[*]}): the jar, the image (some minutes)"
+  t0=$SECONDS
   # shellcheck disable=SC2086
   out=$(sudo "${DIR[$p]}/${SHIP[$p]}" ${OPTS[$p]:-} "${LAB_NODES[@]}" 2>&1) || { echo "$out" | tail -8; die "$p: ship failed"; }
   TAG_LAB[$p]=$(echo "$out" | tag_of)
   [ -n "${TAG_LAB[$p]}" ] || { echo "$out" | tail -8; die "$p: no tag from its ship"; }
+  echo "   built: $(echo "$out" | built_of) ($((SECONDS - t0))s; commit ${TAG_LAB[$p]})"
   if [ -n "$DO_DR" ] && [ "${TO_DR[$p]}" = yes ]; then
-    echo "== $p: to appdr ($DR)"
+    echo "== $p: to appdr ($DR): the same image, not built again"
     # shellcheck disable=SC2086
     if out=$(sudo "${DIR[$p]}/${SHIP[$p]}" --no-build ${OPTS[$p]:-} "$DR" 2>&1); then TAG_DR[$p]=$(echo "$out" | tag_of)
     else echo "$out" | tail -5 | sed 's/^/   /'; echo "   [!] $p: not to appdr (is it on? --no-dr to leave it)"; DR_MISSED=1; fi
