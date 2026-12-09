@@ -193,3 +193,12 @@ def test_lab_update_of_windows_asks_forms_where_they_listen():
     assert 'http://localhost:9001' not in t and 'http://localhost:9012' not in t
     assert '"http://${FormsHost}:9001/forms/frmservlet"' in t and 'forms_env.cmd' in t
     assert """-Pattern '^\\s*set\\s+"?HOST=([^"\\s]+)'""" in t
+
+
+def test_lab_update_a_new_name_after_its_own_update():
+    """lab_update.sh: a project name this copy does not know (added by a newer one: lab_update ee) is not an error
+    before the update of itself from the bank; only after it, if still unknown"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert '[a-z]*) UNKNOWN+=("$a") ;;' in t
+    said = t.index('[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee, --no-dr')
+    assert t.index('LAB_UPDATE_NEW=1 exec "$SELF" "$@"') < said < t.index('echo "== git pull"')

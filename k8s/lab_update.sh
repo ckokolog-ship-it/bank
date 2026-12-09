@@ -8,7 +8,7 @@
 #   sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 #                                    once (the home of oracle: chris may not read it); then it keeps itself new
 #   lab_update                       all the projects, the lab and the DR site
-#   lab_update mm wheel              only these (bank mm propo cafe wheel ee)
+#   lab_update mm wheel              only these (bank mm propo cafe wheel ee; a newer name: after its own update)
 #   lab_update --no-dr               not to appdr (e.g. the DR site off)
 #   lab_update --force mm            built and deployed though nothing changed
 #   lab_update --check               only the answers of the applications
@@ -39,6 +39,7 @@ add ee    "$ORA/esoda-exoda"      oracle -                   -            no  - 
 ALL=(bank mm propo cafe wheel ee)
 
 WANT=()
+UNKNOWN=()
 DO_DR=1
 FORCE=
 CHECK_ONLY=
@@ -49,6 +50,8 @@ for a in "$@"; do
     --check) CHECK_ONLY=1 ;;
     -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
     bank|mm|propo|cafe|wheel|ee) WANT+=("$a") ;;
+    # a name this copy does not know: maybe a project of a newer one (said after the update of itself, below)
+    [a-z]*) UNKNOWN+=("$a") ;;
     *) die "unknown: $a (bank mm propo cafe wheel ee, --no-dr, --force, --check)" ;;
   esac
 done
@@ -96,7 +99,10 @@ check() {
   if [ "$fails" = 0 ]; then echo "== all answer"; else echo "== $fails do not answer"; fi
   return "$fails"
 }
-if [ -n "$CHECK_ONLY" ]; then check; exit $?; fi
+if [ -n "$CHECK_ONLY" ]; then
+  [ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee)"
+  check; exit $?
+fi
 
 # sudo here: its password once, at the start, kept alive while this runs (a long build: it would time out, and a
 # question of sudo later in the middle was missed: "a password is required", a project left out by mistake)
@@ -121,6 +127,7 @@ if [ -z "${LAB_UPDATE_NEW:-}" ]; then
     LAB_UPDATE_NEW=1 exec "$SELF" "$@"
   fi
 fi
+[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee, --no-dr, --force, --check)"
 
 # 1. git pull: what changed of each
 declare -A CHANGED FILES TAG_LAB TAG_DR HEAD_OF
