@@ -130,7 +130,7 @@ def test_lab_update_the_book_of_income_and_expenses():
     remembered as done. lab_update.ps1: its INSTALL.sql in FREEPDB1, the password of EE asked (hidden)"""
     t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
     assert 'add ee    "$ORA/esoda-exoda"      oracle "k3s/ship.sh"       ee-k3s       yes 8600 /api/health' in t
-    assert 'ALL=(bank mm propo cafe wheel ee)' in t
+    assert 'ALL=(bank mm propo cafe wheel ee rv)' in t
     assert "changed_in ee db/" in t and "run_sql ee EE_DB INSTALL.sql '== EE INSTALL OK'" in t
     assert t.index("run_sql ee") < t.index('echo "== $p: built and taken to k3s')
     assert '[ "${SHIP[$p]}" = - ] && continue' in t and '[ "${PORT[$p]}" = - ] && continue' in t
@@ -140,6 +140,19 @@ def test_lab_update_the_book_of_income_and_expenses():
     assert "'ee'    = @{ Dir = 'esoda-exoda'; Url = '' }" in w
     assert "Read-Host 'The password of the user EE (FREEPDB1)' -AsSecureString" in w
     assert "Run-Sql (Join-Path $d 'db') \"ee@$Service\" 'INSTALL.sql' '== EE INSTALL OK' $pw" in w
+
+def test_lab_update_the_appointments():
+    """lab_update.sh: ranteuou (rv): its database in RVPDB through the wallet (RV_DB), when its db/ changed, then its
+    rv-api to k3s and the DR site like the others (port 8700); without RV_DB in the wallet: how to add it, and not
+    remembered as done"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert 'add rv    "$ORA/ranteuou"         oracle "k3s/ship.sh"       rv-k3s       yes 8700 /api/health' in t
+    assert 'ALL=(bank mm propo cafe wheel ee rv)' in t and 'bank|mm|propo|cafe|wheel|ee|rv) WANT+=' in t
+    assert "changed_in rv db/" in t and "run_sql rv RV_DB INSTALL.sql '== RV INSTALL OK'" in t
+    assert t.index("run_sql rv") < t.index('echo "== $p: built and taken to k3s')
+    assert 'ALIAS=RV_DB SECTION=rv DBUSER=rv DBHOST=192.168.178.221 SERVICE=rv_rw' in t
+    assert '[ "$p" = rv ] && [ -n "$RV_MISSED" ] && continue' in t
+
 
 def test_lab_update_asks_the_track_too_and_waits():
     """lab_update.sh: the check asks also the page of the deliveries of the mini market (track-gw, 8500), and an
@@ -201,7 +214,7 @@ def test_lab_update_a_new_name_after_its_own_update():
     before the update of itself from the bank; only after it, if still unknown"""
     t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
     assert '[a-z]*) UNKNOWN+=("$a") ;;' in t
-    said = t.index('[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee, --no-dr')
+    said = t.index('[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee rv, --no-dr')
     assert t.index('LAB_UPDATE_NEW=1 exec "$SELF" "$@"') < said < t.index('echo "== git pull"')
 
 

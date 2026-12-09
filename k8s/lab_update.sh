@@ -3,12 +3,12 @@
 # it built and taken to k3s (its own ship.sh) and to the DR site (appdr); deployed there (its own deploy.sh, through
 # ssh: the password of sudo once a machine, not once an application); the mini market its database and its mm-api of
 # forms1 too, when they changed; the databases of the bank (Data Guard: BK_DB; RAC: BK_RAC), of PROPO (PROPO_DB) and
-# of the book of income and expenses (esoda-exoda: EE_DB), when their db/ changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
+# of the book of income and expenses (esoda-exoda: EE_DB) and of the appointments (ranteuou: RV_DB), when their db/ changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
 #
 #   sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 #                                    once (the home of oracle: chris may not read it); then it keeps itself new
 #   lab_update                       all the projects, the lab and the DR site
-#   lab_update mm wheel              only these (bank mm propo cafe wheel ee; a newer name: after its own update)
+#   lab_update mm wheel              only these (bank mm propo cafe wheel ee rv; a newer name: after its own update)
 #   lab_update --no-dr               not to appdr (e.g. the DR site off)
 #   lab_update --force mm            built and deployed though nothing changed
 #   lab_update --check               only the answers of the applications
@@ -35,7 +35,8 @@ add propo "$ORA/PROPOApplication" oracle "k3s/ship.sh"       propo-k3s    yes 30
 add cafe  "$HOME_ME/cafe-pos"     "$ME"  "k3s/ship.sh"       cafe-k3s     no  8100 /
 add wheel "$HOME_ME/wheellab"     "$ME"  "k3s/ship.sh"       wheellab-k3s yes 8200 /
 add ee    "$ORA/esoda-exoda"      oracle "k3s/ship.sh"       ee-k3s       yes 8600 /api/health
-ALL=(bank mm propo cafe wheel ee)
+add rv    "$ORA/ranteuou"         oracle "k3s/ship.sh"       rv-k3s       yes 8700 /api/health
+ALL=(bank mm propo cafe wheel ee rv)
 
 WANT=()
 UNKNOWN=()
@@ -48,10 +49,10 @@ for a in "$@"; do
     --force) FORCE=1 ;;
     --check) CHECK_ONLY=1 ;;
     -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
-    bank|mm|propo|cafe|wheel|ee) WANT+=("$a") ;;
+    bank|mm|propo|cafe|wheel|ee|rv) WANT+=("$a") ;;
     # a name this copy does not know: maybe a project of a newer one (said after the update of itself, below)
     [a-z]*) UNKNOWN+=("$a") ;;
-    *) die "unknown: $a (bank mm propo cafe wheel ee, --no-dr, --force, --check)" ;;
+    *) die "unknown: $a (bank mm propo cafe wheel ee rv, --no-dr, --force, --check)" ;;
   esac
 done
 [ ${#WANT[@]} -gt 0 ] || WANT=("${ALL[@]}")
@@ -99,7 +100,7 @@ check() {
   return "$fails"
 }
 if [ -n "$CHECK_ONLY" ]; then
-  [ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee)"
+  [ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee rv)"
   check; exit $?
 fi
 
@@ -126,7 +127,7 @@ if [ -z "${LAB_UPDATE_NEW:-}" ]; then
     LAB_UPDATE_NEW=1 exec "$SELF" "$@"
   fi
 fi
-[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee, --no-dr, --force, --check)"
+[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee rv, --no-dr, --force, --check)"
 
 # 1. git pull: what changed of each
 declare -A CHANGED FILES TAG_LAB TAG_DR HEAD_OF
@@ -228,6 +229,20 @@ if [ -n "${CHANGED[ee]:-}" ] && changed_in ee db/; then
     echo "       (else by hand: cd ~/esoda-exoda/db && sqlplus ee@//192.168.178.221:1521/ee_rw @INSTALL.sql)"
   fi
 fi
+# the appointments in RVPDB (RV_DB, rv_rw: as EE_DB). Without its name in the wallet: said, not remembered as done
+RV_MISSED=
+if [ -n "${CHANGED[rv]:-}" ] && changed_in rv db/; then
+  if has_alias RV_DB; then
+    echo "== the appointments: their database /@RV_DB (INSTALL.sql)"
+    run_sql rv RV_DB INSTALL.sql '== RV INSTALL OK'
+  else
+    RV_MISSED=1
+    echo "   [!] ranteuou: no RV_DB in $TNS -- once, as oracle (the password of RV: asked, kept only in the wallet):"
+    echo "       cd ~/bank && ALIAS=RV_DB SECTION=rv DBUSER=rv DBHOST=192.168.178.221 SERVICE=rv_rw bash forms/bk_wallet.sh"
+    echo "       cd ~/bank && ALIAS=RV_DB SERVICE=rv_rw CHECK=rv_appt bash dg/apps_forms.sh   (db1 and db2)"
+    echo "       (else by hand: cd ~/ranteuou/db && sqlplus rv@//192.168.178.221:1521/rv_rw @INSTALL.sql)"
+  fi
+fi
 if [ -n "${CHANGED[bank]:-}" ] && changed_in bank reports/; then
   # (the .rdf of the Reports Server were compiled against the package of before: an old one with a new BK_REPORT
   # is REP-1247, uncompiled program units)
@@ -310,6 +325,7 @@ rc=$?
 if [ -z "$DR_MISSED" ] && [ -n "$DO_DR" ]; then
   for p in "${GO[@]}"; do
     [ "$p" = ee ] && [ -n "$EE_MISSED" ] && continue
+    [ "$p" = rv ] && [ -n "$RV_MISSED" ] && continue
     echo "${HEAD_OF[$p]}" > "$STATE/$p"
   done
   [ -n "${OPTS[mm]:-}" ] && touch "$STATE/mm-gl"
