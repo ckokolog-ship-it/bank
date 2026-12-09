@@ -216,3 +216,14 @@ def test_lab_update_says_what_it_built():
                          '== to 192.168.178.211\n== the images localhost/propo/a:1, localhost/propo/b:1 (some minutes)\n',
                          capture_output=True, text=True, check=True).stdout.split('\n')
     assert out[:2] == ['localhost/mm/mm-api:bb92401', 'localhost/propo/a:1, localhost/propo/b:1']
+
+
+def test_lab_update_takes_the_links_of_ee():
+    """lab_update.sh: the links of esoda-exoda (/etc/ee-api/link.properties, written by its api/ee_link.sh) to k3s
+    (ship.sh --link) when new since they last went; without them: how to make them once"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert 'LINK_FILE=/etc/ee-api/link.properties' in t and 'OPTS[ee]=--link' in t
+    assert 'sudo -n test "$LINK_FILE" -nt "$STATE/ee-link"' in t
+    assert '[ -n "${OPTS[ee]:-}" ] && touch "$STATE/ee-link"' in t
+    assert 'sudo ${DIR[ee]}/api/ee_link.sh   (then lab_update --force ee)' in t
+    assert t.index('OPTS[ee]=--link') < t.index('out=$(sudo "${DIR[$p]}/${SHIP[$p]}" ${OPTS[$p]:-}')
