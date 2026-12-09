@@ -91,7 +91,7 @@ def test_lab_update_everything_at_once():
         assert re.search(rf'^add {p} +\S+ +\S+ +"{re.escape(ship)}" +{kdir} +{dr} ', t, re.M), p
     assert 'git -C "$d" pull -q --ff-only' in t
     assert "changed_in mm db/" in t and "grep -q '== MM INSTALL OK'" in t
-    assert '--no-build "$DR"' in t                                  # the image of the lab, not built again
+    assert '--no-build ${OPTS[$p]:-} "$DR"' in t                                 # the image of the lab, not built again
     assert t.count('ssh -t ') == 1 and 'sudo bash -c' in t
     assert 'check' in t and "'%{http_code}'" in t
     # what was deployed last remembered: a pull by hand, a deploy that failed, deployed the next time
@@ -119,9 +119,26 @@ def test_lab_update_installs_the_databases():
     assert "run_sql propo PROPO_DB PROPO_SCHEMA.sql '== PROPO: the tables'" in t
     assert 'sqlplus -s /@$2 @$3' in t and 'password' not in t.split('run_sql() {')[1].split('}')[0].lower()
     assert 'changed_in bank db/' in t and 'changed_in propo db/' in t
-    first_deploy = t.index('for p in "${GO[@]}"; do\n  echo "== $p: to k3s')
+    first_deploy = t.index('echo "== $p: to k3s')
     assert t.index("run_sql bank") < first_deploy and t.index("run_sql propo") < first_deploy
     assert 'ALIAS=BK_RAC SECTION=bankrac' in t and 'BANK_DB2' not in t
+
+
+def test_lab_update_the_book_of_income_and_expenses():
+    """lab_update.sh: esoda-exoda (ee) only its database yet, in EEPDB through the wallet (EE_DB), when its db/
+    changed; not to k3s, not asked at the end; without EE_DB in the wallet: how to add it, and not remembered as done.
+    lab_update.ps1: its INSTALL.sql in FREEPDB1, the password of EE asked (hidden)"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert 'add ee    "$ORA/esoda-exoda"      oracle -' in t and 'ALL=(bank mm propo cafe wheel ee)' in t
+    assert "changed_in ee db/" in t and "run_sql ee EE_DB INSTALL.sql '== EE INSTALL OK'" in t
+    assert t.index("run_sql ee") < t.index('echo "== $p: to k3s')
+    assert '[ "${SHIP[$p]}" = - ] && continue' in t and '[ "${PORT[$p]}" = - ] && continue' in t
+    assert 'ALIAS=EE_DB SECTION=ee DBUSER=ee DBHOST=192.168.178.221 SERVICE=ee_rw' in t
+    assert '[ "$p" = ee ] && [ -n "$EE_MISSED" ] && continue' in t
+    w = open(os.path.join(K8S, '..', 'windows', 'lab_update.ps1'), encoding='ascii').read()
+    assert "'ee'    = @{ Dir = 'esoda-exoda'; Url = '' }" in w
+    assert "Read-Host 'The password of the user EE (FREEPDB1)' -AsSecureString" in w
+    assert "Run-Sql (Join-Path $d 'db') \"ee@$Service\" 'INSTALL.sql' '== EE INSTALL OK' $pw" in w
 
 def test_lab_update_asks_the_track_too_and_waits():
     """lab_update.sh: the check asks also the page of the deliveries of the mini market (track-gw, 8500), and an
