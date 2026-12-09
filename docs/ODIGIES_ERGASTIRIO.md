@@ -710,6 +710,9 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
      είναι νεότερος από την προηγούμενη φορά (`ship.sh --gl`). Τον γράφει μία φορά το
      `sudo ~oracle/mini-market/api/erp_link.sh`: λογιστική, μισθοδοσία και κοινοί χρήστες.
    - Αν λείπει, το `lab_update` το θυμίζει.
+   - Των εσόδων–εξόδων μαζί και οι συνδέσεις του (`/etc/ee-api/link.properties` και `link.key`), αν είναι νεότερες
+     (`ship.sh --link`). Τις γράφει μία φορά το `sudo ~oracle/esoda-exoda/api/ee_link.sh`: οι χρήστες `ee_link` στο bank
+     και στο mini-market. Αν λείπουν, το `lab_update` το θυμίζει.
 4. Τα `deploy.sh`: **ένα ssh στον k3s1 και ένα στον appdr**, το καθένα ζητά τον κωδικό του sudo του chris εκεί μία φορά,
    για όλες τις εφαρμογές.
 5. Στο τέλος ρωτά κάθε εφαρμογή στο lab και στο DR site: `OK` ή `FAIL`.

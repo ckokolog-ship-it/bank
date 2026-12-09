@@ -255,6 +255,17 @@ if [ -n "${CHANGED[mm]:-}" ] && ! sudo -n test -f "$GL_FILE"; then
   echo "   [!] the mini market has no account at the bank (ledger, payroll, shared users) -- once:"
   echo "       sudo ${DIR[mm]}/api/erp_link.sh   (then lab_update --force mm)"
 fi
+# the links of the book of income and expenses (esoda-exoda api/ee_link.sh writes them): to k3s too (its Secret
+# ee-link), when they are new since the last time they went
+LINK_FILE=/etc/ee-api/link.properties
+if [ -n "${CHANGED[ee]:-}" ] && sudo -n test -f "$LINK_FILE" && { [ ! -f "$STATE/ee-link" ] || sudo -n test "$LINK_FILE" -nt "$STATE/ee-link"; }; then
+  OPTS[ee]=--link
+  echo "== the book of income and expenses: its links (link.properties) to k3s too"
+fi
+if [ -n "${CHANGED[ee]:-}" ] && ! sudo -n test -f "$LINK_FILE"; then
+  echo "   [!] the book of income and expenses has no links (the Z, the payroll, the bank) -- once:"
+  echo "       sudo ${DIR[ee]}/api/ee_link.sh   (then lab_update --force ee)"
+fi
 # 3. built and taken to the nodes: the lab, then the DR site (the same image, not built again)
 tag_of() { sed -n 's/.*deploy\.sh \([0-9a-f]\{4,40\}\).*/\1/p' | tail -1; }
 # what was built: the images its ship named ("== the image X", "== the images X, Y")
@@ -302,5 +313,6 @@ if [ -z "$DR_MISSED" ] && [ -n "$DO_DR" ]; then
     echo "${HEAD_OF[$p]}" > "$STATE/$p"
   done
   [ -n "${OPTS[mm]:-}" ] && touch "$STATE/mm-gl"
+  [ -n "${OPTS[ee]:-}" ] && touch "$STATE/ee-link"
 fi
 exit "$rc"
