@@ -119,19 +119,20 @@ def test_lab_update_installs_the_databases():
     assert "run_sql propo PROPO_DB PROPO_SCHEMA.sql '== PROPO: the tables'" in t
     assert 'sqlplus -s /@$2 @$3' in t and 'password' not in t.split('run_sql() {')[1].split('}')[0].lower()
     assert 'changed_in bank db/' in t and 'changed_in propo db/' in t
-    first_deploy = t.index('echo "== $p: to k3s')
+    first_deploy = t.index('echo "== $p: built and taken to k3s')
     assert t.index("run_sql bank") < first_deploy and t.index("run_sql propo") < first_deploy
     assert 'ALIAS=BK_RAC SECTION=bankrac' in t and 'BANK_DB2' not in t
 
 
 def test_lab_update_the_book_of_income_and_expenses():
-    """lab_update.sh: esoda-exoda (ee) only its database yet, in EEPDB through the wallet (EE_DB), when its db/
-    changed; not to k3s, not asked at the end; without EE_DB in the wallet: how to add it, and not remembered as done.
-    lab_update.ps1: its INSTALL.sql in FREEPDB1, the password of EE asked (hidden)"""
+    """lab_update.sh: esoda-exoda (ee): its database in EEPDB through the wallet (EE_DB), when its db/ changed, then
+    its ee-api to k3s and the DR site like the others (port 8600); without EE_DB in the wallet: how to add it, and not
+    remembered as done. lab_update.ps1: its INSTALL.sql in FREEPDB1, the password of EE asked (hidden)"""
     t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
-    assert 'add ee    "$ORA/esoda-exoda"      oracle -' in t and 'ALL=(bank mm propo cafe wheel ee)' in t
+    assert 'add ee    "$ORA/esoda-exoda"      oracle "k3s/ship.sh"       ee-k3s       yes 8600 /api/health' in t
+    assert 'ALL=(bank mm propo cafe wheel ee)' in t
     assert "changed_in ee db/" in t and "run_sql ee EE_DB INSTALL.sql '== EE INSTALL OK'" in t
-    assert t.index("run_sql ee") < t.index('echo "== $p: to k3s')
+    assert t.index("run_sql ee") < t.index('echo "== $p: built and taken to k3s')
     assert '[ "${SHIP[$p]}" = - ] && continue' in t and '[ "${PORT[$p]}" = - ] && continue' in t
     assert 'ALIAS=EE_DB SECTION=ee DBUSER=ee DBHOST=192.168.178.221 SERVICE=ee_rw' in t
     assert '[ "$p" = ee ] && [ -n "$EE_MISSED" ] && continue' in t
@@ -202,3 +203,16 @@ def test_lab_update_a_new_name_after_its_own_update():
     assert '[a-z]*) UNKNOWN+=("$a") ;;' in t
     said = t.index('[ ${#UNKNOWN[@]} -eq 0 ] || die "unknown: ${UNKNOWN[*]} (bank mm propo cafe wheel ee, --no-dr')
     assert t.index('LAB_UPDATE_NEW=1 exec "$SELF" "$@"') < said < t.index('echo "== git pull"')
+
+
+def test_lab_update_says_what_it_built():
+    """lab_update.sh: the output of a ship is kept (only its tail on a failure); what it built is said, with the time:
+    the images its ship named ("== the image X", "== the images X, Y"); appdr: the same image, not built again"""
+    t = open(os.path.join(K8S, 'lab_update.sh'), encoding='utf-8').read()
+    assert 'echo "   built: $(echo "$out" | built_of) ($((SECONDS - t0))s; commit ${TAG_LAB[$p]})"' in t
+    assert 'to appdr ($DR): the same image, not built again' in t
+    expr = t.split("built_of() { sed -n '")[1].split("'")[0]
+    out = subprocess.run(['sed', '-n', expr], input='== the jar (as oracle)\n== the image localhost/mm/mm-api:bb92401\n'
+                         '== to 192.168.178.211\n== the images localhost/propo/a:1, localhost/propo/b:1 (some minutes)\n',
+                         capture_output=True, text=True, check=True).stdout.split('\n')
+    assert out[:2] == ['localhost/mm/mm-api:bb92401', 'localhost/propo/a:1, localhost/propo/b:1']

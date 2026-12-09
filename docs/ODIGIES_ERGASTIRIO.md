@@ -695,7 +695,8 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
    Αν όχι, γράφει πώς μπαίνει μία φορά.
 
    **Έσοδα–έξοδα** (`ee`, το `~oracle/esoda-exoda`): αν άλλαξε το `db/`, το `INSTALL.sql` στην `EEPDB` (`/@EE_DB`, η
-   `ee_rw`). Προς το παρόν μόνο η βάση του· στο k3s θα μπει στη φάση 4. Αν λείπει το όνομα, το γράφει, μαζί με το πώς
+   `ee_rw`). Το ee-api του πάει στο k3s όπως τα άλλα (βήμα 3): **http://192.168.178.211:8600/**. Την πρώτη φορά το
+   deploy στον k3s1 (και στον appdr) ζητά τον κωδικό του χρήστη EE της βάσης. Αν λείπει το όνομα, το γράφει, μαζί με το πώς
    μπαίνει μία φορά (ζητά τον κωδικό του EE και του wallet), και δεν το σημειώνει ως έτοιμο: το ξαναδοκιμάζει το επόμενο
    `lab_update`.
 
@@ -703,7 +704,8 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
    **reports** της τράπεζας μένουν με το χέρι (θέλουν οθόνη X: session ως oracle με X11). Οι βάσεις των **Windows** (η
    Free του PC) μένουν με το χέρι: το `lab_update` το θυμίζει.
 3. Το `ship.sh` κάθε project που άλλαξε: στους τρεις κόμβους του k3s, και (χωρίς νέο build) στον **appdr**, εκτός από το
-   Cafe POS (η PostgreSQL του δεν έχει αντίγραφο στο DR site).
+   Cafe POS (η PostgreSQL του δεν έχει αντίγραφο στο DR site). Για το καθένα γράφει τι έχτισε και σε πόσο:
+   `built: localhost/mm/mm-api:bb92401 (95s; commit bb92401)`.
    - Του mini market μαζί και ο λογαριασμός του στο bank (`gl.properties` και το κλειδί του, `/etc/mm-api/gl.key`), αν
      είναι νεότερος από την προηγούμενη φορά (`ship.sh --gl`). Τον γράφει μία φορά το
      `sudo ~oracle/mini-market/api/erp_link.sh`: λογιστική, μισθοδοσία και κοινοί χρήστες.
