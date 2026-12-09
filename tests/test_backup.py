@@ -157,3 +157,18 @@ def test_autostart_one_run_at_a_time():
     a = open(os.path.join(BK, '..', 'k8s', 'autostart.ps1'), encoding='utf-8').read()
     assert "Global\\VirtualBoxVmsAutostart" in a and '$mutex.WaitOne(0)' in a
     assert 'catch { }' in a and 'runs already (since' in a and '[$PID]' in a
+
+
+def test_rman_backup_tells_the_mini_market():
+    # after a level 0 or level 1 of the primary (not arch, not the standby): mm_core.backup_done in MMPDB/MM,
+    # Y or N; a database without it (the RAC, EMCDB) not an error; serveroutput after the change of container
+    s = text('rman_backup.sh')
+    assert 'TELL=${BK_BACKUP_TELL-MMPDB:MM}' in s
+    body = s[s.index('tell() {'):s.index('\n}\n', s.index('tell() {'))]
+    assert '[ "$ROLE" = PRIMARY ] && [ "$KIND" != arch ]' in body
+    assert body.index('alter session set container') < body.index('set serveroutput on')
+    assert 'mm_core.backup_done(:1, :2)' in body and 'ORA-65011' in body
+    assert "text=${2//\\'/\\'\\'}" in body                     # a ' in the text doubled
+    tail = s[s.index('# RMAN: its errors in the log'):]
+    assert tail.index('tell N') < tail.index('exit 1') < tail.index('tell Y')
+    assert 'MMPDB' in text('ODIGIES_BACKUP.md', DOCS) and 'backup_done' in text('ODIGIES_BACKUP.md', DOCS)

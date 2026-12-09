@@ -633,9 +633,10 @@ sudo systemctl restart weblogic-forms mm-api
 - Σε failover ή switchover, το mini market πηγαίνει μόνο του στον νέο primary (το `mm_rw` ακολουθεί τον ρόλο).
 - Η FREEPDB1 του forms1 μένει όπως είναι, ως αντίγραφο της στιγμής της μεταφοράς. Μην τη χρησιμοποιείς πια.
 - **Τα αντίγραφα του `db/backup.sh`:** γράφουν με expdp στο DATA_PUMP_DIR της βάσης, που τώρα είναι στον db1, όχι
-  στο forms1. Το script το καταλαβαίνει («no such folder on this computer») και η σελίδα του διευθυντή θα δείξει ότι
-  το αντίγραφο απέτυχε. Τα δεδομένα προστατεύονται από το Data Guard (δύο βάσεις)· τα αντίγραφα θα γίνουν με RMAN
-  στον db1 (επόμενο βήμα).
+  στο forms1. Το script το καταλαβαίνει («no such folder on this computer») και δεν κάνει τίποτα (`SKIPPED`). Τα
+  αντίγραφα τα παίρνει το RMAN του db1, που λέει στη σελίδα του προϊσταμένου πώς πήγε κάθε νύχτα
+  ([ODIGIES_BACKUP §5](ODIGIES_BACKUP.md)). Μετά από αλλαγή του `rman_backup.sh`: ξανά το `scp` του §2 εκεί και
+  `sudo bash ~/rman_setup.sh` σε db1 και db2.
 - **Πίσω στη Free:** το αντίγραφο `tnsnames.ora.<ώρα>.bak` του domain στη θέση του `tnsnames.ora`, και
   `sudo systemctl restart weblogic-forms mm-api` (μόνο αν δεν έχουν γίνει πωλήσεις στο Data Guard στο μεταξύ).
 

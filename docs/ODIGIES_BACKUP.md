@@ -104,6 +104,11 @@ exit
 Ένα backup με το χέρι (ως chris): `sudo systemctl start rman-bank@level1` (ή `level0`, `arch`), και η κατάστασή του:
 `systemctl status rman-bank@level1`, `journalctl -u rman-bank@level1 -n 50`, και το log του στο `/backup/BANK/logs`.
 
+**Το mini market το βλέπει:** μετά από κάθε level 0 ή level 1 του primary, το `rman_backup.sh` γράφει στη βάση του mini market
+(PDB `MMPDB`, σχήμα `MM`: `mm_core.backup_done`) αν πήγε καλά ή όχι. Η σελίδα του προϊσταμένου και οι ειδοποιήσεις του δείχνουν
+αυτό («Το τελευταίο backup της βάσης …»). Στο log: `== MMPDB/MM told: Y`. Άλλο PDB ή κανένα: `BK_BACKUP_TELL=<PDB>:<σχήμα>` ή
+`BK_BACKUP_TELL=` στο `Environment=` του `rman-bank@.service`. Όπου δεν υπάρχει το MMPDB (RAC), δεν γράφει τίποτα.
+
 ## 6. Αν κάτι πάει στραβά
 
 | Μήνυμα | Τι σημαίνει |
