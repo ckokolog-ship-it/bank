@@ -13,6 +13,9 @@
 # them and deletes its archived logs that the policy allows (applied, and in a backup): its recovery area does not
 # fill. Then what the retention (7 days) no longer needs: deleted. Its log in /backup/BANK/logs; an error of RMAN:
 # exit 1 (systemctl status, journalctl, and the backups page of Enterprise Manager say so).
+# The applications that show the state of their backups (the mini market: its pages and notices, MM_BACKUP_STATE)
+# are told how a level 0 or level 1 of the primary went: BK_BACKUP_TELL, "<PDB>:<schema>" (MMPDB:MM by default, none:
+# empty); a PDB or schema not in this database (the RAC): left out. Never an error of the backup itself.
 # RAC: the timers on both nodes, the backup by one -- the instance with the lowest number of those open (rac1; rac2
 # when rac1 is down): RMAN there backs up all the threads (the archived logs of both, in +RECO).
 set -uo pipefail
@@ -23,6 +26,7 @@ export ORACLE_SID=${ORACLE_SID:-BANK}
 export PATH=$ORACLE_HOME/bin:$PATH
 export NLS_DATE_FORMAT='YYYY-MM-DD HH24:MI:SS'
 DB=${BK_DB:-BANK}
+TELL=${BK_BACKUP_TELL-MMPDB:MM}
 DEST=${BK_BACKUP_DEST:-/backup/$DB}
 LOG=$DEST/logs/$(hostname -s)_${KIND}_$(date +%Y%m%d-%H%M%S).log
 if ! mkdir -p "$DEST/logs" 2>/dev/null || ! touch "$LOG" 2>/dev/null; then
@@ -73,9 +77,45 @@ else
 fi
 # the logs of the backups: 30 days kept (the backups themselves: RMAN, delete obsolete above)
 find "$DEST/logs" -maxdepth 1 -name '*.log' -mtime +30 -delete 2>/dev/null || true
+# the applications told (BK_BACKUP_TELL): Y and what was taken, or N and the error; only the level 0 and 1 of the primary
+tell() {
+  local ok=$1 text=${2//\'/\'\'} pdb schema out
+  [ "$ROLE" = PRIMARY ] && [ "$KIND" != arch ] && [ -n "$TELL" ] || return 0
+  pdb=${TELL%%:*}; schema=${TELL#*:}
+  out=$(sqlplus -s / as sysdba <<SQL 2>&1
+whenever sqlerror exit failure
+set heading off feedback off pages 0
+alter session set container = $pdb;
+set serveroutput on
+declare
+  n number;
+begin
+  select count(*) into n from dba_objects
+   where owner = upper('$schema') and object_name = 'MM_CORE' and object_type = 'PACKAGE BODY' and status = 'VALID';
+  if n = 0 then
+    dbms_output.put_line('no $schema.MM_CORE');
+    return;
+  end if;
+  execute immediate 'begin $schema.mm_core.backup_done(:1, :2); end;' using '$ok', substr('$text', 1, 380);
+  commit;
+  dbms_output.put_line('told');
+end;
+/
+SQL
+)
+  case $out in
+    *ORA-65011*|*"no $schema.MM_CORE"*) echo "== $pdb/$schema: not in this database (not told)" ;;
+    *ORA-*|*SP2-*) echo "== [!] $pdb/$schema not told: $(grep -m1 -oE '(ORA|SP2)-[0-9]+.*' <<<"$out")" ;;
+    *told*) echo "== $pdb/$schema told: $ok" ;;
+    *) echo "== [!] $pdb/$schema not told: $out" ;;
+  esac
+}
+
 # RMAN: its errors in the log (RMAN-00569 the banner of an error stack)
 if grep -qE 'RMAN-00569|RMAN-03009|RMAN-03002|ORA-[0-9]+' "$LOG"; then
   echo "== $(date '+%F %T') FAILED: $LOG" >&2
+  tell N "RMAN $KIND of $DB on $(hostname -s) failed: $(grep -oE '(RMAN|ORA)-[0-9]+.*' "$LOG" | grep -v RMAN-00569 | head -1) (the log: $LOG)"
   exit 1
 fi
+tell Y "RMAN $KIND of $DB on $(hostname -s), $(date '+%F %H:%M') ($DEST)"
 echo "== $(date '+%F %T') done: $LOG"
