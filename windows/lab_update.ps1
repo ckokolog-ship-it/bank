@@ -3,7 +3,7 @@
 # whether they answer. As an administrator (the mm-api is a service of Windows, the backup of the database too):
 #
 #   powershell -ExecutionPolicy Bypass -File C:\Users\chris\eclipse-workspace\bank\windows\lab_update.ps1
-#   ... -Only mm,bank        only these (mm, bank, propo)
+#   ... -Only mm,bank        only these (mm, bank, propo, ee)
 #   ... -Force mm            all of its steps, though nothing changed
 #   ... -Check               only: do the services answer? (what is down started first)
 #   ... -NoStart             what is down only said, not started
@@ -17,6 +17,8 @@
 #                    forms/ (or db/MM_TEXT.sql): forms\build_forms.ps1; reports/: reports\build_reports.ps1
 #   bank             db/: INSTALL.sql in FREEPDB1 (the user BANK: its password asked here, hidden, never written)
 #   PROPOApplication anything: start-all.bat silent (its containers built again where they changed, and started)
+#   esoda-exoda      db/: INSTALL.sql in FREEPDB1 (the user EE: its password asked here, hidden, never written; the
+#                    user made once, as SYSTEM: db\CREATE_USER.sql); its ee-api: later (not yet a service here)
 # What was done is remembered in %USERPROFILE%\.lab_update\<project> (its commit): a project that did not change since
 # is left as it is; one that failed half-way is done again the next time. A step that fails stops it (nothing after).
 # At the end (and with -Check) each service asked; one that is down started, then asked again: the mm-api (the
@@ -48,6 +50,7 @@ $Projects = [ordered]@{
   'bank'  = @{ Dir = 'bank'; Url = '' }
   'mm'    = @{ Dir = 'mini-market'; Url = 'http://localhost:8300/api/health' }
   'propo' = @{ Dir = 'PROPOApplication'; Url = 'http://localhost:3000/' }
+  'ee'    = @{ Dir = 'esoda-exoda'; Url = '' }
 }
 # besides them, the Forms and Reports Servers of the PC (the forms and the reports of the mini market). WLS_FORMS and
 # WLS_REPORTS listen on one address only, the one of the PC in the network (netstat: 192.168.178.165:9001, not
@@ -188,7 +191,7 @@ $Only = @($Only | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 $Force = @($Force | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 # (@(...): an if gives back one element alone, not a list -- and then + joins strings)
 $Want = @(if ($Only.Count) { $Only } else { $Projects.Keys })
-foreach ($p in @($Want) + @($Force)) { if (-not $Projects.Contains($p)) { Die "unknown: $p (bank, mm, propo)" } }
+foreach ($p in @($Want) + @($Force)) { if (-not $Projects.Contains($p)) { Die "unknown: $p (bank, mm, propo, ee)" } }
 if (-not $DryRun -and -not $NoStart -and -not (Test-Admin)) { Die 'as an administrator (PowerShell: Run as administrator)' }
 if ($Check) { exit (Check-All) }
 New-Item -ItemType Directory -Force -Path $State | Out-Null
@@ -241,7 +244,7 @@ if ($Changed.Count -eq 0) { Say '== nothing changed'; exit (Check-All) }
 
 # 2. the steps of each project that changed
 $Sqlplus = $null
-if ((Has 'mm' 'db/') -or (Has 'bank' 'db/')) { $Sqlplus = if ($DryRun) { 'sqlplus.exe' } else { Find-SqlPlus }; Say "== SQL*Plus: $Sqlplus" }
+if ((Has 'mm' 'db/') -or (Has 'bank' 'db/') -or (Has 'ee' 'db/')) { $Sqlplus = if ($DryRun) { 'sqlplus.exe' } else { Find-SqlPlus }; Say "== SQL*Plus: $Sqlplus" }
 
 if ($Changed.ContainsKey('bank')) {
   $d = Join-Path $Root $Projects['bank'].Dir
@@ -274,6 +277,16 @@ if ($Changed.ContainsKey('propo')) {
     if ($LASTEXITCODE) { Die "start-all.bat: exit $LASTEXITCODE" }
     Set-Content -Path (Join-Path $State 'propo') -Value $Head['propo'] -Encoding ASCII
   }
+}
+
+if ($Changed.ContainsKey('ee')) {
+  $d = Join-Path $Root $Projects['ee'].Dir
+  if (Has 'ee' 'db/') {
+    $pw = if ($DryRun) { $null } else { Read-Host 'The password of the user EE (FREEPDB1)' -AsSecureString }
+    Run-Sql (Join-Path $d 'db') "ee@$Service" 'INSTALL.sql' '== EE INSTALL OK' $pw
+    $pw = $null
+  }
+  if (-not $DryRun) { Set-Content -Path (Join-Path $State 'ee') -Value $Head['ee'] -Encoding ASCII }
 }
 
 # 3. do they answer

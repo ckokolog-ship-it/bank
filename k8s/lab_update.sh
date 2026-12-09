@@ -2,13 +2,13 @@
 # lab_update.sh -- after a merge, everything at once, on forms1, as chris: for each project git pull; what changed of
 # it built and taken to k3s (its own ship.sh) and to the DR site (appdr); deployed there (its own deploy.sh, through
 # ssh: the password of sudo once a machine, not once an application); the mini market its database and its mm-api of
-# forms1 too, when they changed; the databases of the bank (Data Guard: BK_DB; RAC: BK_RAC) and of PROPO (PROPO_DB),
-# when their db/ changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
+# forms1 too, when they changed; the databases of the bank (Data Guard: BK_DB; RAC: BK_RAC), of PROPO (PROPO_DB) and
+# of the book of income and expenses (esoda-exoda: EE_DB), when their db/ changed; at the end every application asked whether it answers. docs/ODIGIES_ERGASTIRIO.md §13.
 #
 #   sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 #                                    once (the home of oracle: chris may not read it); then it keeps itself new
 #   lab_update                       all the projects, the lab and the DR site
-#   lab_update mm wheel              only these (bank mm propo cafe wheel)
+#   lab_update mm wheel              only these (bank mm propo cafe wheel ee)
 #   lab_update --no-dr               not to appdr (e.g. the DR site off)
 #   lab_update --force mm            built and deployed though nothing changed
 #   lab_update --check               only the answers of the applications
@@ -34,7 +34,9 @@ add mm    "$ORA/mini-market"      oracle "k3s/ship.sh"       mm-k3s       yes 83
 add propo "$ORA/PROPOApplication" oracle "k3s/ship.sh"       propo-k3s    yes 3000 /
 add cafe  "$HOME_ME/cafe-pos"     "$ME"  "k3s/ship.sh"       cafe-k3s     no  8100 /
 add wheel "$HOME_ME/wheellab"     "$ME"  "k3s/ship.sh"       wheellab-k3s yes 8200 /
-ALL=(bank mm propo cafe wheel)
+# the book of income and expenses: only its database yet (no k3s, no address: '-'; its ee-api to k3s comes later)
+add ee    "$ORA/esoda-exoda"      oracle -                   -            no  -    -
+ALL=(bank mm propo cafe wheel ee)
 
 WANT=()
 DO_DR=1
@@ -46,8 +48,8 @@ for a in "$@"; do
     --force) FORCE=1 ;;
     --check) CHECK_ONLY=1 ;;
     -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
-    bank|mm|propo|cafe|wheel) WANT+=("$a") ;;
-    *) die "unknown: $a (bank mm propo cafe wheel, --no-dr, --force, --check)" ;;
+    bank|mm|propo|cafe|wheel|ee) WANT+=("$a") ;;
+    *) die "unknown: $a (bank mm propo cafe wheel ee, --no-dr, --force, --check)" ;;
   esac
 done
 [ ${#WANT[@]} -gt 0 ] || WANT=("${ALL[@]}")
@@ -79,6 +81,7 @@ check() {
     host=$LAB; [ "$where" = dr ] && host=$DR
     for p in "${WANT[@]}"; do
       [ "$where" = dr ] && [ "${TO_DR[$p]}" != yes ] && continue
+      [ "${PORT[$p]}" = - ] && continue                       # (nothing of it to ask: only a database)
       for e in "$p $p ${PORT[$p]} ${PATH_OK[$p]}" "${EXTRA[@]}"; do
         read -r ep en eport epath <<< "$e"
         [ "$ep" = "$p" ] || continue
@@ -204,6 +207,21 @@ if [ -n "${CHANGED[propo]:-}" ] && changed_in propo db/; then
     echo "       (else by hand: sqlplus propo@PROPOPDB @db/PROPO_SCHEMA.sql on db1)"
   fi
 fi
+# the book of income and expenses in EEPDB (EE_DB, ee_rw: the primary of Data Guard; its standbys get it by redo).
+# Without its name in the wallet: said, and not remembered as done (the next lab_update tries again)
+EE_MISSED=
+if [ -n "${CHANGED[ee]:-}" ] && changed_in ee db/; then
+  if has_alias EE_DB; then
+    echo "== the book of income and expenses: its database /@EE_DB (INSTALL.sql)"
+    run_sql ee EE_DB INSTALL.sql '== EE INSTALL OK'
+  else
+    EE_MISSED=1
+    echo "   [!] esoda-exoda: no EE_DB in $TNS -- once, as oracle (the password of EE: asked, kept only in the wallet):"
+    echo "       cd ~/bank && ALIAS=EE_DB SECTION=ee DBUSER=ee DBHOST=192.168.178.221 SERVICE=ee_rw bash forms/bk_wallet.sh"
+    echo "       cd ~/bank && ALIAS=EE_DB SERVICE=ee_rw CHECK=ee_entry bash dg/apps_forms.sh   (db1 and db2)"
+    echo "       (else by hand: cd ~/esoda-exoda/db && sqlplus ee@//192.168.178.221:1521/ee_rw @INSTALL.sql)"
+  fi
+fi
 if [ -n "${CHANGED[bank]:-}" ] && changed_in bank reports/; then
   # (the .rdf of the Reports Server were compiled against the package of before: an old one with a new BK_REPORT
   # is REP-1247, uncompiled program units)
@@ -234,6 +252,7 @@ fi
 # 3. built and taken to the nodes: the lab, then the DR site (the same image, not built again)
 tag_of() { sed -n 's/.*deploy\.sh \([0-9a-f]\{4,40\}\).*/\1/p' | tail -1; }
 for p in "${GO[@]}"; do
+  [ "${SHIP[$p]}" = - ] && continue                         # (not on k3s: its database only, above)
   echo "== $p: to k3s (${LAB_NODES[*]})"
   # shellcheck disable=SC2086
   out=$(sudo "${DIR[$p]}/${SHIP[$p]}" ${OPTS[$p]:-} "${LAB_NODES[@]}" 2>&1) || { echo "$out" | tail -8; die "$p: ship failed"; }
@@ -268,7 +287,10 @@ deploy "$LAB" k3s1 "${GO[@]}"
 check
 rc=$?
 if [ -z "$DR_MISSED" ] && [ -n "$DO_DR" ]; then
-  for p in "${GO[@]}"; do echo "${HEAD_OF[$p]}" > "$STATE/$p"; done
+  for p in "${GO[@]}"; do
+    [ "$p" = ee ] && [ -n "$EE_MISSED" ] && continue
+    echo "${HEAD_OF[$p]}" > "$STATE/$p"
+  done
   [ -n "${OPTS[mm]:-}" ] && touch "$STATE/mm-gl"
 fi
 exit "$rc"

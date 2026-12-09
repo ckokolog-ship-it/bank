@@ -694,6 +694,11 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
    **PROPO:** αν άλλαξε το `db/`, το `PROPO_SCHEMA.sql` στην `PROPOPDB` (`/@PROPO_DB`, η `propo_rw`), αν υπάρχει το όνομα.
    Αν όχι, γράφει πώς μπαίνει μία φορά.
 
+   **Έσοδα–έξοδα** (`ee`, το `~oracle/esoda-exoda`): αν άλλαξε το `db/`, το `INSTALL.sql` στην `EEPDB` (`/@EE_DB`, η
+   `ee_rw`). Προς το παρόν μόνο η βάση του· στο k3s θα μπει στη φάση 4. Αν λείπει το όνομα, το γράφει, μαζί με το πώς
+   μπαίνει μία φορά (ζητά τον κωδικό του EE και του wallet), και δεν το σημειώνει ως έτοιμο: το ξαναδοκιμάζει το επόμενο
+   `lab_update`.
+
    Όπως στο mini market: αν μια βάση δεν τελειώσει σε «OK», σταματά πριν από οποιοδήποτε deploy. Οι **φόρμες** και τα
    **reports** της τράπεζας μένουν με το χέρι (θέλουν οθόνη X: session ως oracle με X11). Οι βάσεις των **Windows** (η
    Free του PC) μένουν με το χέρι: το `lab_update` το θυμίζει.
@@ -711,7 +716,7 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 
 | Εντολή | Τι |
 |---|---|
-| `lab_update mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`) |
+| `lab_update mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`, `ee`) |
 | `lab_update --no-dr` | όχι στον appdr (π.χ. το DR site κλειστό) |
 | `lab_update --force mm` | build και deploy, ακόμα κι αν δεν άλλαξε τίποτα |
 | `lab_update --check` | μόνο ο έλεγχος: απαντούν όλες; |
@@ -734,6 +739,7 @@ powershell -ExecutionPolicy Bypass -File C:\Users\chris\eclipse-workspace\bank\w
 | | `reports/` | τα reports (`reports\build_reports.ps1`) |
 | τράπεζα | `db/` | `INSTALL.sql` στη `FREEPDB1`: ζητά τον κωδικό του BANK, κρυφά· δεν γράφεται πουθενά |
 | PROPO | οτιδήποτε | `start-all.bat silent`: ξαναχτίζει τα containers που άλλαξαν και τα ξεκινά |
+| έσοδα–έξοδα | `db/` | `INSTALL.sql` στη `FREEPDB1`: ζητά τον κωδικό του EE, κρυφά. Ο χρήστης φτιάχνεται μία φορά, ως SYSTEM: `db\CREATE_USER.sql` |
 
 Στο τέλος ρωτά τις υπηρεσίες: mm-api (8300), PROPO (3000), Forms (9001), Reports (9012). Τα Forms και Reports τα ρωτά
 στη διεύθυνση του PC στο δίκτυο (το `HOST` του `forms_env.cmd`, π.χ. 192.168.178.165): εκεί μόνο ακούνε, όχι στο `localhost`. Όποια δεν απαντά, **την
