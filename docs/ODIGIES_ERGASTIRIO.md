@@ -17,6 +17,8 @@
 9. [Προβλήματα που έχουμε ήδη δει](#9-προβλήματα-που-έχουμε-ήδη-δει)
 10. [Μετά από διακοπή ρεύματος](#10-μετά-από-διακοπή-ρεύματος)
 11. [Το DR site: οι εφαρμογές (appdr)](#11-το-dr-site-οι-εφαρμογές-appdr)
+12. [Η πλήρης δοκιμή DR: όλα στο DR site και πίσω](#12-η-πλήρης-δοκιμή-dr-όλα-στο-dr-site-και-πίσω)
+13. [Μετά από merge: όλα μαζί (`k8s/lab_update.sh`)](#13-μετά-από-merge-όλα-μαζί-k8slab_updatesh)
 
 ---
 
@@ -57,6 +59,8 @@ lenovo και με TightVNC).
 | **BANK** (Data Guard) | db1 / db2 | `BANKPDB` | `bank_rw` (στον primary), `bank_ro` (στον standby) | η τράπεζα: φόρμες, bk-api, ATM, reports |
 | | | `PROPOPDB` | `propo_rw` | PROPO στο k3s (Αποθήκευση στη βάση, auth) |
 | | | `MMPDB` | `mm_rw`, `mm_ro` | mini market: φόρμες, mm-api στο k3s |
+| | | `EEPDB` | `ee_rw` | έσοδα–έξοδα: ee-api στο k3s (χρήστης EE) |
+| | | `RVPDB` | `rv_rw` | ραντεβού ιατρείου: rv-api στο k3s (χρήστης RV), και τα αρχεία των ασθενών (ακτινογραφίες, βίντεο, PDF) μέσα στη βάση |
 | **BANKRAC** | rac1 / rac2 | `BANKPDB` | `bank_rac` (`rac-scan.home.lan:1521`) | η τράπεζα στο RAC |
 | **EMCDB** | em1 | `EMREP` | | το repository του Enterprise Manager |
 | **FREE** | forms1 | `FREEPDB1` | | τα schemas του WebLogic (RCU) και η αρχική βάση της τράπεζας |
@@ -73,7 +77,7 @@ lenovo και με TightVNC).
   (CONNECT_DATA=(SERVICE_NAME=bank_rw)))
 ```
 
-Η ίδια μορφή ισχύει για τις `propo_rw` και `mm_rw` ([ODIGIES_DG §11–14](ODIGIES_DG.md)).
+Η ίδια μορφή ισχύει για τις `propo_rw`, `mm_rw`, `ee_rw` και `rv_rw` ([ODIGIES_DG §11–14](ODIGIES_DG.md)).
 
 ## 3. Οι εφαρμογές και οι θύρες
 
@@ -86,6 +90,8 @@ lenovo και με TightVNC).
 | **Mini market** | `http://192.168.178.211:8300/` | namespace `mm` | BANK (`mm_rw`) | mini-market |
 | **Cafe POS** | `http://192.168.178.211:8100/` | namespace `cafe` | PostgreSQL στο cluster | cafe-pos |
 | **WheelLab** | `http://192.168.178.211:8200/` | namespace `wheellab` | καμία | WheelLab |
+| **Έσοδα–έξοδα** | `http://192.168.178.211:8600/` | namespace `ee` | BANK (`ee_rw`) | esoda-exoda |
+| **Ραντεβού** (ιατρείο) | `http://192.168.178.211:8700/web/` | namespace `rv` | BANK (`rv_rw`) | ranteuou |
 | Forms (τράπεζα) | `http://forms1.home.lan:9001/forms/frmservlet?config=bank&form=BK_MAIN` | | BANK | bank |
 | Forms (mini market) | `http://forms1.home.lan:9001/forms/frmservlet?config=mm&form=MM_MAIN` | | BANK (`MM_DB` → `mm_rw`) | mini-market |
 | Reports | `http://forms1.home.lan:9012/reports/rwservlet?bank` (και `?mm`) | | | bank, mini-market |
@@ -101,11 +107,15 @@ lenovo και με TightVNC).
 | Mini market | `sudo -iu oracle git -C mini-market pull && sudo ~oracle/mini-market/k3s/ship.sh` | `sudo ~/mm-k3s/deploy.sh <tag>` |
 | Cafe POS | `cd ~/cafe-pos && git pull && sudo ./k3s/ship.sh` | `sudo ~/cafe-k3s/deploy.sh <tag>` |
 | WheelLab | `cd ~/wheellab && git pull && sudo ./k3s/ship.sh` | `sudo ~/wheellab-k3s/deploy.sh <tag>` |
+| Έσοδα–έξοδα | `sudo -iu oracle git -C esoda-exoda pull && sudo ~oracle/esoda-exoda/k3s/ship.sh` | `sudo ~/ee-k3s/deploy.sh <tag>` |
+| Ραντεβού | `sudo -iu oracle git -C ranteuou pull && sudo ~oracle/ranteuou/k3s/ship.sh` | `sudo ~/rv-k3s/deploy.sh <tag>` |
 
-Στο forms1 η τράπεζα, το PROPO και το mini market είναι στο σπίτι του **oracle** (`~oracle/...`): το `git pull` γίνεται
+Στο forms1 η τράπεζα, το PROPO, το mini market, τα έσοδα–έξοδα και τα ραντεβού είναι στο σπίτι του **oracle** (`~oracle/...`): το `git pull` γίνεται
 ως oracle, και το `ship.sh` από τον **chris** με `sudo` και όλη τη διαδρομή (ο oracle δεν έχει `sudo`). Το Cafe POS και
 το WheelLab είναι στο σπίτι του chris. Το connect string της βάσης είναι στο `deploy.sh`, που το φέρνει στο k3s1 το
 `ship.sh`: μετά από μια αλλαγή του, πάντα `ship` και μετά `deploy`.
+
+Συνήθως όλα αυτά τα κάνει μία εντολή, το `lab_update` (§13).
 
 Κάθε `deploy.sh` έχει επίσης `--status` (τα pods και σε ποιον κόμβο τρέχουν) και `--undo` (επιστροφή στην
 προηγούμενη έκδοση).
@@ -122,6 +132,8 @@ lenovo και με TightVNC).
 | Mini market | `POST /api/auth/login {username, password}` | `token` | 12 ώρες | mini-market: `docs/ODIGIES_REST.md` |
 | Cafe POS | `POST /api/auth/login {username, password}` ή `POST /api/auth/pin` | `token` | 12 ώρες | cafe-pos: `server/src/main/java/cafe/App.java` (οι διαδρομές) |
 | WheelLab | χωρίς login | | | WheelLab: `docs/api.md` |
+| Έσοδα–έξοδα | `POST /api/auth/login {username, password}` (ο κωδικός ελέγχεται στο bk-api) | `token` | 12 ώρες | esoda-exoda: `docs/ODIGIES.md`, `api/.../Api.java` (οι διαδρομές) |
+| Ραντεβού | `POST /api/auth/login {username, password}` (ο κωδικός ελέγχεται στο bk-api) | `token` | 12 ώρες από την τελευταία χρήση | ranteuou: `docs/ODIGIES.md` §9, `api/src/main/java/rv/api/Api.java` |
 
 ### Ένα παράδειγμα με κάθε εφαρμογή
 
@@ -156,6 +168,16 @@ curl -s http://192.168.178.211:8100/api/orders/open -H "Authorization: Bearer $T
 
 # WheelLab: χωρίς login (τα σώματα των POST: docs/api.md του WheelLab)
 curl -s http://192.168.178.211:8200/api/health
+
+# Έσοδα–έξοδα: οι εγγραφές του μήνα και οι αναφορές της χρονιάς (χρήστης του bank, με ρόλο εδώ)
+T=$(login http://192.168.178.211:8600 chris token)
+curl -s "http://192.168.178.211:8600/api/entries?from=2026-12-01&to=2026-12-31" -H "Authorization: Bearer $T"
+curl -s "http://192.168.178.211:8600/api/reports?year=2026" -H "Authorization: Bearer $T"
+
+# Ραντεβού: το πρόγραμμα της ημέρας και οι ασθενείς του demo (χρήστης του bank, με ρόλο εδώ)
+T=$(login http://192.168.178.211:8700 chris token)
+curl -s "http://192.168.178.211:8700/api/agenda?from=2026-12-14&to=2026-12-15" -H "Authorization: Bearer $T"
+curl -s "http://192.168.178.211:8700/api/clients?q=lab" -H "Authorization: Bearer $T"
 ```
 
 ### Τράπεζα (`bk-api`, θύρα 80)
@@ -234,6 +256,37 @@ curl -s http://192.168.178.211:8200/api/health
 
 Οι Forms δεν περνούν από τα REST APIs. Συνδέονται **κατευθείαν στη βάση** και καλούν πακέτα PL/SQL. Έτσι ισχύουν οι
 ίδιοι κανόνες και οι ίδιοι έλεγχοι με το web, γιατί το bk-api και το mm-api καλούν τα ίδια πακέτα.
+
+### Έσοδα–έξοδα (`ee-api`, θύρα 8600)
+
+Βιβλίο εσόδων–εξόδων με ΦΠΑ, μήνες που κλείνουν, και συνδέσεις: τα Ζ του mini market, η μισθοδοσία και οι κινήσεις
+της τράπεζας. Ρόλοι `VIEW`, `EDIT`, `ADMIN`.
+
+| Ομάδα | Κλήσεις |
+|---|---|
+| Σύνδεση | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/me`, `GET /api/lists` |
+| Εγγραφές | `GET /api/entries?from&to&kind&category_id&partner_id&q&status`, `GET /api/entries/{id}`, `POST /api/entries`, `POST /api/entries/{id}`, `…/cancel` |
+| Αναφορές, μήνες | `GET /api/reports?year`, `GET /api/periods?year`, `POST /api/periods/{έτος}/{μήνας}/close` (ή `open`) |
+| Συναλλασσόμενοι, κατηγορίες, χρήστες | `GET/POST /api/partners`, `GET/POST /api/categories`, `GET/POST /api/users` |
+| Συνδέσεις (ADMIN) | `GET /api/link`, `POST /api/link/run {code: MM, PY, BK}`, `…/settings`, `…/accounts` |
+| Κινήσεις τράπεζας | `GET /api/bank/moves?status`, `POST /api/bank/moves/{id}/entry`, `…/link`, `…/ignore`, `…/reopen` |
+
+### Ραντεβού (`rv-api`, θύρα 8700)
+
+Ραντεβού ιατρείου, καρτέλα ασθενή, αρχεία εξετάσεων (ακτινογραφίες, υπέρηχοι, PDF) με μικρογραφίες, σχόλια, σύγκριση
+εξετάσεων, φαρμακευτική αγωγή και αλλεργίες. Οι σελίδες: `/web/`. Ρόλοι `VIEW` (μόνο ημερολόγιο), `DESK` (γραμματεία),
+`DOCTOR` (και αρχεία, αγωγή), `ADMIN` (και ρυθμίσεις, χρήστες).
+
+| Ομάδα | Κλήσεις |
+|---|---|
+| Σύνδεση | `POST /api/auth/login`, `…/logout`, `GET /api/me`, `GET /api/lists` |
+| Ημερολόγιο | `GET /api/agenda?from&to&resource_id`, `GET /api/slots?resource_id&day&service_id`, `POST /api/appts`, `…/move`, `…/status`, `…/note` |
+| Ασθενείς | `GET /api/clients?q`, `GET /api/clients/{id}` (καρτέλα: ραντεβού, και για DOCTOR αρχεία, σχόλια, αγωγή, αλλεργίες), `POST /api/clients`, `…/{id}`, `…/active` |
+| Αρχεία (DOCTOR) | `POST /api/clients/{id}/files` και `POST /api/files/{id}/chunk?offset=` (κομμάτια ως 8 MB), `…/done`, `…/ticket` → `GET …/content?t=`, `POST /api/clients/{id}/thumbs`, `…/hide`, `…/note` |
+| Σχόλια, αγωγή (DOCTOR) | `POST /api/files/{id}/comments`, `POST /api/comments/{id}/drop`, `POST /api/clients/{id}/meds`, `POST /api/meds/{id}/stop`, `POST /api/clients/{id}/allergies` |
+| Ρυθμίσεις (ADMIN) | `GET /api/setup`, `POST /api/resources`, `…/hours`, `POST /api/services`, `POST /api/off`, `POST /api/settings`, `GET/POST /api/users` |
+
+Τα λάθη: `{"error": "RV-1xx", "message": "..."}` (ο πίνακας στο `docs/ODIGIES.md` §8 του ranteuou).
 
 ### Η σύνδεση
 
@@ -334,7 +387,8 @@ scripts **ζητούν** τους κωδικούς (δεν φαίνονται) �
 | Κωδικός | Πού βρίσκεται |
 |---|---|
 | SYS / SYSTEM των βάσεων | τον ζητά το `dbca` (στο στήσιμο). RMAN, backups και Data Guard τοπικά δουλεύουν ως `/ as sysdba`, χωρίς κωδικό |
-| BANK, MM, PROPO (χρήστες των εφαρμογών) | Forms: στο wallet του domain. k3s: στα Secrets (`bk-db`, `mm-db`, `propo-db`), που τα ζητά το `deploy.sh` |
+| BANK, MM, PROPO, EE, RV (χρήστες των εφαρμογών) | Forms και `lab_update`: στο wallet του domain (`BK_DB`, `MM_DB`, `PROPO_DB`, `EE_DB`, `RV_DB`). k3s: στα Secrets (`bk-db`, `mm-db`, `propo-db`, `ee-db`, `rv-db`), που τα ζητά το `deploy.sh` |
+| Έσοδα–έξοδα: οι συνδέσεις | Secret `ee-link` (`/etc/ee-api/link.properties` και `link.key` στο forms1), από το `sudo ~oracle/esoda-exoda/api/ee_link.sh` |
 | Cafe POS: βάση | τυχαίος, στο Secret `cafe-db`. Κανείς δεν χρειάζεται να τον ξέρει |
 | Cafe POS: admin | τον ζητά το `deploy.sh` μία φορά, και μένει στο Secret `cafe-admin` |
 | PROPO: κλειδιά του auth | στο Secret `propo-auth-keys` (ποτέ στη βάση) |
@@ -354,7 +408,8 @@ sudo k3s kubectl get pods -A | grep -vE 'Running|Completed'
 # οι εφαρμογές απαντούν (από οποιοδήποτε μηχάνημα)
 for u in http://192.168.178.211/api/health http://192.168.178.211:3000/api/health \
          http://192.168.178.211:8300/api/health http://192.168.178.211:8100/api/health \
-         http://192.168.178.211:8200/api/health; do
+         http://192.168.178.211:8200/api/health http://192.168.178.211:8600/api/health \
+         http://192.168.178.211:8700/api/health; do
   printf '%-45s ' "$u"; curl -s -o /dev/null -w '%{http_code}\n' --max-time 5 "$u"
 done
 
@@ -438,8 +493,8 @@ powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "racdr,
 
 Στο DR site (192.168.182.x, το άλλο σπίτι) υπάρχουν ήδη οι βάσεις: ο **dbdr** (BANK, [ODIGIES_DG §16](ODIGIES_DG.md)) και
 ο **racdr** (BANKRAC, [ODIGIES_RAC §10](ODIGIES_RAC.md)). Αν χαθεί το lab, χρειάζονται και οι εφαρμογές δίπλα τους. Ο
-**appdr** (192.168.182.211) είναι ένα **k3s ενός κόμβου** με την τράπεζα, το mini market, το PROPO και το WheelLab, στις
-ίδιες θύρες με το lab (80, 8300, 3000, 8200).
+**appdr** (192.168.182.211) είναι ένα **k3s ενός κόμβου** με την τράπεζα, το mini market, το PROPO, το WheelLab, τα
+έσοδα–έξοδα και τα ραντεβού, στις ίδιες θύρες με το lab (80, 8300, 3000, 8200, 8600, 8700).
 
 - Σε κανονική λειτουργία μπορεί να τρέχει κι αυτό: συνδέεται στον primary στο lab μέσω του IPsec (7 ms).
 - Το `deploy.sh` κάθε εφαρμογής καταλαβαίνει ότι τρέχει στο appdr (από το όνομα του host) και βάζει πρώτο τον **dbdr** στις
@@ -486,20 +541,26 @@ sudo ~oracle/mini-market/k3s/ship.sh 192.168.182.211               # appdr: sudo
 sudo -iu oracle git -C PROPOApplication pull
 sudo ~oracle/PROPOApplication/k3s/ship.sh --keys 192.168.182.211   # appdr: sudo ~/propo-k3s/deploy.sh <tag>
 cd ~/wheellab && git pull && sudo ./k3s/ship.sh 192.168.182.211    # appdr: sudo ~/wheellab-k3s/deploy.sh <tag>
+sudo -iu oracle git -C esoda-exoda pull
+sudo ~oracle/esoda-exoda/k3s/ship.sh --link 192.168.182.211        # appdr: sudo ~/ee-k3s/deploy.sh <tag>
+sudo -iu oracle git -C ranteuou pull
+sudo ~oracle/ranteuou/k3s/ship.sh 192.168.182.211                  # appdr: sudo ~/rv-k3s/deploy.sh <tag>
 ```
 
-- Το `deploy.sh` ζητά, όπως στο lab, τους κωδικούς των χρηστών BANK, MM και PROPO της βάσης.
+(Αυτό το κάνει και το `lab_update`: στέλνει κάθε project που άλλαξε και στον appdr, §13.)
+
+- Το `deploy.sh` ζητά, όπως στο lab, τους κωδικούς των χρηστών BANK, MM, PROPO, EE και RV της βάσης.
 - Το PROPO με `--keys`: τα ίδια κλειδιά του auth με το lab, οπότε τα ίδια logins.
 - Έλεγχος: `grep -c 192.168.182.221 ~/bank-k8s/deploy.sh` στο appdr (πρέπει 2: η διεύθυνση του dbdr και στις δύο λίστες).
 
-Μετά, από τον browser: `http://192.168.182.211/` (τράπεζα), `:8300`, `:3000`, `:8200`.
+Μετά, από τον browser: `http://192.168.182.211/` (τράπεζα), `:8300`, `:3000`, `:8200`, `:8600`, `:8700/web/`.
 
 ### 11.5 Αν χαθεί το lab
 
 1. Failover της BANK στον **dbdr** ([ODIGIES_DG §16.6](ODIGIES_DG.md)) και της BANKRAC στον **racdr**
    ([ODIGIES_RAC §10.5](ODIGIES_RAC.md)).
 2. Οι εφαρμογές του appdr βρίσκουν μόνες τους τον νέο primary (`FAILOVER=on`, ο dbdr πρώτος). Αν κολλήσουν σε παλιές
-   συνδέσεις: `sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`).
+   συνδέσεις: `sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`, `-n ee`, `-n rv`).
 3. Οι χρήστες ανοίγουν τις διευθύνσεις του appdr (192.168.182.211) αντί για του lab.
 
 Στο autostart του DR site μπαίνει και ο appdr, μετά τις βάσεις: `-Order "racdr,dbdr;appdr"` (§10).
@@ -592,10 +653,12 @@ curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211/        # 200
 curl -sL -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8300/  # 200 (χωρίς -L: 302, στο login: κανονικό)
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:3000/   # 200
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8200/   # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8600/api/health   # 200
+curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8700/api/health   # 200
 ```
 
 Από τον browser: `http://192.168.182.211/`, login, μια κίνηση. Αν μια εφαρμογή κολλήσει σε παλιά σύνδεση:
-`sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`).
+`sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`, `-n ee`, `-n rv`).
 
 ### 12.4 Η BANKRAC στον racdr (rac1, ως oracle)
 
@@ -678,7 +741,8 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 
 Τι κάνει, με τη σειρά:
 
-1. `git pull` στα πέντε projects: bank, mini market, PROPO (στο `~oracle`), Cafe POS, WheelLab (στο `~chris`). Όποιο δεν
+1. `git pull` στα επτά projects: bank, mini market, PROPO, έσοδα–έξοδα, ραντεβού (στο `~oracle`), Cafe POS, WheelLab
+   (στο `~chris`). Το bank πρώτο: εκεί είναι το ίδιο το `lab_update`. Όποιο δεν
    άλλαξε από το τελευταίο deploy του (το θυμάται στο `~/.lab_update/`), μένει όπως είναι. Έτσι και ένα `git pull` με το
    χέρι, ή ένα deploy που απέτυχε στη μέση, ανεβαίνει την επόμενη φορά. Με `--no-dr`, ή αν ο appdr δεν απάντησε, δεν το
    θυμάται: την επόμενη φορά ξαναγίνεται.
@@ -699,6 +763,13 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
    deploy στον k3s1 (και στον appdr) ζητά τον κωδικό του χρήστη EE της βάσης. Αν λείπει το όνομα, το γράφει, μαζί με το πώς
    μπαίνει μία φορά (ζητά τον κωδικό του EE και του wallet), και δεν το σημειώνει ως έτοιμο: το ξαναδοκιμάζει το επόμενο
    `lab_update`.
+
+   **Ραντεβού** (`rv`, το `~oracle/ranteuou`): αν άλλαξε το `db/`, το `INSTALL.sql` στην `RVPDB` (`/@RV_DB`, η
+   `rv_rw`). Χωρίς `demo`: τα δεδομένα του demo (πελάτες «(lab)», αρχεία, αγωγή) μπαίνουν μόνο με το χέρι, μία φορά:
+   `sudo -iu oracle bash -c "cd ~/ranteuou/db && NLS_LANG=AMERICAN_AMERICA.AL32UTF8 sqlplus -s /@RV_DB @INSTALL.sql demo < /dev/null"`.
+   Το rv-api πάει στο k3s όπως τα άλλα: **http://192.168.178.211:8700/web/**. Την πρώτη φορά το deploy ζητά τον
+   κωδικό του χρήστη RV. Αν λείπει το όνομα `RV_DB`, το γράφει, μαζί με το πώς μπαίνει μία φορά (ranteuou:
+   `docs/ODIGIES.md` §10), και το ξαναδοκιμάζει το επόμενο `lab_update`.
 
    Όπως στο mini market: αν μια βάση δεν τελειώσει σε «OK», σταματά πριν από οποιοδήποτε deploy. Οι **φόρμες** και τα
    **reports** της τράπεζας μένουν με το χέρι (θέλουν οθόνη X: session ως oracle με X11). Οι βάσεις των **Windows** (η
@@ -721,7 +792,7 @@ sudo install -m 755 ~oracle/bank/k8s/lab_update.sh /usr/local/bin/lab_update
 
 | Εντολή | Τι |
 |---|---|
-| `lab_update mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`, `ee`) |
+| `lab_update mm wheel` | μόνο αυτά (`bank`, `mm`, `propo`, `cafe`, `wheel`, `ee`, `rv`) |
 | `lab_update --no-dr` | όχι στον appdr (π.χ. το DR site κλειστό) |
 | `lab_update --force mm` | build και deploy, ακόμα κι αν δεν άλλαξε τίποτα |
 | `lab_update --check` | μόνο ο έλεγχος: απαντούν όλες; |
