@@ -68,6 +68,7 @@ sudo ~oracle/bank/api/install_service.sh --add-user admin ADMIN "Όνομα Επ
 | Έγγραφο | Τι έχει |
 |---|---|
 | [docs/ODIGIES_ERGASTIRIO.md](docs/ODIGIES_ERGASTIRIO.md) | **Όλο το εργαστήριο σε ένα κείμενο:** τα μηχανήματα, οι βάσεις, οι εφαρμογές και οι θύρες, όλα τα APIs στο k3s, οι Forms και οι κλήσεις τους στη βάση, η σειρά στο στήσιμο των περιβαλλόντων Oracle, οι κωδικοί, ο έλεγχος της ημέρας |
+| [docs/NEA_DEKEMVRIOS_2026.md](docs/NEA_DEKEMVRIOS_2026.md) | **Τι προστέθηκε 7–10/12/2026** σε όλα τα projects (mini-market, bank, έσοδα–έξοδα, ranteuou), πού είναι και πώς χρησιμοποιείται, οι εντολές του lab, και προτάσεις για τη συνέχεια |
 | [docs/ODIGIES_BACKUP.md](docs/ODIGIES_BACKUP.md) | Τα backups με RMAN (BANK, BANKRAC, EMCDB) στον δίσκο του em1 (NFS) |
 | [docs/ODIGIES_KODIKOI.md](docs/ODIGIES_KODIKOI.md) | Αν ξεχάσεις έναν κωδικό: Linux (chris, root), SYS/SYSTEM, οι χρήστες των εφαρμογών στη βάση (και πού αλλάζουν μετά: wallet, Secrets), τα login των εφαρμογών, ο EM |
 | [docs/ODIGIES_BACKUP_ELEGXOS.md](docs/ODIGIES_BACKUP_ELEGXOS.md) | Ο έλεγχος των backups (`rman_status.sh`, οι εντολές του RMAN, `restore … validate`) και το σβήσιμο με το χέρι |
