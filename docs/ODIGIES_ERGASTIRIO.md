@@ -443,6 +443,7 @@ Backup & Recovery**.
 | Μια εντολή «δεν βρίσκεται» ή «unknown user oracle» | είσαι σε άλλο μηχάνημα (π.χ. το MobaXterm έκλεισε ένα tab) | `hostname` πριν από κάθε βήμα |
 | `em1 does not answer on 4903` (em_agent.sh), ή «emctl: No such file» | ο OMS του EM είναι κάτω· το `emctl` του είναι στο `/u01/app/oracle/middleware/oms_home/bin` | `sudo -iu oracle /u01/app/oracle/middleware/oms_home/bin/emctl start oms` (5–10 λεπτά) |
 | Ο Data Guard γράφει `ORA-16853` (apply lag) μετά από boot του standby | ο standby καλύπτει τη διαφορά | περιμένεις λίγα λεπτά, μετά `SUCCESS` |
+| Το MobaXterm μένει σε μαύρη οθόνη ενώ τα VMs «τρέχουν»· στην κονσόλα `systemd-coredump … systemd-journald`, `Watchdog timeout`, και στο `dmesg` `rcu_preempt kthread starved for N jiffies` (N/1000 = δευτερόλεπτα) | ο **υπολογιστής κοιμήθηκε** (αναστολή) με τα VMs ανοιχτά: πάγωσαν όλα μαζί για ώρες (DR site, 11/12: 3 ώρες) | στα Windows ποτέ αναστολή στο ρεύμα (`autostart.ps1 -Install` το βάζει, §10)· τώρα: επανεκκίνηση των VMs, ή `sudo systemctl restart systemd-journald sshd` σε καθένα, μετά ο έλεγχος της ημέρας (§8) |
 
 ## 10. Μετά από διακοπή ρεύματος
 
@@ -469,6 +470,8 @@ powershell -ExecutionPolicy Bypass -File .\autostart.ps1 -Install -Order "racdr,
 - Ζητά **τον κωδικό του χρήστη των Windows**, μία φορά. Η εργασία τρέχει ως αυτός ο χρήστης (τα VMs του VirtualBox είναι
   δικά του), και χωρίς να κάνει κανείς login. Τον κωδικό τον κρατούν τα Windows, όχι κάποιο αρχείο.
 - Ένα VM που τρέχει ήδη το αφήνει όπως είναι.
+- Βάζει και τον υπολογιστή να **μην κοιμάται ποτέ όσο είναι στο ρεύμα** (`powercfg`: αναστολή και αδρανοποίηση 0· η
+  οθόνη σβήνει κανονικά). Ένας υπολογιστής σε αναστολή παγώνει όλα τα VMs του (§9). `-KeepSleep`: όχι αυτό.
 
 Δοκιμή χωρίς επανεκκίνηση: `Start-ScheduledTask -TaskName 'VirtualBox VMs autostart'`, και μετά το `autostart.log` δίπλα
 στο script. Αφαίρεση: `-Remove`.
@@ -577,6 +580,7 @@ sudo ~oracle/ranteuou/k3s/ship.sh 192.168.182.211                  # appdr: sudo
 ```bash
 sudo -iu oracle git -C bank pull
 sudo install -m 755 ~oracle/bank/dg/dr_switch.sh /usr/local/bin/dr_switch
+sudo install -m 755 ~oracle/bank/dg/dr_proof.sh /usr/local/bin/dr_proof
 ```
 
 Μετά:
@@ -587,6 +591,7 @@ sudo install -m 755 ~oracle/bank/dg/dr_switch.sh /usr/local/bin/dr_switch
 | `dr_switch to-dr` | Fast-Start Failover off, BANK → dbdr, BANKRAC → racdr, Forms και mm-api restart, έλεγχος των εφαρμογών |
 | `dr_switch back` | BANKRAC → RAC, BANK → db1, Fast-Start Failover on, Forms και mm-api restart, έλεγχος |
 | `dr_switch to-dr --bank` | μόνο η BANK (`--rac`: μόνο η BANKRAC) |
+| `dr_proof save` / `dr_proof compare` | η απόδειξη ότι δεν χάθηκε τίποτα (το `dr_switch` τα τρέχει μόνο του) |
 
 - Ζητά τον κωδικό του SYS της BANK και της BANKRAC (Enter: ο ίδιος) μία φορά. Τον δίνει στο `dgmgrl` από την είσοδό του,
   όχι σε αρχείο ή σε όρισμα.
@@ -595,6 +600,13 @@ sudo install -m 755 ~oracle/bank/dg/dr_switch.sh /usr/local/bin/dr_switch
 - Μετά από κάθε switchover περιμένει το `SUCCESS` (ως 10 λεπτά).
 - Στο τέλος του `back` ελέγχει ότι το Fast-Start Failover είναι **Enabled**: αυτό που ξεχάσαμε στη δοκιμή.
 - Για τον έλεγχο των εφαρμογών χρησιμοποιεί το `lab_update --check` (§13).
+- **Η απόδειξη των δεδομένων (`dr_proof`)**. Πριν φύγει η BANK, σημειώνει για κάθε εφαρμογή (τράπεζα, mini market,
+  PROPO, έσοδα–έξοδα, ραντεβού) το τελευταίο id των κύριων πινάκων της και πόσες γραμμές έχει ως εκεί. Μετά το `to-dr`
+  και μετά το `back` ρωτά ξανά τις ίδιες γραμμές: πρέπει να είναι όλες εκεί (`OK`). Ό,τι γράφτηκε στο μεταξύ δεν
+  μετρά. Στα **αρχεία των ραντεβού** (ακτινογραφίες, βίντεο, PDF) διαβάζει τα πρώτα και τα τελευταία 2000 bytes του
+  καθενός και συγκρίνει τα μεγέθη με αυτά του ανεβάσματος: έτσι φαίνεται ότι τα LOB ήρθαν ολόκληρα στον dbdr. Γράφει
+  και πού βρίσκεται τώρα κάθε βάση (`dbdr PRIMARY`). Μέσα από το wallet του domain, χωρίς κωδικό· το σημείωμα
+  (`~/.dr_proof`) έχει μόνο αριθμούς. Μια εφαρμογή που δεν είναι στο wallet: «left out».
 
 Τα βήματα ένα ένα, με το χέρι, παρακάτω.
 
@@ -657,7 +669,14 @@ curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8600/api/health 
 curl -s -o /dev/null -w '%{http_code}\n' http://192.168.182.211:8700/api/health   # 200
 ```
 
-Από τον browser: `http://192.168.182.211/`, login, μια κίνηση. Αν μια εφαρμογή κολλήσει σε παλιά σύνδεση:
+Από τον browser: `http://192.168.182.211/`, login, μια κίνηση. Και τα δύο νέα:
+
+- **Ραντεβού** (`http://192.168.182.211:8700/web/`): ένας πελάτης, και **ένα αρχείο του** (ακτινογραφία ή βίντεο) να
+  ανοίγει. Το αρχείο έρχεται από τη βάση του dbdr. Μια είσπραξη σε ένα ραντεβού που ολοκληρώθηκε.
+- **Έσοδα–έξοδα** (`http://192.168.182.211:8600/`): το βιβλίο, και στη σελίδα «Συνδέσεις» το «τρέξε τώρα»: η είσπραξη
+  των ραντεβού γίνεται έσοδο εδώ, και στο DR.
+
+Αν μια εφαρμογή κολλήσει σε παλιά σύνδεση:
 `sudo k3s kubectl -n bank rollout restart deploy` (και `-n mm`, `-n propo`, `-n ee`, `-n rv`).
 
 ### 12.4 Η BANKRAC στον racdr (rac1, ως oracle)

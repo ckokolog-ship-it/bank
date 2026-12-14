@@ -14,6 +14,9 @@ next group (the databases first, then what uses them). A VM that runs already is
 -Install: a task of the Task Scheduler, "VirtualBox VMs autostart", at the start of the computer, as this user (the
 VMs of VirtualBox belong to the user that made them), even when nobody logs in: so Windows asks the password of this
 user once (Get-Credential, kept by Windows, never in a file). Its log: autostart.log beside this file.
+-Install also: never asleep on the power cable (powercfg: no standby, no hibernate on AC). A computer asleep with its
+VMs running froze them all for hours (the DR site, 11/12: 3 hours; journald killed by its watchdog, ssh black);
+-KeepSleep leaves the power settings as they are.
 #>
 param(
   [string]$Order,
@@ -21,7 +24,8 @@ param(
   [int]$WaitNetworkSec = 60,
   [switch]$Install,
   [switch]$Remove,
-  [switch]$Now
+  [switch]$Now,
+  [switch]$KeepSleep
 )
 $ErrorActionPreference = 'Stop'
 $TaskName = 'VirtualBox VMs autostart'
@@ -58,6 +62,11 @@ if ($Install) {
   Write-Host "== the task '$TaskName': at the start of the computer, as $env:USERNAME"
   Write-Host "   the order: $($groups | ForEach-Object { '[' + ($_ -join ' ') + ']' })  ($DelaySec s between the groups)"
   Write-Host "   a try now: Start-ScheduledTask -TaskName '$TaskName'; its log: $log"
+  if (-not $KeepSleep) {
+    & powercfg /change standby-timeout-ac 0
+    & powercfg /change hibernate-timeout-ac 0
+    Write-Host "== never asleep on the power cable (powercfg standby/hibernate AC: 0); the screen may still go dark"
+  }
   exit 0
 }
 

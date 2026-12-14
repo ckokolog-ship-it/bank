@@ -240,3 +240,13 @@ def test_lab_update_takes_the_links_of_ee():
     assert '[ -n "${OPTS[ee]:-}" ] && touch "$STATE/ee-link"' in t
     assert 'sudo ${DIR[ee]}/api/ee_link.sh   (then lab_update --force ee)' in t
     assert t.index('OPTS[ee]=--link') < t.index('out=$(sudo "${DIR[$p]}/${SHIP[$p]}" ${OPTS[$p]:-}')
+
+
+def test_autostart_never_asleep():
+    """autostart.ps1 -Install: the computer never asleep on AC (its VMs froze for hours: ODIGIES_ERGASTIRIO §9),
+    unless -KeepSleep"""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'k8s', 'autostart.ps1'), encoding='utf-8') as f:
+        t = f.read()
+    inst = t[t.index('if ($Install) {'):t.index("if (-not $Now)")]
+    assert 'powercfg /change standby-timeout-ac 0' in inst and 'powercfg /change hibernate-timeout-ac 0' in inst
+    assert 'if (-not $KeepSleep)' in inst and '[switch]$KeepSleep' in t

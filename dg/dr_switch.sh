@@ -13,6 +13,8 @@
 # standard input, never in a file or an argument. dgmgrl of the database home of forms1 (as the observer), with its own
 # tnsnames.ora for the run (a folder of oracle only, removed at the end). Before each switchover its validate: not
 # "Ready for Switchover: Yes" -> it stops there (and the Fast-Start Failover on again).
+# The proof (dg/dr_proof.sh, installed as dr_proof): the data of the applications noted before the BANK goes, and
+# asked again after to-dr and after back -- nothing lost, the files of the appointments whole. Not installed: said.
 set -uo pipefail
 die() { echo "== $*" >&2; exit 1; }
 MODE=${1:-}
@@ -25,7 +27,7 @@ for a in "${@:2}"; do
     *) die "unknown: $a (--bank, --rac)" ;;
   esac
 done
-case $MODE in status|to-dr|back) ;; *) sed -n '2,15p' "$0"; exit 2 ;; esac
+case $MODE in status|to-dr|back) ;; *) sed -n '2,17p' "$0"; exit 2 ;; esac
 [ "$(hostname -s)" = forms1 ] || die "this is $(hostname): dr_switch runs on forms1"
 [ "$(id -un)" != root ] || die "as chris, not as root (sudo is asked when needed)"
 OH=$(sudo awk -F: '/^[A-Za-z0-9_]+:\// && $2 != "" {print $2; exit}' /etc/oratab)
@@ -113,6 +115,10 @@ forms() {
   printf "set heading off feedback off pages 0\nselect sys_context('userenv','server_host') || ' ' || sys_context('userenv','database_role') from dual;\n" |
     sudo -u oracle env TNS_ADMIN="$DOMAIN_CFG" "$OH/bin/sqlplus" -s -L /@BK_DB 2>&1 | sed 's/^/   \/@BK_DB: /'
 }
+proof() {      # dr_proof save|compare, if installed (never stops the drill: it only tells)
+  if command -v dr_proof > /dev/null; then echo "== dr_proof $1"; dr_proof "$1" || true
+  else echo "== (the proof of the data: sudo install -m 755 ~oracle/bank/dg/dr_proof.sh /usr/local/bin/dr_proof, §12)"; fi
+}
 apps() {
   if [ -x /usr/local/bin/lab_update ]; then /usr/local/bin/lab_update --check
   else echo "== (the applications: lab_update --check, ODIGIES_ERGASTIRIO §13)"; fi
@@ -138,6 +144,7 @@ to-dr)
   if [ -n "$DO_BANK" ]; then
     if [ "$BP" = BANK_DBDR ]; then echo "== BANK: on dbdr already"
     else
+      proof save
       echo "== BANK: Fast-Start Failover off (else only db2 may become the primary)"
       fsfo "$BP" disable
       if ! switch "$BP" "$PW_BANK" BANK_DBDR; then
@@ -151,7 +158,7 @@ to-dr)
     if [ "$RP" = BANKRAC_DR ]; then echo "== BANKRAC: on racdr already"
     else switch "$RP" "$PW_RAC" BANKRAC_DR || die "the BANKRAC stays on $RP (above: why)"; settle BANKRAC_DR "$PW_RAC"; fi
   fi
-  [ -n "$DO_BANK" ] && forms
+  [ -n "$DO_BANK" ] && { forms; proof compare; }
   apps
   echo "== on the DR site. Back: dr_switch back"
   ;;
@@ -169,6 +176,7 @@ back)
     echo 'show fast_start failover;' | dg BANK_DB1 "$PW_BANK" | grep -q '^Fast-Start Failover: *Enabled' \
       || echo "== [!] Fast-Start Failover not Enabled: dgmgrl sys@BANK_DB1 on db1, enable fast_start failover"
     forms
+    proof compare
   fi
   apps
   echo "== back in the lab"
