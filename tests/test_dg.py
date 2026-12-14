@@ -297,3 +297,63 @@ def test_dr_switch_the_drill_at_once():
     assert 'systemctl restart weblogic-forms mm-api' in t
     assert 'rm -rf "$TNSD"' in t and 'unset PW_BANK PW_RAC' in t
     subprocess.run(['bash', '-n', os.path.join(DG, 'dr_switch.sh')], check=True)
+
+
+def test_dr_switch_proves_the_data():
+    """dr_switch: dr_proof save before the BANK leaves (before Fast-Start Failover off), compare after the Forms on
+    the DR site and after back; never stopping the drill"""
+    t = text('dr_switch.sh')
+    to_dr = t[t.index('\nto-dr)'):t.index('\nback)')]
+    assert to_dr.index('proof save') < to_dr.index('fsfo "$BP" disable')
+    assert to_dr.index('forms; proof compare;') < to_dr.index('apps')
+    back = t[t.index('\nback)'):]
+    assert back.index('forms\n    proof compare') < back.index('back in the lab')
+    assert 'dr_proof "$1" || true' in t
+
+
+def _fake_sqlplus(tmp_path, rows, files):
+    """a sqlplus of the wallet without a database: BK_DB unknown (ORA-12154); the others answer by the SQL asked"""
+    f = tmp_path / 'sqlplus'
+    f.write_text(f'''#!/bin/bash
+sql=$(cat)
+[ "$1" = BK_DB ] && {{ echo "ORA-12154: TNS:could not resolve the connect identifier"; exit 1; }}
+case $sql in
+  *server_host*) echo "  dbdr PRIMARY" ;;
+  *"max("*) echo "  7" ;;
+  *"from rv_file"*) echo "  {files}" ;;
+  *"count(*)"*) echo "  {rows}:-" ;;
+  *) echo "SP2-0042: unknown"; exit 1 ;;
+esac
+''')
+    f.chmod(0o755)
+    return str(f)
+
+
+def test_dr_proof(tmp_path):
+    """dr_proof: the note (ids and counts, mode 600), an alias not in the wallet left out; compare: OK when the same,
+    exit 1 and [!] when a row or a file of the appointments differs"""
+    note = tmp_path / 'note'
+    script = os.path.join(DG, 'dr_proof.sh')
+
+    def run(mode, rows=5, files='3:100:100:42'):
+        env = dict(os.environ, DR_PROOF_FILE=str(note), DR_PROOF_SQLPLUS=_fake_sqlplus(tmp_path, rows, files))
+        return subprocess.run(['bash', script, mode], env=env, capture_output=True, text=True)
+
+    r = run('save')
+    assert r.returncode == 0, r.stderr
+    assert 'BK_DB: left out' in r.stdout and 'noted' in r.stdout
+    assert oct(note.stat().st_mode & 0o777) == '0o600'
+    lines = note.read_text().splitlines()
+    assert lines[0].startswith('# dr_proof ')
+    assert 'RV_DB rv_file id 7 3:100:100:42' in lines and 'EE_DB ee_entry id 7 5:-' in lines
+    assert not any(line.startswith('BK_DB') for line in lines)
+    r = run('compare')
+    assert r.returncode == 0 and 'nothing lost' in r.stdout and 'RV_DB: dbdr PRIMARY' in r.stdout
+    r = run('compare', rows=4)
+    assert r.returncode == 1 and '[!] MM_DB' in r.stdout
+    r = run('compare', files='3:100:90:42')                          # a file not whole on the other side
+    assert r.returncode == 1 and '[!] RV_DB     rv_file' in r.stdout and 'ee_entry' in r.stdout
+    note.write_text(note.read_text() + 'RV_DB dual dummy 1 1:-\n')    # not of its own tables: never asked
+    r = run('compare')
+    assert r.returncode == 1 and 'not of dr_proof' in r.stderr
+    assert run('nothing').returncode == 2

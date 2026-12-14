@@ -77,6 +77,15 @@ def test_the_power_cut_section():
         assert c in d, c
 
 
+def test_the_drill_proves_the_data():
+    d = doc()
+    sec = d[d.index('## 12. Η πλήρης δοκιμή DR'):d.index('## 13.')]
+    for c in ('dg/dr_proof.sh /usr/local/bin/dr_proof', '`dr_proof save` / `dr_proof compare`', 'ολόκληρα στον dbdr',
+              ':8700/web/', 'ένα αρχείο του', ':8600/'):
+        assert c in sec, c
+    assert 'rcu_preempt kthread starved' in d and '-KeepSleep' in d
+
+
 def test_the_dr_site_applications():
     d = doc()
     for c in ('## 11. Το DR site: οι εφαρμογές (appdr)', 'BK_NAME=appdr', 'node.sh server 192.168.182.211',
