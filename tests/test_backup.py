@@ -21,7 +21,7 @@ def text(name, d=BK):
 
 def test_the_shell_scripts_parse():
     files = glob.glob(os.path.join(BK, '*.sh'))
-    assert len(files) == 8
+    assert len(files) == 9
     for f in files:
         subprocess.run(['bash', '-n', f], check=True)
         assert os.access(f, os.X_OK), f
@@ -60,7 +60,11 @@ def test_rman_setup():
         assert c in s, c
     assert '[ "$ROLE" = PRIMARY ] && RETENTION=' in s  # RMAN-05021 on the standby
     assert 'PRIMARY|PHYSICALSTANDBY)' in s and 'sudo systemctl start oracle-bank' in s
-    assert 'User=oracle' in s and 'RequiresMountsFor=/backup' in s
+    assert 'User=oracle' in s
+    # db3 and dbdr have no /backup: their timer must still run (December 2026: the disk of dbdr full, ORA-00257)
+    assert 'RequiresMountsFor=/backup' not in s
+    assert "POLICY='configure archivelog deletion policy to applied on all standby;'" in s
+    assert 'fra_check.sh --fix' in s and "rman-bank-check.timer" in s and "OnCalendar=*-*-* *:40" in s
     for t in ("'Sun *-*-* 01:30' level0", "'Mon..Sat *-*-* 01:30' level1", "'*-*-* 00/4:15' arch"):
         assert t in s, t
 
@@ -73,6 +77,27 @@ def test_rman_backup():
     assert "-name '*.log' -mtime +30 -delete" in s  # the logs do not grow for ever
     # / as sysdba: never a password
     assert not re.search(r'target\s+\S+/\S+@', s) and 'password' not in s.lower()
+
+
+def test_rman_backup_standby_without_backup_folder():
+    s = text('rman_backup.sh')
+    assert 'if [ "$ROLE" != PHYSICALSTANDBY ]; then' in s and 'admin/rman_logs' in s
+    assert "configure archivelog deletion policy to applied on all standby;'" in s
+    assert "applied on all standby backed up 1 times to device type disk;'" in s
+    assert '[ "$DB" = BANK ] && POLICY=' in s  # the RAC and EMCDB keep their own
+    assert s.index('ROLE=${ANS%%:*}') < s.index('LOG=$LOGS/')  # the role known before the log is placed
+
+
+def test_fra_check():
+    s = text('fra_check.sh')
+    assert 'id -un)" = oracle' in s and 'NLS_LANG=AMERICAN_AMERICA' in s
+    for c in ('v$recovery_file_dest', 'USE_DB_RECOVERY_FILE_DEST', "ARCHIVELOG DELETION POLICY",
+              '$ORACLE_HOME/dbs', 'show configuration', 'logger -t fra_check', '-ge 85'):
+        assert c in s, c
+    # never rm of a log, never a forced delete, never the policy of the primary loosened by --fix
+    assert not re.search(r'\brm\s', s) and 'force' not in s
+    assert 'never under what is used + 1 GB' in s and '$(( USED + 1073741824 ))' in s
+    assert 'password' not in s.lower()
 
 
 def test_the_doc():

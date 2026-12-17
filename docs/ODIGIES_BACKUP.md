@@ -16,8 +16,11 @@
 - Συμπιεσμένα (BASIC: χωρίς επιπλέον άδεια), 2 κανάλια.
 - Τα timers είναι **και στους δύο** (db1, db2), αλλά backup παίρνει **μόνο ο primary**: μετά από switchover ή
   failover, ο άλλος μόνος του. Πριν από κάθε backup γίνεται `catalog` του κοινού φακέλου, ώστε ο primary του τώρα
-  να ξέρει και τα backups του primary του πριν. Ο standby σβήνει μόνο τα archived logs του που έχουν εφαρμοστεί και
-  έχουν backup (δεν γεμίζει το recovery area του).
+  να ξέρει και τα backups του primary του πριν. Ο primary σβήνει ένα archived log μόνο όταν έχει εφαρμοστεί σε όλους
+  τους standby **και** έχει backup. Οι standby σβήνουν όσα έχουν εφαρμοστεί, γιατί οι db3 και dbdr δεν έχουν `/backup`
+  και δεν βλέπουν backups. Η πολιτική μπαίνει ξανά ανάλογα με τον ρόλο σε κάθε εκτέλεση, οπότε ακολουθεί και τα
+  switchover.
+- Κάθε ώρα (:40) το `fra_check.sh` ελέγχει τον δίσκο, το recovery area και το Data Guard (§6α).
 
 Κανένας κωδικός: όλα ως `/ as sysdba` από τον oracle του κάθε μηχανήματος.
 
@@ -40,8 +43,12 @@ powershell -ExecutionPolicy Bypass -File .\backup\disk.ps1
 ```bash
 cd ~/bank && git pull
 scp backup/nfs_server.sh chris@192.168.178.236:
-for h in 192.168.178.221 192.168.178.222; do scp backup/nfs_client.sh backup/rman_setup.sh backup/rman_backup.sh chris@$h: ; done
+for h in 192.168.178.221 192.168.178.222; do scp backup/nfs_client.sh backup/rman_setup.sh backup/rman_backup.sh backup/fra_check.sh chris@$h: ; done
+for h in 192.168.178.223 192.168.182.221; do scp backup/rman_setup.sh backup/rman_backup.sh backup/fra_check.sh chris@$h: ; done
 ```
+
+Οι db3 (192.168.178.223) και dbdr (192.168.182.221) δεν έχουν `/backup`. Παίρνουν μόνο το `rman_setup.sh`, που τους
+βάζει να σβήνουν τα logs που έχουν εφαρμοστεί, και τον έλεγχο της ώρας. Εκεί: `sudo bash ~/rman_setup.sh`.
 
 ## 3. Το NFS στο em1 (ως chris)
 
@@ -117,10 +124,47 @@ exit
 | `the standby: the backups are taken on the primary` | φυσιολογικό στον standby (level0/level1) |
 | `FAILED: …log` | λάθος του RMAN: το log λέει ποιο (`RMAN-…`, `ORA-…`) |
 | `ORA-19809` / `ORA-19804` | γέμισε το recovery area: `delete noprompt archivelog all;` στον primary, μετά ένα `arch` |
+| `ORA-00257` στον primary | γέμισε το recovery area του primary, γιατί κρατά logs για έναν standby που είναι κάτω ή πίσω: §6α |
+| `no /backup/BANK here` (db3, dbdr) | φυσιολογικό: ο standby σβήνει μόνο τα logs του, με log στο `/u01/app/oracle/admin/rman_logs` |
 
 | `/backup without actimeo=0` (rac1, rac2) | τρέξε ξανά το νέο `nfs_client.sh` |
 | `ORA-27054` (RAC) | το `/backup` χωρίς `actimeo=0`: όπως πάνω |
 | `ORA-00245` (RAC) | το snapshot control file όχι σε κοινό δίσκο: ξανά `rman_setup_rac.sh` |
+
+## 6α. Ο χώρος των archived logs: `fra_check.sh`
+
+Τρέχει μόνο του κάθε ώρα (:40) σε κάθε μέλος του Data Guard. Με το χέρι, ως chris:
+
+```bash
+sudo -iu oracle /usr/local/bin/fra_check.sh          # μόνο διαβάζει
+sudo -iu oracle /usr/local/bin/fra_check.sh --fix    # και διορθώνει ό,τι είναι ασφαλές
+```
+
+| Έλεγχος | `[!]` όταν | `--fix` |
+|---|---|---|
+| ο δίσκος του recovery area | ≥ 85% | — |
+| το recovery area | ό,τι δεν ελευθερώνεται (used − reclaimable) ≥ 85% του ορίου | — |
+| το όριο του recovery area | μεγαλύτερο από όσο δίνει ο δίσκος (used + ελεύθερος): ο δίσκος γεμίζει πρώτα | 80% αυτού που δίνει ο δίσκος (ποτέ κάτω από used + 1 GB) |
+| `log_archive_dest_1` | όχι `USE_DB_RECOVERY_FILE_DEST` (άδειο: τα logs μπορεί να πάνε στο `$ORACLE_HOME/dbs`) | το βάζει, αν είναι άδειο |
+| logs στο `$ORACLE_HOME/dbs` | υπάρχουν (εκτός recovery area: δεν σβήνονται ποτέ μόνα τους) | standby: RMAN σβήνει όσα έχουν εφαρμοστεί |
+| η πολιτική του RMAN | primary χωρίς «backed up», standby με «backed up» | standby: `applied on all standby` |
+| το Data Guard (μόνο στον primary) | `show configuration` όχι `SUCCESS` | — (μόνο το λέει) |
+
+Ένα `[!]` γράφεται στο journal (`journalctl -t fra_check`) και το unit φαίνεται failed (`systemctl --failed`).
+
+**Τι έγινε τον Δεκέμβριο 2026:** ο δίσκος του dbdr γέμισε, επειδή τα logs του έπεφταν στο `$ORACLE_HOME/dbs` και η
+πολιτική ήθελε backup που ο dbdr δεν βλέπει. Η βάση του σταμάτησε, ο db1 κρατούσε κάθε log για τον dbdr και γέμισε το
+recovery area του. Αποτέλεσμα: `ORA-00257` και όλες οι εφαρμογές σταματημένες.
+
+Αν ξαναγίνει:
+
+1. Στον primary, ως oracle, κερδίζεις χρόνο: `alter system set db_recovery_file_dest_size=<τρέχον + λίγα>G scope=both;`
+   (όσο χωράει ο δίσκος, `df -h /`).
+2. `dgmgrl -silent / "show configuration"`: ποιος standby είναι κάτω (`ORA-1034`) ή πίσω.
+3. Στον standby: `df -h /`. Αν είναι γεμάτος, σβήνεις με RMAN, **ποτέ με `rm`**, τα logs που έχουν εφαρμοστεί
+   (`select max(sequence#) from v$archived_log where applied = 'YES';`, μετά
+   `delete noprompt archivelog until sequence <εκείνο − 10> thread 1;`). Μετά `startup mount` και `fra_check.sh --fix`.
+4. Στον primary ξανά `show configuration`: όταν ο standby φτάσει στο `SUCCESS`, το recovery area αδειάζει μόνο του.
 
 ## 7. Το RAC: BANKRAC (rac1, rac2)
 
