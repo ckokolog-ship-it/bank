@@ -213,7 +213,7 @@ scp backup/rman_restore_test.sh chris@192.168.178.223:
 ```bash
 sudo install -m 755 ~/rman_restore_test.sh /usr/local/bin/
 sudo -iu oracle /usr/local/bin/rman_restore_test.sh --check      # χώρος και μνήμη: «OK: there is room here»
-sudo -iu oracle /usr/local/bin/rman_restore_test.sh              # η επαναφορά (από λίγα λεπτά έως μία ώρα, ανάλογα με το μέγεθος)
+sudo -iu oracle /usr/local/bin/rman_restore_test.sh              # η επαναφορά (17/12: 22 GB σε 13 λεπτά)
 ```
 
 Στο τέλος πρέπει να γράψει `== RESTORE OK: BANK came back from /backup/BANK`, και πριν από αυτό κάθε PDB με τους
