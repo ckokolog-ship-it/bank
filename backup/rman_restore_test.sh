@@ -122,11 +122,14 @@ alter database mount;
 configure controlfile autobackup off;
 configure channel device type disk clear;
 configure device type disk parallelism 2;
+catalog start with '$SRC/' noprompt;
 RMAN
 
-# 3. the space: the datafiles and the tempfiles, against what $R has
-NEED=$(echo "select ceil((select sum(bytes) from v\$datafile) / 1048576 + nvl((select sum(bytes) from v\$tempfile), 0) / 1048576) from dual;" | val) \
+# 3. the space: each datafile as big as in its newest backup (v$datafile says 0 for a file not here), against $R
+NEED=$(echo "select ceil(nvl(sum(b), 0) / 1048576) from (select file#, max(datafile_blocks * block_size)
+  keep (dense_rank last order by checkpoint_change#) b from v\$backup_datafile where file# > 0 group by file#);" | val) \
   || fail "the size of the datafiles not read"
+[ "${NEED:-0}" -gt 0 ] 2>/dev/null || fail "no datafile in the backups of $SRC (v\$backup_datafile): a level 0 first"
 HAVE=$(df -Pm "$R" | awk 'NR == 2 {print $4}')
 MEM=$(awk '/MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
 printf '== needs %s MB (+ archived logs, they are deleted as applied); %s has %s MB free; memory %s MB available\n' \
@@ -152,9 +155,6 @@ if [ -n "${RESTORE_UNTIL:-}" ]; then
   [[ $RESTORE_UNTIL =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] || fail "RESTORE_UNTIL: YYYY-MM-DD HH24:MI:SS"
   UNTIL="set until time \"to_date('$RESTORE_UNTIL', 'YYYY-MM-DD HH24:MI:SS')\";"
 else
-  rman target / <<RMAN >/dev/null || fail "the catalog of $SRC failed"
-catalog start with '$SRC/' noprompt;
-RMAN
   SEQ=$(echo "select max(sequence#) + 1 from v\$backup_redolog where thread# = 1 and resetlogs_change# = (select resetlogs_change# from v\$database);" | val)
   [[ $SEQ =~ ^[0-9]+$ ]] || fail "no archived log in a backup: a level 0 first"
   UNTIL="set until sequence $SEQ thread 1;"

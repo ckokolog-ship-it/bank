@@ -197,6 +197,8 @@ def test_rman_restore_test_touches_nothing_of_bank():
     assert 'touch "$R/.rman_restore_test"' in s and 'if [ -f "$R/.rman_restore_test" ]; then rm -rf' in s
     assert "sort -t- -k3,3 -k4,4" in s
     assert 'switch datafile all;' in s and 'switch tempfile all;' in s
+    # the size from the backups: v$datafile says 0 for files not on this host (db3: needs 0 MB)
+    assert 'from v\\$backup_datafile' in s and 'from v\\$datafile) /' not in s
     assert 'v\\$backup_redolog' in s and 'RESTORE OK' in s and 'RESTORE NOT OK' in s
     d = text('ODIGIES_BACKUP.md', DOCS)
     assert 'sudo -iu oracle rman_restore_test' not in d  # the PATH of oracle has no /usr/local/bin
