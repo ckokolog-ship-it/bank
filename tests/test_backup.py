@@ -198,6 +198,8 @@ def test_rman_restore_test_touches_nothing_of_bank():
     assert "catalog start with '$SRC/' noprompt" not in s and s.count("catalog start with '$SRC/BANK_' noprompt;") == 2
     # a failure keeps its alert log out of $R (removed with the copy: ORA-03113 at the open, no trace left)
     assert s.index('keep_alert\n  if [ "$MODE" = --keep ]') > 0 and 'ALERT_COPY=$HOME/rman_restore_test.alert.log' in s
+    # MAXIMUM AVAILABILITY came with the control file: ORA-16072 at the open, unless performance first
+    assert s.index('set standby database to maximize performance') < s.index('alter database open resetlogs')
     assert 'pgrep' not in s and "grep -qE '^ *(STARTED|MOUNTED|OPEN)'" in s
     # removes only a folder it made (its mark), the newest autobackup by its date (cf_c-<DBID>-<date>-<NN>)
     assert 'touch "$R/.rman_restore_test"' in s and 'if [ -f "$R/.rman_restore_test" ]; then rm -rf' in s

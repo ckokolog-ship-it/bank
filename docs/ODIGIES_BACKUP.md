@@ -242,4 +242,6 @@ sudo -iu oracle /usr/local/bin/rman_restore_test.sh              # η επανα
 | `NOT enough room` | άλλος δίσκος (`RESTORE_DIR=`) ή μεγαλύτερος δίσκος στον db3 |
 | `no autobackup of the control file` | δεν έχει γίνει ακόμα backup: `rman_setup.sh --now` στον primary (§4) |
 | `BKTEST already runs` / `… exists` | έμεινε αντίγραφο από πριν: `--drop` |
+| `ORA-16072` στο άνοιγμα | το protection mode του Data Guard ήρθε με το control file· το script το γυρίζει σε MAXIMUM PERFORMANCE πριν ανοίξει (αν το βλέπεις, παλιά έκδοση του script) |
+| `it did not open` / `did not start` | το τέλος του alert log φαίνεται, και ολόκληρο στο `~oracle/rman_restore_test.alert.log` |
 | `RESTORE NOT OK` | ένα PDB δεν άνοιξε ή ένας πίνακας λείπει: το `ORA-` δίπλα του. Ξανά με `--keep` για να το δεις |
