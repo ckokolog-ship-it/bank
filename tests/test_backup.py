@@ -199,6 +199,7 @@ def test_rman_restore_test_touches_nothing_of_bank():
     assert 'switch datafile all;' in s and 'switch tempfile all;' in s
     assert 'v\\$backup_redolog' in s and 'RESTORE OK' in s and 'RESTORE NOT OK' in s
     d = text('ODIGIES_BACKUP.md', DOCS)
-    for c in ('rman_restore_test.sh --check', 'RESTORE_DIR=', 'RESTORE_UNTIL=', '--keep', '--drop', 'RESTORE OK',
+    assert 'sudo -iu oracle rman_restore_test' not in d  # the PATH of oracle has no /usr/local/bin
+    for c in ('sudo -iu oracle /usr/local/bin/rman_restore_test.sh --check', 'RESTORE_DIR=', 'RESTORE_UNTIL=', '--keep', '--drop', 'RESTORE OK',
               'drop database'):
         assert c in d, c

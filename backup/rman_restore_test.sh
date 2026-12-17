@@ -70,7 +70,7 @@ CF=$(find "$SRC" -maxdepth 1 -name 'cf_c-*' -printf '%f\n' | sort -t- -k3,3 -k4,
 CF=$SRC/$CF
 echo "== $(date '+%F %T') $(hostname -s): BANK from $CF"
 
-{ mkdir -p "$R"/{adump,fra} && touch "$R/.rman_restore_test"; } || die "cannot create $R"
+{ mkdir -p "$R"/fra && touch "$R/.rman_restore_test"; } || die "cannot create $R"
 cat > "$PFILE" <<EOF
 db_name=BANK
 db_unique_name=BKTEST
@@ -78,7 +78,6 @@ control_files='$R/control01.ctl'
 db_create_file_dest='$R'
 db_recovery_file_dest='$R/fra'
 db_recovery_file_dest_size=50G
-audit_file_dest='$R/adump'
 diagnostic_dest='$R'
 enable_pluggable_database=true
 sga_target=1536M
@@ -95,8 +94,17 @@ fail() {
 }
 
 # 1. what the source said of itself (compatible, block size): its spfile from the same autobackup
-echo "startup nomount pfile=$PFILE" | sqlsys | grep -E 'ORA-|ORACLE instance' || true
-running || fail "the instance did not start (memory? free -m)"
+# started: its status asked (STARTED), else all that sqlplus said
+nomount() {
+  local out st
+  out=$(echo "startup nomount pfile=$PFILE" | sqlsys 2>&1)
+  st=$(echo "select status from v\$instance;" | val 2>/dev/null) || st=""
+  if [ "$st" != STARTED ]; then
+    printf '%s\n' "$out" | sed 's/^/   /' >&2
+    fail "the instance did not start (above; memory: free -m)"
+  fi
+}
+nomount
 rman target / <<RMAN >/dev/null || fail "the spfile from $CF did not restore"
 restore spfile to pfile '$R/source.ora' from '$CF';
 RMAN
@@ -107,7 +115,7 @@ done
 echo "shutdown abort" | sqlsys >/dev/null
 
 # 2. the control file, mounted; first of all its autobackup off and its channels cleared (nothing to /backup/BANK)
-echo "startup nomount pfile=$PFILE" | sqlsys >/dev/null
+nomount
 rman target / <<RMAN || fail "the control file did not restore (above)"
 restore controlfile from '$CF';
 alter database mount;
