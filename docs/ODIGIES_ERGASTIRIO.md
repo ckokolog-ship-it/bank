@@ -396,6 +396,8 @@ scripts **ζητούν** τους κωδικούς (δεν φαίνονται) �
 | Το k3s token και το kubeconfig | μόνο στους κόμβους. Δεν μοιράζονται |
 
 Αν ξεχάσεις κάποιον: **[ODIGIES_KODIKOI](ODIGIES_KODIKOI.md)**.
+Όλες οι βάσεις, οι χρήστες και οι διευθύνσεις σε ένα σημείο: **[LAB_BASEIS_XRISTES](LAB_BASEIS_XRISTES.md)**. Το wallet
+του Forms (aliases, σειρά κωδικών του mkstore, σφάλματα): **[ODIGIES_WALLET](ODIGIES_WALLET.md)**.
 
 Όταν ένα script χρειάζεται κωδικό σε αρχείο (π.χ. response file), το αρχείο είναι 600 και σβήνεται με `shred` στο τέλος.
 
