@@ -21,7 +21,7 @@ def text(name, d=BK):
 
 def test_the_shell_scripts_parse():
     files = glob.glob(os.path.join(BK, '*.sh'))
-    assert len(files) == 7
+    assert len(files) == 8
     for f in files:
         subprocess.run(['bash', '-n', f], check=True)
         assert os.access(f, os.X_OK), f
@@ -172,3 +172,33 @@ def test_rman_backup_tells_the_mini_market():
     tail = s[s.index('# RMAN: its errors in the log'):]
     assert tail.index('tell N') < tail.index('exit 1') < tail.index('tell Y')
     assert 'MMPDB' in text('ODIGIES_BACKUP.md', DOCS) and 'backup_done' in text('ODIGIES_BACKUP.md', DOCS)
+
+
+def test_rman_restore_test_touches_nothing_of_bank():
+    s = text('rman_restore_test.sh')
+    assert 'set -uo pipefail' in s and '"$(id -un)" = oracle' in s
+    assert 'db1|db2|rac1|rac2) die' in s  # never next to BANK itself
+    assert 'case $R in /backup|/backup/*) die' in s  # never on the disk of the backups
+    # the copy reaches no one: no listener, no role triggers (bank_rw, ...), no jobs
+    for p in ("local_listener='$DEAD'", "remote_listener=''", 'job_queue_processes=0', '_system_trig_enabled=false',
+              'db_unique_name=BKTEST', "db_create_file_dest='$R'"):
+        assert p in s, p
+    # its control file autobackup off before anything changes its structure (else in /backup/BANK, BANK's DBID)
+    assert s.index('configure controlfile autobackup off;') < s.index('disable block change tracking') \
+        < s.index('rename file') < s.index('set newname for database to new')
+    # every file in $R before it opens; the open after that check
+    assert s.index("where f not like '$R/%';") < s.index('alter database open resetlogs')
+    # dropped by removing its folder: never DROP DATABASE (its control file names BANK's files), never a backup
+    body = '\n'.join(l for l in s.splitlines() if not l.lstrip().startswith('#')).lower()
+    for w in ('drop database', 'including backups', 'delete noprompt', 'delete backup', 'delete obsolete', 'crosscheck'):
+        assert w not in body, w
+    assert 'rm -rf --one-file-system "$R"' in s
+    # removes only a folder it made (its mark), the newest autobackup by its date (cf_c-<DBID>-<date>-<NN>)
+    assert 'touch "$R/.rman_restore_test"' in s and 'if [ -f "$R/.rman_restore_test" ]; then rm -rf' in s
+    assert "sort -t- -k3,3 -k4,4" in s
+    assert 'switch datafile all;' in s and 'switch tempfile all;' in s
+    assert 'v\\$backup_redolog' in s and 'RESTORE OK' in s and 'RESTORE NOT OK' in s
+    d = text('ODIGIES_BACKUP.md', DOCS)
+    for c in ('rman_restore_test.sh --check', 'RESTORE_DIR=', 'RESTORE_UNTIL=', '--keep', '--drop', 'RESTORE OK',
+              'drop database'):
+        assert c in d, c

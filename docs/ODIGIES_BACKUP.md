@@ -189,3 +189,57 @@ sudo bash ~/rman_setup_em.sh --now
 
 Έλεγχος (em1, ως oracle): `export ORACLE_SID=EMCDB`, `rman target /`, `list backup summary;`,
 `restore database validate;`. Και η κονσόλα: `https://em1.home.lan:7803/em`.
+
+## 9. Δοκιμαστική επαναφορά: η BANK από τα backups, σε άλλο μηχάνημα
+
+Το `restore database validate` (§5) δείχνει ότι τα backups **διαβάζονται**. Το `rman_restore_test.sh` κάνει ολόκληρη
+την **επαναφορά**: φέρνει τη BANK από το `/backup/BANK` σε ένα αντίγραφο (`BKTEST`), την ανοίγει, μετρά τους κύριους
+πίνακες κάθε PDB, και μετά σβήνει το αντίγραφο. Αυτή είναι η απόδειξη ότι τα backups φέρνουν πίσω τη βάση. Καλό είναι
+να γίνεται μία φορά τον μήνα, και μετά από κάθε αλλαγή στα backups.
+
+**Πού:** στον **db3**, που είναι στον i9 δίπλα στο em1 και έχει ήδη το Oracle home της BANK και το `/backup`. Όχι στον
+db1, db2 (το script αρνείται). Το em1 μόνο αν έχει Oracle home της ίδιας έκδοσης με τη BANK (`ORACLE_HOME=…`). Θέλει ελεύθερο χώρο όσο τα datafiles της BANK και
+περίπου 2 GB μνήμη. Ο standby του db3 συνεχίζει κανονικά.
+
+Από το **forms1** (ως oracle):
+
+```bash
+cd ~/bank && git pull
+scp backup/rman_restore_test.sh chris@192.168.178.223:
+```
+
+Στον **db3** (ως chris):
+
+```bash
+sudo install -m 755 ~/rman_restore_test.sh /usr/local/bin/
+sudo -iu oracle rman_restore_test.sh --check      # χώρος και μνήμη: «OK: there is room here»
+sudo -iu oracle rman_restore_test.sh              # η επαναφορά (από λίγα λεπτά έως μία ώρα, ανάλογα με το μέγεθος)
+```
+
+Στο τέλος πρέπει να γράψει `== RESTORE OK: BANK came back from /backup/BANK`, και πριν από αυτό κάθε PDB με τους
+πίνακές του (`BANK.BK_ENTRY … rows, last id …`, `MM.MM_DOC`, `EE.EE_ENTRY`, `RV.RV_APPT`, …). Οι αριθμοί είναι της
+στιγμής του τελευταίου archived log που έχει backup (το πολύ 4 ώρες πριν), οπότε μπορεί να είναι λίγο μικρότεροι από
+της ζωντανής βάσης.
+
+- `--check`: μόνο ο έλεγχος. Επαναφέρει το control file για να δει το μέγεθος των datafiles και το σβήνει.
+- Άλλος δίσκος: `RESTORE_DIR=/u02/restore_test` (ποτέ στο `/backup`: εκεί είναι τα backups).
+- Σε άλλη ώρα: `RESTORE_UNTIL='2026-12-16 18:00:00'` (point-in-time).
+- `--keep`: το αντίγραφο μένει ανοιχτό για να το δεις (`ORACLE_SID=BKTEST sqlplus / as sysdba`). Μετά: `--drop`.
+- `--drop`: σβήνει ένα αντίγραφο που έμεινε (από `--keep`, ή από μια εκτέλεση που σταμάτησε).
+
+Το αντίγραφο **δεν το βλέπει κανείς** και **δεν πειράζει τίποτα**:
+
+- δεν δηλώνεται σε listener, και τα triggers του είναι κλειστά. Χωρίς αυτά, ανοιχτό με RESETLOGS θα ήταν PRIMARY και θα
+  άνοιγε τα `bank_rw`, `ee_rw`, `rv_rw` δίπλα στον standby. Επίσης δεν τρέχει jobs·
+- το autobackup του control file του κλείνει πριν από οτιδήποτε. Αλλιώς, με το ίδιο DBID, θα έγραφε στο `/backup/BANK`·
+- όλα του τα αρχεία (datafiles, logs, control file, archived logs) είναι στο `RESTORE_DIR`. Πριν ανοίξει, ελέγχει ότι
+  κανένα δεν είναι αρχείο της BANK. Το σβήσιμο είναι `shutdown abort` και διαγραφή του φακέλου, **ποτέ `drop database`**:
+  πριν από την επαναφορά, το control file του γράφει τα αρχεία της ίδιας της BANK·
+- τα backups μόνο τα διαβάζει.
+
+| Μήνυμα | Τι κάνεις |
+|---|---|
+| `NOT enough room` | άλλος δίσκος (`RESTORE_DIR=`) ή μεγαλύτερος δίσκος στον db3 |
+| `no autobackup of the control file` | δεν έχει γίνει ακόμα backup: `rman_setup.sh --now` στον primary (§4) |
+| `BKTEST already runs` / `… exists` | έμεινε αντίγραφο από πριν: `--drop` |
+| `RESTORE NOT OK` | ένα PDB δεν άνοιξε ή ένας πίνακας λείπει: το `ORA-` δίπλα του. Ξανά με `--keep` για να το δεις |
