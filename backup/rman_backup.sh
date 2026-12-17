@@ -28,12 +28,6 @@ export NLS_DATE_FORMAT='YYYY-MM-DD HH24:MI:SS'
 DB=${BK_DB:-BANK}
 TELL=${BK_BACKUP_TELL-MMPDB:MM}
 DEST=${BK_BACKUP_DEST:-/backup/$DB}
-LOG=$DEST/logs/$(hostname -s)_${KIND}_$(date +%Y%m%d-%H%M%S).log
-if ! mkdir -p "$DEST/logs" 2>/dev/null || ! touch "$LOG" 2>/dev/null; then
-  echo "== $DEST is not writable: is /backup of em1 mounted? (findmnt /backup; on em1: systemctl status nfs-server)" >&2
-  exit 1
-fi
-exec > >(tee -a "$LOG") 2>&1
 # the role, and (RAC) whether this instance is the one that backs up: PRIMARY:ME, PRIMARY:OTHER, PHYSICALSTANDBY:ME
 ANS=$(sqlplus -s / as sysdba <<'SQL' | tr -d '[:space:]'
 set heading off feedback off pages 0
@@ -43,6 +37,23 @@ select d.database_role || ':' || case when i.instance_number =
 SQL
 )
 ROLE=${ANS%%:*}
+# the log: in /backup of em1; a standby without /backup (db3, dbdr: em1 shares it only with db1, db2, rac1, rac2)
+# still deletes its applied logs, its log then local -- else its disk fills (December 2026: dbdr, then ORA-00257 on db1)
+LOGS=$DEST/logs
+CAT=1
+LOG=$LOGS/$(hostname -s)_${KIND}_$(date +%Y%m%d-%H%M%S).log
+if ! mkdir -p "$LOGS" 2>/dev/null || ! touch "$LOG" 2>/dev/null; then
+  if [ "$ROLE" != PHYSICALSTANDBY ]; then
+    echo "== $DEST is not writable: is /backup of em1 mounted? (findmnt /backup; on em1: systemctl status nfs-server)" >&2
+    exit 1
+  fi
+  CAT=
+  LOGS=${ORACLE_BASE:-/u01/app/oracle}/admin/rman_logs
+  LOG=$LOGS/$(hostname -s)_${KIND}_$(date +%Y%m%d-%H%M%S).log
+  mkdir -p "$LOGS" && touch "$LOG" || { echo "== $LOGS is not writable" >&2; exit 1; }
+fi
+exec > >(tee -a "$LOG") 2>&1
+[ -n "$CAT" ] || echo "== no $DEST here: the standby only deletes its applied archived logs (the log: $LOG)"
 echo "== $(date '+%F %T') $(hostname -s) $DB ($ORACLE_SID) $ANS: $KIND"
 if [ "$ANS" = PRIMARY:OTHER ]; then
   echo "== RAC: another instance (the lowest open) backs up"
@@ -55,7 +66,12 @@ if [ "$ROLE" = PRIMARY ]; then
     level1) WHAT="backup incremental level 1 cumulative database plus archivelog;" ;;
     arch) WHAT="backup archivelog all not backed up 1 times;" ;;
   esac
+  # BANK: the policy set by the role at every run (after a switchover the new primary has its own) -- a log deleted on
+  # the primary only once applied on all standby AND in a backup (the RAC, EMCDB: theirs, of their setup)
+  POLICY=
+  [ "$DB" = BANK ] && POLICY='configure archivelog deletion policy to applied on all standby backed up 1 times to device type disk;'
   rman target / <<RMAN
+$POLICY
 configure retention policy to recovery window of 7 days;
 catalog start with '$DEST/' noprompt;
 crosscheck backup;
@@ -66,9 +82,16 @@ list backup summary;
 RMAN
 elif [ "$ROLE" = PHYSICALSTANDBY ]; then
   [ "$KIND" = arch ] || { echo "== the standby: the backups are taken on the primary"; exit 0; }
+  # a standby: its logs deleted once applied (a backup it may not see: db3, dbdr have no /backup); the backups of the
+  # primary cataloged where /backup is
+  CATALOG=
+  [ -n "$CAT" ] && CATALOG="catalog start with '$DEST/' noprompt;
+crosscheck backup;"
+  POLICY=
+  [ "$DB" = BANK ] && POLICY='configure archivelog deletion policy to applied on all standby;'
   rman target / <<RMAN
-catalog start with '$DEST/' noprompt;
-crosscheck backup;
+$POLICY
+$CATALOG
 delete noprompt archivelog all;
 RMAN
 else
@@ -76,7 +99,7 @@ else
   exit 1
 fi
 # the logs of the backups: 30 days kept (the backups themselves: RMAN, delete obsolete above)
-find "$DEST/logs" -maxdepth 1 -name '*.log' -mtime +30 -delete 2>/dev/null || true
+find "$LOGS" -maxdepth 1 -name '*.log' -mtime +30 -delete 2>/dev/null || true
 # the applications told (BK_BACKUP_TELL): Y and what was taken, or N and the error; only the level 0 and 1 of the primary
 tell() {
   local ok=$1 text=${2//\'/\'\'} pdb schema out
