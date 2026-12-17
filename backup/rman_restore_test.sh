@@ -126,7 +126,8 @@ alter database mount;
 configure controlfile autobackup off;
 configure channel device type disk clear;
 configure device type disk parallelism 2;
-catalog start with '$SRC/' noprompt;
+catalog start with '$SRC/BANK_' noprompt;
+catalog start with '$SRC/cf_' noprompt;
 RMAN
 
 # 3. the space: each datafile as big as in its newest backup (v$datafile says 0 for a file not here), against $R
@@ -166,7 +167,8 @@ fi
 echo "== $UNTIL"
 START=$(date +%s)
 rman target / <<RMAN || fail "the restore or the recovery failed (above)"
-catalog start with '$SRC/' noprompt;
+catalog start with '$SRC/BANK_' noprompt;
+catalog start with '$SRC/cf_' noprompt;
 run {
   $UNTIL
   set newname for database to new;
