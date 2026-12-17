@@ -12,7 +12,8 @@
 #                                    later: rman_restore_test.sh --drop
 #   rman_restore_test.sh --drop      the copy dropped (one left by --keep, or by a run that stopped)
 #
-# RESTORE_UNTIL='YYYY-MM-DD HH24:MI:SS': to that time (else: through the last archived log in a backup).
+# RESTORE_UNTIL='YYYY-MM-DD HH24:MI:SS': to that time (else: through the last archived log in a backup). RESTORE_SGA:
+# its SGA (1536M). A failure: its alert log kept in ~oracle/rman_restore_test.alert.log, and its end shown.
 # RESTORE_DIR (default /u01/app/oracle/restore_test): its files, all of them; never on /backup (that disk is the
 # backups'). Not on db1, db2 (the primary and its standby) nor rac1, rac2: db3 (on the i9, next to em1) is meant.
 # The copy never reaches anyone: no listener (local_listener to a port with none, remote_listener empty), no triggers
@@ -21,7 +22,7 @@
 set -uo pipefail
 die() { echo "== $*" >&2; exit 1; }
 MODE=${1:-run}
-case $MODE in --check|run|--keep|--drop) ;; *) sed -n '2,20p' "$0"; exit 2 ;; esac
+case $MODE in --check|run|--keep|--drop) ;; *) sed -n '2,21p' "$0"; exit 2 ;; esac
 [ "$(id -un)" = oracle ] || die "as oracle: sudo -iu oracle $0 $*"
 case $(hostname -s) in db1|db2|rac1|rac2) die "this is $(hostname -s): not next to BANK itself -- on db3" ;; esac
 
@@ -84,15 +85,26 @@ db_recovery_file_dest='$R/fra'
 db_recovery_file_dest_size=50G
 diagnostic_dest='$R'
 enable_pluggable_database=true
-sga_target=1536M
+sga_target=${RESTORE_SGA:-1536M}
 pga_aggregate_target=384M
 local_listener='$DEAD'
 remote_listener=''
 job_queue_processes=0
 _system_trig_enabled=false
 EOF
+# its alert log (in $R/diag: removed with the copy), kept in the home of oracle, and its end shown
+ALERT_COPY=$HOME/rman_restore_test.alert.log
+keep_alert() {
+  local a
+  a=$(find "$R/diag" -name 'alert_BKTEST.log' 2>/dev/null | head -1)
+  [ -n "$a" ] || return 0
+  cp "$a" "$ALERT_COPY" 2>/dev/null || return 0
+  echo "== the end of its alert log (all of it: $ALERT_COPY):" >&2
+  grep -vE '^\s*$' "$ALERT_COPY" | tail -40 | sed 's/^/   /' >&2
+}
 fail() {
   echo "== $*" >&2
+  keep_alert
   if [ "$MODE" = --keep ]; then echo "== the copy left: $0 --drop" >&2; else drop_copy; fi
   exit 1
 }
