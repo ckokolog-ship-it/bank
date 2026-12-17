@@ -46,7 +46,11 @@ val() {
   if grep -qE 'ORA-|SP2-' <<< "$out"; then grep -oE '(ORA|SP2)-[0-9]+.*' <<< "$out" | head -1 >&2; return 1; fi
   awk 'NF {gsub(/^[ \t]+|[ \t]+$/, ""); print; exit}' <<< "$out"
 }
-running() { pgrep -x "ora_pmon_$ORACLE_SID" >/dev/null 2>&1; }
+# the instance BKTEST up (STARTED, MOUNTED or OPEN): asked of itself -- no process name (on db3 the pmon was not seen,
+# and a copy stayed up); an idle instance answers ORA-01034
+running() {
+  echo "select status from v\$instance;" | sqlsys 2>&1 | grep -qE '^ *(STARTED|MOUNTED|OPEN)'
+}
 
 # the copy dropped: the instance BKTEST stopped, and $R removed -- all its files are there (datafiles, tempfiles, logs,
 # control file, archived logs, traces). Never DROP DATABASE: before the switch its control file names the files of

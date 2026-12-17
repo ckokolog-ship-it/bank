@@ -193,6 +193,8 @@ def test_rman_restore_test_touches_nothing_of_bank():
     for w in ('drop database', 'including backups', 'delete noprompt', 'delete backup', 'delete obsolete', 'crosscheck'):
         assert w not in body, w
     assert 'rm -rf --one-file-system "$R"' in s
+    # up or not: asked of the instance, not by a process name (pgrep missed it on db3: the copy stayed up)
+    assert 'pgrep' not in s and "grep -qE '^ *(STARTED|MOUNTED|OPEN)'" in s
     # removes only a folder it made (its mark), the newest autobackup by its date (cf_c-<DBID>-<date>-<NN>)
     assert 'touch "$R/.rman_restore_test"' in s and 'if [ -f "$R/.rman_restore_test" ]; then rm -rf' in s
     assert "sort -t- -k3,3 -k4,4" in s
