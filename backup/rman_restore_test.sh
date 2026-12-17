@@ -159,8 +159,13 @@ if [ "$MODE" = --check ]; then
 fi
 [ "$HAVE" -gt $((NEED * 11 / 10 + 5120)) ] || fail "not enough room in $R ($HAVE MB, needs $NEED MB and some): --check"
 
-# 4. its own files: the change tracking off (its file is BANK's), the online and standby logs renamed into $R
+# 4. its own files: the change tracking off (its file is BANK's), no SYNC standby wanted, the online and standby
+# logs renamed into $R
 echo "alter database disable block change tracking;" | sqlsys >/dev/null
+# the protection mode of Data Guard came with the control file (MAXIMUM AVAILABILITY): without a SYNC standby the
+# open stops the instance (ORA-16072, on db3). The copy has none: MAXIMUM PERFORMANCE, in its control file only
+echo "alter database set standby database to maximize performance;" | sqlsys | grep -E 'ORA-' \
+  && fail "its protection mode not changed (above)"
 RENAMES=$( { printf 'set heading off feedback off pages 0 lines 600\n'
   printf "select 'alter database rename file '''||member||''' to ''%s/redo_'||group#||'_'||rownum||'.log'';' from v\$logfile;\nexit\n" "$R"; } \
   | sqlsys | grep '^alter database rename file')
