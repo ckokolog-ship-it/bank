@@ -194,6 +194,8 @@ def test_rman_restore_test_touches_nothing_of_bank():
         assert w not in body, w
     assert 'rm -rf --one-file-system "$R"' in s
     # up or not: asked of the instance, not by a process name (pgrep missed it on db3: the copy stayed up)
+    # only the backup pieces (BANK_*, %d_%T_%U) and autobackups (cf_*): not logs/ (RMAN-07517 for each log)
+    assert "catalog start with '$SRC/' noprompt" not in s and s.count("catalog start with '$SRC/BANK_' noprompt;") == 2
     assert 'pgrep' not in s and "grep -qE '^ *(STARTED|MOUNTED|OPEN)'" in s
     # removes only a folder it made (its mark), the newest autobackup by its date (cf_c-<DBID>-<date>-<NN>)
     assert 'touch "$R/.rman_restore_test"' in s and 'if [ -f "$R/.rman_restore_test" ]; then rm -rf' in s
