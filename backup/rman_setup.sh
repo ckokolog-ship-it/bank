@@ -148,4 +148,8 @@ if [ -n "$NOW" ]; then
     echo "== (--now: this host is $ROLE: the first backup on the primary)"
   fi
 fi
-echo "== the backups of BANK on $(hostname -s). Their logs: $DEST/logs"
+if runuser -u oracle -- test -w "$DEST"; then
+  echo "== the backups of BANK on $(hostname -s). Their logs: $DEST/logs"
+else
+  echo "== $(hostname -s): only its applied logs deleted. Their logs: /u01/app/oracle/admin/rman_logs"
+fi
