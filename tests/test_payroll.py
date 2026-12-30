@@ -889,3 +889,44 @@ def test_db_a_law_in_the_middle_of_the_year_and_a_new_type(cur):
         assert got[200] == 300 and float(got[310]) == 30.0 and float(got[900]) == round(300 - 30 - got[400], 2)
     finally:
         cur.connection.rollback()
+
+
+def test_the_calculator_by_a_type():
+    """py_core.simulate / solve: a type on an employee that is not (no run, nothing saved: also in a query, no DML),
+    its inputs NAME=value; /api/payroll/simulate, the page sim of /payroll/"""
+    c = read('PY_CORE.sql')
+    for f in ('function simulate(p_type_code number', 'function solve(p_type_code number'):
+        assert c.count(f) == 2, f
+    body = c[c.index('  procedure sim_base('):c.index('end py_core;\n/\n\n-- the check')]
+    for dml in ('insert ', 'update ', 'delete ', 'check_type('):
+        assert dml not in body.lower().replace('v.delete', ''), dml
+    src = os.path.join(HERE, '..', 'api', 'src', 'main', 'java', 'bk', 'api')
+    j = open(os.path.join(src, 'Payroll.java'), encoding='utf-8').read()
+    assert 'case "simulate" -> {' in j and 'py_core.simulate(?, ?, ?, ?, ?, ?, ?, ?)' in j
+    assert 'py_core.solve(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' in j
+    assert 'GET  /api/payroll/simulate?' in j
+    w = open(os.path.join(HERE, '..', 'api', 'src', 'main', 'resources', 'web', 'payroll.js'), encoding='utf-8').read()
+    assert "['sim', 'Υπολογιστής ανά τύπο']" in w and 'async function sim()' in w and "py('simulate?'" in w
+
+
+def test_db_the_calculator_by_a_type(cur):
+    def slip(*a):
+        s = cur.execute('select py_core.simulate(:1, :2, :3, :4, :5, :6, :7, :8) from dual', list(a)).fetchone()[0]
+        return {int(k): float(v) for k, v in (x.split('=') for x in s.split(';'))}
+    r = slip(1, 2026, 12, 1500, 40, 0, 5, None)
+    assert (r[200], r[310], r[400], r[900]) == (1500, 200.55, 134.67, 1164.78)
+    assert r[900] == round(r[200] - r[310] - r[400], 2)
+    # backwards: the gross of a net, the net of that gross
+    g = float(cur.execute("select py_core.solve(1, 2026, 12, 0, 40, 0, 5, null, 'SALARY', 1100) from dual").fetchone()[0])
+    assert slip(1, 2026, 12, g, 40, 0, 5, None)[900] >= 1100 > slip(1, 2026, 12, g - 0.01, 40, 0, 5, None)[900]
+    b = float(cur.execute("select py_core.solve(3, 2026, 12, 0, 40, 0, 5, null, 'AMOUNT', 500) from dual").fetchone()[0])
+    assert slip(3, 2026, 12, 0, 40, 0, 5, 'AMOUNT=%s' % b)[900] == 500
+    # back pay, and less than before: back deductions (all negative)
+    r = slip(9, 2026, 12, 1300, 40, 0, 5, 'RETRO_OLD=1200;RETRO_MONTHS=6;RETRO_GIFTS=0.5')
+    assert (r[710], r[310], r[400], r[900]) == (650, 86.91, 112.62, 450.47)
+    r = slip(9, 2026, 12, 1400, 40, 0, 5, 'RETRO_OLD=1500;RETRO_MONTHS=3')
+    assert (r[710], r[310], r[400], r[900]) == (-300, -40.11, -51.98, -207.91)
+    for bad in ('X', 'AMOUNT=abc', 'A B=1'):
+        with pytest.raises(oracledb.DatabaseError) as e:
+            slip(1, 2026, 12, 1500, 40, 0, 5, bad)
+        assert 'PY-362' in str(e.value), bad

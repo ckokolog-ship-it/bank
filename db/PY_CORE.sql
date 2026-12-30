@@ -100,6 +100,17 @@ create or replace package py_core as
   procedure set_input(p_run_id number, p_employee_id number, p_name varchar2, p_value number);
   procedure calculate(p_run_id number);
   procedure pay(p_run_id number);
+  -- the calculator: a type on an employee that is not (no run, nothing saved): its salary, hours of the week,
+  -- children, years of service, what the month gives it as 'NAME=value;...' (IN('NAME'); C.NAME a value of its
+  -- contract; NIGHT_HOURS, SUNDAY_HOURS, WORKED_HOURS, OVT_HOURS_YEAR, SERVICE_DAYS, SERVICE_CY, CY_MONTHS
+  -- themselves; IN_Y.NAME, IN_WY.NAME, IN_12M.NAME, LAST_Y.n its runs before: none given, 0). Its payslip as
+  -- 'item=amount;...' in the order of the type
+  function simulate(p_type_code number, p_year number, p_month number, p_salary number, p_hours_week number,
+                    p_children number, p_service_years number, p_inputs varchar2 default null) return varchar2;
+  -- the same backwards: the value of p_var (SALARY, or an input) that gives the net p_net (its net item)
+  function solve(p_type_code number, p_year number, p_month number, p_salary number, p_hours_week number,
+                 p_children number, p_service_years number, p_inputs varchar2, p_var varchar2, p_net number)
+    return number;
   -- the employers and the employees (their accounts in the bank: the employer pays from its, each gets its net in
   -- its), the contracts (from a day on: the one before ends the day before)
   function new_employer(p_name varchar2, p_afm varchar2, p_account_id number, p_model number default 1) return number;
@@ -1121,6 +1132,176 @@ create or replace package body py_core as
       update py_run_emp set entry_id = e_ where run_id = p_run_id and employee_id = x.employee_id;
     end loop;
     update py_run set status = 'P' where id = p_run_id;
+  end;
+
+  -- the calculator (simulate, solve): the values of the employee that is not, as calculate gives them of one
+  procedure sim_base(p_type_code number, p_year number, p_month number, p_salary number, p_hours_week number,
+                     p_children number, p_service_years number, p_inputs varchar2, v in out nocopy t_num,
+                     fs out t_formulas, p_net out number) is
+    md number;
+    n pls_integer := 1;
+    part varchar2(200 char);
+    k varchar2(80 char);
+    x number;
+    y number := nvl(p_service_years, 0);
+  begin
+    begin
+      select model_code, net_item into md, p_net from py_type where code = p_type_code;
+    exception
+      when no_data_found then
+        fail(16, 'Δεν υπάρχει τύπος μισθοδοσίας ' || p_type_code);
+    end;
+    if p_month not between 1 and 12 or p_year not between 2000 and 9999 then
+      fail(61, 'Ο μήνας: 1 έως 12, το έτος: 2000 έως 9999');
+    end if;
+    if nvl(p_hours_week, 0) <= 0 or nvl(p_salary, 0) < 0 or y < 0 or nvl(p_children, 0) < 0 then
+      fail(61, 'Ο μισθός (0 και πάνω), οι ώρες της εβδομάδας (πάνω από 0), τα παιδιά και τα έτη υπηρεσίας (0 και πάνω)');
+    end if;
+    -- (its order as check_type finds it, without saving it: the calculator also runs in a query)
+    fs := formulas_at(p_type_code, to_date(p_year || '-' || p_month || '-01', 'YYYY-MM-DD'), false);
+    v.delete;
+    v(':SALARY') := p_salary;
+    v(':HOURS_WEEK') := p_hours_week;
+    v(':CHILDREN') := nvl(p_children, 0);
+    v(':MONTH') := p_month;
+    v(':YEAR') := p_year;
+    v(':MODEL') := md;
+    v(':WORKED_HOURS') := 0;
+    v(':NIGHT_HOURS') := 0;
+    v(':SUNDAY_HOURS') := 0;
+    v(':OVT_HOURS_YEAR') := 0;
+    v(':SERVICE_YEARS') := trunc(y);
+    v(':SERVICE_DAYS') := round(y * 365.25);
+    v(':SERVICE_CY') := trunc(y) + 1;
+    v(':CY_MONTHS') := 12;
+    loop
+      part := trim(regexp_substr(p_inputs, '[^;]+', 1, n));
+      exit when part is null and regexp_substr(p_inputs, '[^;]+', 1, n) is null;
+      n := n + 1;
+      continue when part is null;
+      k := upper(trim(substr(part, 1, instr(part, '=') - 1)));
+      begin
+        x := to_number(trim(substr(part, instr(part, '=') + 1)), '9999999999999D999999', 'NLS_NUMERIC_CHARACTERS=''.,''');
+      exception
+        when others then
+          x := null;
+      end;
+      if instr(part, '=') = 0 or x is null
+         or not regexp_like(k, '^((C|IN_Y|IN_WY|IN_12M)\.)?[A-Z][A-Z0-9_]{0,29}$|^LAST_Y\.[0-9]{1,4}$') then
+        fail(62, 'Τα δεδομένα του μήνα: ΟΝΟΜΑ=αριθμός, χωρισμένα με ; (όχι «' || part || '»)');
+      end if;
+      if k like 'C.%' then
+        v(':C_' || substr(k, 3)) := x;
+        v(':CD_' || substr(k, 3)) := x;
+      elsif k like 'IN\_Y.%' escape '\' then
+        v(':K_' || substr(k, 6)) := x;
+        for m in 1 .. 12 loop
+          v(':K' || m || '_' || substr(k, 6)) := x;
+        end loop;
+      elsif k like 'IN\_WY.%' escape '\' then
+        v(':W_' || substr(k, 7)) := x;
+      elsif k like 'IN\_12M.%' escape '\' then
+        v(':Y_' || substr(k, 8)) := x;
+      elsif k like 'LAST\_Y.%' escape '\' then
+        v(':L_' || substr(k, 8)) := x;
+      elsif k in ('WORKED_HOURS', 'NIGHT_HOURS', 'SUNDAY_HOURS', 'OVT_HOURS_YEAR', 'SERVICE_DAYS', 'SERVICE_CY',
+                  'CY_MONTHS') then
+        v(':' || k) := x;
+      else
+        v(':N_' || k) := x;
+      end if;
+    end loop;
+  end;
+
+  -- each item in its order (v: the values of sim_base; after it, also :I_ of each item)
+  procedure sim_run(p_type_code number, fs t_formulas, v in out nocopy t_num) is
+    sq varchar2(4000 char);
+    b sys.odcivarchar2list;
+  begin
+    for j in 1 .. fs.count loop
+      sq := to_sql(fs(j).formula);
+      b := binds(sq);
+      for i in 1 .. b.count loop
+        if not v.exists(b(i)) then
+          if b(i) like ':P\_%' escape '\' then
+            v(b(i)) := param(substr(b(i), 4), v(':YEAR'), v(':MODEL'));
+          elsif b(i) like ':C\_%' escape '\' then
+            fail(25, 'Στοιχείο ' || fs(j).item_code || ': θέλει την τιμή της σύμβασης ' || substr(b(i), 4)
+                     || ' (C.' || substr(b(i), 4) || '=... στα δεδομένα του μήνα)');
+          elsif regexp_like(b(i), '^:(W|Y|L|K[0-9]*)_') then
+            v(b(i)) := 0;
+          end if;
+        end if;
+      end loop;
+      begin
+        v(':I_' || fs(j).item_code) := round(nvl(eval(sq, v), 0), 2);
+      exception
+        when others then
+          fail(23, 'Τύπος ' || p_type_code || ', στοιχείο ' || fs(j).item_code || ': ' || sqlerrm);
+      end;
+    end loop;
+  end;
+
+  function simulate(p_type_code number, p_year number, p_month number, p_salary number, p_hours_week number,
+                    p_children number, p_service_years number, p_inputs varchar2 default null) return varchar2 is
+    v t_num;
+    fs t_formulas;
+    net number;
+    r varchar2(32767);
+  begin
+    sim_base(p_type_code, p_year, p_month, p_salary, p_hours_week, p_children, p_service_years, p_inputs, v, fs, net);
+    sim_run(p_type_code, fs, v);
+    for j in 1 .. fs.count loop
+      r := r || case when j > 1 then ';' end || fs(j).item_code || '='
+           || to_char(v(':I_' || fs(j).item_code), 'TM9', 'NLS_NUMERIC_CHARACTERS=''.,''');
+    end loop;
+    return r;
+  end;
+
+  function solve(p_type_code number, p_year number, p_month number, p_salary number, p_hours_week number,
+                 p_children number, p_service_years number, p_inputs varchar2, p_var varchar2, p_net number)
+    return number is
+    base t_num;
+    v t_num;
+    fs t_formulas;
+    net number;
+    var varchar2(40) := case when upper(p_var) = 'SALARY' then ':SALARY' else ':N_' || upper(p_var) end;
+    lo number := 0;                  -- (cents)
+    hi number;
+    mid number;
+    function net_at(c number) return number is
+    begin
+      v := base;
+      v(var) := c / 100;
+      sim_run(p_type_code, fs, v);
+      return case when v.exists(':I_' || net) then v(':I_' || net) else 0 end;
+    end;
+  begin
+    if not regexp_like(upper(p_var), '^[A-Z][A-Z0-9_]{0,29}$') then
+      fail(62, 'Το ποσό που ψάχνεται: SALARY ή ένα όνομα δεδομένου του μήνα');
+    end if;
+    sim_base(p_type_code, p_year, p_month, nvl(p_salary, 0), p_hours_week, p_children, p_service_years, p_inputs,
+             base, fs, net);
+    if nvl(p_net, 0) <= 0 then
+      return 0;
+    end if;
+    hi := round(p_net * 200);
+    for i in 1 .. 20 loop
+      exit when net_at(hi) >= p_net;
+      if i = 20 then
+        fail(63, 'Δεν βρέθηκε ποσό που να δίνει καθαρά ' || p_net || ' με τον τύπο ' || p_type_code);
+      end if;
+      hi := hi * 2;
+    end loop;
+    while lo < hi loop
+      mid := trunc((lo + hi) / 2);
+      if net_at(mid) >= p_net then
+        hi := mid;
+      else
+        lo := mid + 1;
+      end if;
+    end loop;
+    return lo / 100;
   end;
 end py_core;
 /

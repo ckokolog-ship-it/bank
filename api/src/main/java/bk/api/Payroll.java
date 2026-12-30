@@ -7,6 +7,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,13 @@ import java.util.Map;
  *   POST /api/payroll/runs/{id}/pay               the net into the accounts (M)
  *   GET  /api/payroll/check                       the rows of PY_CHECK (none: all is right)
  *   GET  /api/payroll/calc?year=&amount=&from=gross|net&periods=14&children=0&age=&rate=&model=1
+ *   GET  /api/payroll/simulate?type=&year=&month=&from=gross|net&amount=&hours=40&children=0&years=0&inputs=
+ *        &bonus=&retro_new=&retro_old=&retro_months=&retro_gifts=
+ *                                                 the calculator by a type: its payslip with its own formulas, of
+ *        an employee that is not (nothing saved): the amount its salary (of a type of a bonus, IN('AMOUNT'): that),
+ *        gross or net (net: the salary that gives it in the regular type of its model); with a bonus, its payslip
+ *        by the bonus type of the model; with back pay (new, old salary, months, salaries of the gifts) its
+ *        payslip by the back pay type -- less than before: back deductions (negative)
  *                                                 a salary of a month: its gross, ΕΦΚΑ, tax, net (from the gross
  *                                                 or from the net; rate: the % of the ΕΦΚΑ of another branch)
  * </pre>
@@ -122,6 +130,11 @@ final class Payroll {
             case "calc" -> {
                 if (get && p.length == 2) {
                     return calc(c, q);
+                }
+            }
+            case "simulate" -> {
+                if (get && p.length == 2) {
+                    return simulate(c, q);
                 }
             }
             case "contracts" -> {
@@ -636,6 +649,188 @@ final class Payroll {
         r.put("children", children);
         r.put("age", age);
         r.put("rate", rate);
+        return r;
+    }
+
+    private static BigDecimal amount(Map<String, String> q, String name, boolean negative) {
+        String v = q.getOrDefault(name, "").trim().replace(" ", "");
+        if (v.isEmpty()) {
+            return null;
+        }
+        if (v.contains(",")) {
+            v = v.replace(".", "").replace(',', '.');
+        }
+        BigDecimal b;
+        try {
+            b = new BigDecimal(v);
+        } catch (NumberFormatException e) {
+            throw new Http.Fail(400, "bad_request", "Το " + name + ": ένας αριθμός");
+        }
+        if ((!negative && b.signum() < 0) || b.abs().compareTo(new BigDecimal(10000000)) > 0) {
+            throw new Http.Fail(400, "bad_request", "Το " + name + ": από " + (negative ? "-" : "0 έως ")
+                    + "10.000.000");
+        }
+        return b;
+    }
+
+    /** The type of the model of a type that has an item (the bonus 130, the back pay 710, the salary 100). */
+    private static Long typeWith(Connection c, long model, int item) throws SQLException {
+        Map<String, Object> r = Db.row(c, "select min(t.code) code from py_type t where t.model_code = ? and exists ("
+                + "select 1 from py_type_item ti where ti.type_code = t.code and ti.item_code = ? "
+                + "and ti.formula is not null)", model, item);
+        return r == null || r.get("code") == null ? null : ((Number) r.get("code")).longValue();
+    }
+
+    private static List<Map<String, Object>> sim(Connection c, long type, int year, int month, BigDecimal salary,
+                                                 BigDecimal hours, int children, BigDecimal years, String inputs)
+            throws SQLException {
+        Map<String, Object> r = Db.row(c, "select py_core.simulate(?, ?, ?, ?, ?, ?, ?, ?) r from dual",
+                type, year, month, salary, hours, children, years, inputs);
+        Map<Long, Map<String, Object>> items = new LinkedHashMap<>();
+        for (Map<String, Object> i : Db.rows(c, "select code, descr, kind from py_item")) {
+            items.put(((Number) i.get("code")).longValue(), i);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        String s = r == null ? null : (String) r.get("r");
+        if (s == null || s.isEmpty()) {
+            return out;
+        }
+        for (String part : s.split(";")) {
+            int eq = part.indexOf('=');
+            long code = Long.parseLong(part.substring(0, eq));
+            Map<String, Object> i = items.get(code);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("item_code", code);
+            row.put("descr", i == null ? String.valueOf(code) : i.get("descr"));
+            row.put("kind", i == null ? "I" : i.get("kind"));
+            row.put("amount", new BigDecimal(part.substring(eq + 1)));
+            out.add(row);
+        }
+        return out;
+    }
+
+    private static BigDecimal solve(Connection c, long type, int year, int month, BigDecimal salary, BigDecimal hours,
+                                    int children, BigDecimal years, String inputs, String var, BigDecimal net)
+            throws SQLException {
+        Map<String, Object> r = Db.row(c, "select py_core.solve(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) v from dual",
+                type, year, month, salary, hours, children, years, inputs, var, net);
+        return (BigDecimal) r.get("v");
+    }
+
+    private static String inputs(String base, String more) {
+        String b = base == null ? "" : base.trim();
+        return b.isEmpty() ? more : more.isEmpty() ? b : b + ";" + more;
+    }
+
+    private static Map<String, Object> part(String key, String title, long type, String descr, BigDecimal salary,
+                                            String inputs, List<Map<String, Object>> payslip, long netItem) {
+        Map<String, Object> p = new LinkedHashMap<>();
+        p.put("key", key);
+        p.put("title", title);
+        p.put("type", type);
+        p.put("type_descr", descr);
+        p.put("salary", salary);
+        p.put("inputs", inputs);
+        p.put("net_item", netItem);
+        p.put("payslip", payslip);
+        return p;
+    }
+
+    static Map<String, Object> simulate(Connection c, Map<String, String> q) throws SQLException {
+        LocalDate now = LocalDate.now();
+        String ts = q.getOrDefault("type", "").trim();
+        long type = ts.isEmpty() ? 1 : Http.id(ts);
+        int year = Http.number(q, "year", now.getYear(), 2000, 9999);
+        int month = Http.number(q, "month", now.getMonthValue(), 1, 12);
+        int children = Http.number(q, "children", 0, 0, 20);
+        boolean fromNet = "net".equals(q.getOrDefault("from", "gross"));
+        BigDecimal hours = amount(q, "hours", false);
+        hours = hours == null || hours.signum() == 0 ? new BigDecimal(40) : hours;
+        BigDecimal years = amount(q, "years", false);
+        years = years == null ? BigDecimal.ZERO : years;
+        String in = q.getOrDefault("inputs", "").trim();
+        BigDecimal amt = amount(q, "amount", false);
+        Map<String, Object> t = Db.row(c, "select code, descr, model_code, net_item, (select count(*) from py_type_item ti "
+                + "where ti.type_code = t.code and upper(ti.formula) like '%SALARY%') uses_salary, "
+                + "(select count(*) from py_type_item ti where ti.type_code = t.code "
+                + "and upper(ti.formula) like '%IN(''AMOUNT''%') uses_amount from py_type t where code = ?", type);
+        if (t == null) {
+            throw new Http.Fail(404, "not_found", "Δεν υπάρχει τύπος μισθοδοσίας " + type);
+        }
+        long model = ((Number) t.get("model_code")).longValue();
+        Long regular = typeWith(c, model, 100);
+        boolean byAmount = ((Number) t.get("uses_salary")).intValue() == 0 && ((Number) t.get("uses_amount")).intValue() > 0;
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("year", year);
+        r.put("month", month);
+        r.put("from", fromNet ? "net" : "gross");
+        r.put("by_amount", byAmount);
+        r.put("regular_type", regular);
+        List<Map<String, Object>> parts = new ArrayList<>();
+        // the salary: given gross, or the gross of the net given (the regular type, nothing else in the month)
+        BigDecimal salary = byAmount ? amount(q, "salary", false) : amt;
+        if (salary != null && fromNet && !byAmount) {
+            if (regular == null) {
+                throw new Http.Fail(400, "bad_request", "Το μοντέλο " + model + " δεν έχει τακτική μισθοδοσία "
+                        + "(στοιχείο 100) για τα καθαρά");
+            }
+            salary = solve(c, regular, year, month, BigDecimal.ZERO, hours, children, years, null, "SALARY", salary);
+        }
+        if (salary == null) {
+            salary = BigDecimal.ZERO;
+        }
+        r.put("salary", salary);
+        long netItem = ((Number) t.get("net_item")).longValue();
+        if (amt != null) {
+            String mi = in;
+            if (byAmount) {
+                BigDecimal a = fromNet ? solve(c, type, year, month, salary, hours, children, years, in, "AMOUNT", amt) : amt;
+                mi = inputs(in, "AMOUNT=" + a.toPlainString());
+            }
+            parts.add(part("main", (String) t.get("descr"), type, (String) t.get("descr"), salary, mi,
+                    sim(c, type, year, month, salary, hours, children, years, mi), netItem));
+        }
+        // the bonus: by the bonus type of the model (gross, or the gross of its net)
+        BigDecimal bonus = amount(q, "bonus", false);
+        if (bonus != null && bonus.signum() > 0) {
+            Long bt = typeWith(c, model, 130);
+            if (bt == null) {
+                throw new Http.Fail(400, "bad_request", "Το μοντέλο " + model + " δεν έχει τύπο bonus (στοιχείο 130)");
+            }
+            Map<String, Object> b = Db.row(c, "select descr, net_item from py_type where code = ?", bt);
+            BigDecimal a = fromNet ? solve(c, bt, year, month, salary, hours, children, years, null, "AMOUNT", bonus) : bonus;
+            String bi = "AMOUNT=" + a.toPlainString();
+            parts.add(part("bonus", "Bonus", bt, (String) b.get("descr"), salary, bi,
+                    sim(c, bt, year, month, salary, hours, children, years, bi), ((Number) b.get("net_item")).longValue()));
+        }
+        // the back pay: the new and the old salary (gross, or the gross of each net), its months and the salaries
+        // of the gifts in them -- the new less than the old: back deductions
+        BigDecimal rNew = amount(q, "retro_new", false), rOld = amount(q, "retro_old", false);
+        BigDecimal rMonths = amount(q, "retro_months", false), rGifts = amount(q, "retro_gifts", false);
+        if (rOld != null && rMonths != null && rMonths.signum() > 0) {
+            Long rt = typeWith(c, model, 710);
+            if (rt == null) {
+                throw new Http.Fail(400, "bad_request", "Το μοντέλο " + model + " δεν έχει τύπο αναδρομικών (στοιχείο 710)");
+            }
+            BigDecimal nw = rNew == null ? salary : rNew;
+            if (fromNet && rNew != null) {
+                nw = solve(c, regular, year, month, BigDecimal.ZERO, hours, children, years, null, "SALARY", rNew);
+            }
+            BigDecimal od = fromNet ? solve(c, regular, year, month, BigDecimal.ZERO, hours, children, years, null,
+                    "SALARY", rOld) : rOld;
+            Map<String, Object> b = Db.row(c, "select descr, net_item from py_type where code = ?", rt);
+            String ri = "RETRO_DIFF=" + nw.subtract(od).toPlainString() + ";RETRO_MONTHS=" + rMonths.toPlainString()
+                    + ";RETRO_GIFTS=" + (rGifts == null ? "0" : rGifts.toPlainString());
+            Map<String, Object> rp = part("retro", "Αναδρομικά", rt, (String) b.get("descr"), nw, ri,
+                    sim(c, rt, year, month, nw, hours, children, years, ri), ((Number) b.get("net_item")).longValue());
+            rp.put("old_salary", od);
+            rp.put("new_salary", nw);
+            parts.add(rp);
+        }
+        if (parts.isEmpty()) {
+            throw new Http.Fail(400, "bad_request", "Δώσε ποσό, bonus ή αναδρομικά");
+        }
+        r.put("parts", parts);
         return r;
     }
 
