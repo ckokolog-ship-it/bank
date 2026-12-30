@@ -176,7 +176,7 @@ $('logout').addEventListener('click', () => logout(false));
 // the menu (as app.js: an accordion, one group open)
 const MENU = [
   { key: 'people', title: '👥 Εργοδότες και εργαζόμενοι', items: [['employers', 'Εργοδότες'], ['employees', 'Εργαζόμενοι']] },
-  { key: 'runs', title: '🧾 Μισθοδοσίες', items: [['runs', 'Μισθοδοσίες'], ['check', 'Έλεγχος'], ['calc', 'Υπολογιστής μισθού']] },
+  { key: 'runs', title: '🧾 Μισθοδοσίες', items: [['runs', 'Μισθοδοσίες'], ['check', 'Έλεγχος'], ['calc', 'Υπολογιστής μισθού'], ['sim', 'Υπολογιστής ανά τύπο']] },
   { key: 'models', title: '🧩 Μοντέλα και φόρμουλες', items: [['models', 'Μοντέλα'], ['items', 'Στοιχεία'],
     ['params', 'Γενικές παράμετροι']] }];
 const MENU_OF = { employer: 'employers', employee: 'employees', run: 'runs', model: 'models', type: 'models' };
@@ -226,7 +226,7 @@ async function route() {
   const m = $('main');
   m.replaceChildren(h('p', { class: 'muted' }, 'Φόρτωση…'));
   try {
-    const f = { employers, employees, employee, runs, run, check, calc, models, model, type, items, params }[page] || runs;
+    const f = { employers, employees, employee, runs, run, check, calc, sim, models, model, type, items, params }[page] || runs;
     m.replaceChildren(await f(id));
   } catch (e) {
     m.replaceChildren(h('div', { class: 'card' }, h('p', { class: 'error' }, e.message)));
@@ -601,6 +601,133 @@ async function calc() {
 
 // ---------------------------------------------------------------------------------------------
 // the check (PY_CHECK): none, all is right
+// ---------------------------------------------------------------------------------------------
+// the calculator by a type: its payslip with the formulas of the type (as a payroll of it, of an employee that is
+// not: nothing saved), from the gross or the net; with a bonus, with back pay (new and old salary: less than
+// before, back deductions)
+const SIM_KEY = [200, 310, 400, 910];
+async function sim() {
+  const y = new Date().getFullYear();
+  const types = await py('types');
+  const out = h('div', { class: 'calc-res', id: 'sim-out' }, h('p', { class: 'muted' }, 'Διάλεξε τύπο, συμπλήρωσε και πάτα «Υπολογισμός».'));
+  const typeSel = sel('type', Object.fromEntries(types.map((t) => [t.code, t.code + ' · ' + t.descr])), 1);
+  const radio = (name, value, text, on) => h('label', { class: 'pick' }, h('input', { type: 'radio', name, value, checked: on }), h('span', null, text));
+  const amountLabel = h('span', null, 'Μισθός μήνα');
+  const salaryBox = h('div', { class: 'hidden' }, field('Μισθός μήνα (μικτός, για τα δώρα του τύπου)', numInput('salary', null, { placeholder: '1.200,00' })));
+  const inputsBox = h('div', { class: 'sim-inputs' });
+  const bonusOn = h('input', { type: 'checkbox', name: 'bonus_on' });
+  const bonusBox = h('div', { class: 'hidden sim-sub' }, field('Ποσό bonus', numInput('bonus', null, { placeholder: '500,00' })));
+  const retroOn = h('input', { type: 'checkbox', name: 'retro_on' });
+  const retroBox = h('div', { class: 'hidden sim-sub' },
+    field('Νέος μισθός (κενό: ο μισθός πάνω)', numInput('retro_new', null)),
+    field('Παλιός μισθός (που πληρώθηκε)', numInput('retro_old', null)),
+    field('Μήνες αναδρομικών', numInput('retro_months', null, { placeholder: '6' })),
+    field('Μισθοί δώρων/επιδόματος αδείας της περιόδου (π.χ. 0,5)', numInput('retro_gifts', null, { placeholder: '0' })));
+  bonusOn.addEventListener('change', () => bonusBox.classList.toggle('hidden', !bonusOn.checked));
+  retroOn.addEventListener('change', () => retroBox.classList.toggle('hidden', !retroOn.checked));
+  // the inputs of the type: what its formulas read (IN('X'), C('X'))
+  const showInputs = () => {
+    const t = types.find((x) => String(x.code) === typeSel.value) || { items: [] };
+    const text = t.items.map((i) => i.formula || '').join(' ').toUpperCase();
+    const byAmount = !/SALARY/.test(text) && /IN\('AMOUNT'/.test(text);
+    amountLabel.textContent = byAmount ? 'Ποσό (' + t.descr + ')' : 'Μισθός μήνα';
+    salaryBox.classList.toggle('hidden', !byAmount);
+    const ins = [...new Set([...text.matchAll(/(^|[^A-Z0-9_])IN\('([A-Z][A-Z0-9_]*)'/g)].map((m) => m[2]))].filter((n) => !(byAmount && n === 'AMOUNT'));
+    const cs = {};
+    for (const m of text.matchAll(/(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]*)'(\s*,\s*([0-9.]+))?\)/g)) cs[m[2]] = m[4] ?? cs[m[2]] ?? '';
+    const n = ins.length + Object.keys(cs).length;
+    inputsBox.replaceChildren(!n ? h('p', { class: 'muted' }, 'Ο τύπος δεν θέλει άλλα δεδομένα.') : h('details', null,
+      h('summary', null, 'Δεδομένα του μήνα του τύπου (' + n + ': υπερωρίες, ασθένεια, άδειες…)'),
+      ...ins.map((n) => field(INPUTS[n] || n, numInput('in_' + n, null, { 'data-in': n }))),
+      ...Object.entries(cs).map(([n, d]) => field('Σύμβαση: ' + n + (d !== '' ? ' (κενό: ' + d + ')' : ''), numInput('c_' + n, null, { 'data-c': n, placeholder: d })))));
+  };
+  typeSel.addEventListener('change', showInputs);
+  const f = h('form', { class: 'calc', id: 'sim-form' },
+    field('Τύπος μισθοδοσίας', typeSel),
+    h('div', { class: 'row2' }, field('Έτος', sel('year', Object.fromEntries([y - 1, y, y + 1].map((x) => [x, x])), y)),
+      field('Μήνας', sel('month', Object.fromEntries(MONTHS.map((m, i) => [i + 1, m])), new Date().getMonth() + 1))),
+    h('div', { class: 'picks' }, radio('from', 'gross', 'Δίνω μικτά', true), radio('from', 'net', 'Δίνω καθαρά', false)),
+    h('label', null, amountLabel, numInput('amount', null, { placeholder: '1.200,00' })),
+    salaryBox,
+    h('div', { class: 'row2' }, field('Ώρες εβδομάδας', numInput('hours', 40)), field('Παιδιά', sel('children', Object.fromEntries([...Array(11).keys()].map((x) => [x, x])), 0)),
+      field('Έτη υπηρεσίας', numInput('years', 5))),
+    inputsBox,
+    h('label', { class: 'pick' }, bonusOn, h('span', null, '+ Bonus')), bonusBox,
+    h('label', { class: 'pick' }, retroOn, h('span', null, '+ Αναδρομικά (νέος και παλιός μισθός)')), retroBox,
+    h('button', { type: 'submit', class: 'primary' }, 'Υπολογισμός'));
+  showInputs();
+  const amt = (v) => { const r = String(v || '').trim(); return r.includes(',') ? r.replace(/\./g, '').replace(',', '.') : r; };
+  f.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const from = f.querySelector('input[name=from]:checked').value;
+    const inputs = [...f.querySelectorAll('[data-in]')].filter((e) => e.value.trim()).map((e) => e.dataset.in + '=' + amt(e.value))
+      .concat([...f.querySelectorAll('[data-c]')].filter((e) => e.value.trim()).map((e) => 'C.' + e.dataset.c + '=' + amt(e.value)));
+    const q = { type: typeSel.value, year: f.year.value, month: f.month.value, from, amount: amt(f.amount.value),
+      salary: amt(f.salary.value), hours: amt(f.hours.value), children: f.children.value, years: amt(f.years.value), inputs: inputs.join(';') };
+    if (bonusOn.checked) q.bonus = amt(f.bonus.value);
+    if (retroOn.checked) Object.assign(q, { retro_new: amt(f.retro_new.value), retro_old: amt(f.retro_old.value),
+      retro_months: amt(f.retro_months.value), retro_gifts: amt(f.retro_gifts.value) });
+    for (const k of Object.keys(q)) if (q[k] === '' || q[k] == null) delete q[k];
+    try {
+      showSim(out, await py('simulate?' + new URLSearchParams(q)));
+    } catch (e) { toast(e.message, true); }
+  });
+  return h('div', null, h('div', { class: 'card' }, h('h2', null, 'Υπολογιστής ανά τύπο μισθοδοσίας'),
+    h('p', { class: 'muted' }, 'Τα ποσά ενός τύπου (τακτική, δώρα, επίδομα αδείας, bonus, αποζημιώσεις, αναδρομικά…) με τις φόρμουλές του, '
+      + 'από τα μικτά ή από τα καθαρά. Τίποτα δεν σώζεται.'),
+    h('div', { class: 'calc-grid sim-grid' }, f, out)));
+}
+
+function showSim(out, r) {
+  const parts = r.parts;
+  const codes = [];
+  const descr = {};
+  for (const p of parts) for (const i of p.payslip) {
+    if (!(i.item_code in descr)) { codes.push(i.item_code); descr[i.item_code] = i; }
+  }
+  // the order of a payslip: earnings, gross, deductions, contributions, taxable, net and cost, the rest
+  const rank = (c) => { const k = descr[c].kind;
+    return k === 'E' ? 0 : c === 200 || c === 210 ? 1 : k === 'D' ? 2 : k === 'C' ? 3 : c === 350 ? 4
+      : c === 910 || parts.some((p) => p.net_item === c) ? 5 : 6; };
+  codes.sort((a, b) => rank(a) - rank(b) || a - b);
+  const amountOf = (p, c) => (p.payslip.find((i) => i.item_code === c) || {}).amount;
+  const nets = parts.map((p) => amountOf(p, p.net_item) || 0);
+  const all = h('input', { type: 'checkbox' });
+  const many = parts.length > 1;
+  const sum = (c) => parts.reduce((a, p) => a + (amountOf(p, c) || 0), 0);
+  const body = h('tbody');
+  const fill = () => body.replaceChildren(...codes.filter((c) => all.checked || SIM_KEY.includes(c) || parts.some((p) => c === p.net_item)
+      || parts.some((p) => Number(amountOf(p, c) || 0) !== 0 && descr[c].kind !== 'I'))
+    .map((c) => h('tr', { class: SIM_KEY.includes(c) || parts.some((p) => c === p.net_item) ? 'key' : null },
+      td(c + ' ' + descr[c].descr), td(KIND[descr[c].kind] || descr[c].kind, 'muted'),
+      parts.map((p) => tdn(amountOf(p, c) == null ? '' : money(amountOf(p, c)))), many ? tdn(money(sum(c))) : null)));
+  all.addEventListener('change', fill);
+  fill();
+  const chip = (k, v) => h('div', { class: 'sim-chip' }, h('span', null, k), h('b', null, money(v) + ' €'));
+  const net = nets.reduce((a, b) => a + b, 0);
+  const notes = [];
+  if (r.from === 'net' && !r.by_amount) notes.push('Ο μικτός μισθός που δίνει τα καθαρά (τύπος ' + r.regular_type + '): ' + money(r.salary) + ' €.');
+  for (const p of parts) {
+    if (p.key === 'bonus' || (p.key === 'main' && r.by_amount)) notes.push(p.title + ': μικτό ' + money(amountOf(p, 200)) + ' € (' + p.type_descr + ').');
+    if (p.key === 'retro') {
+      notes.push('Αναδρομικά: μικτός μισθός νέος ' + money(p.new_salary) + ' €, παλιός ' + money(p.old_salary) + ' € (διαφορά '
+        + money(p.new_salary - p.old_salary) + ' € × ' + num(amountOf(p, 705)) + ' μισθοί). Φόρος παρακράτησης του τύπου· ο τελικός στο έτος που αφορούν.');
+    }
+    if ((amountOf(p, p.net_item) || 0) < 0) notes.push(p.title + ': αρνητικό καθαρό, αναδρομικές κρατήσεις (ο εργαζόμενος επιστρέφει '
+      + money(-amountOf(p, p.net_item)) + ' €· οι εισφορές και ο φόρος του γυρίζουν πίσω). Σε μισθοδοσία ένα αρνητικό καθαρό δεν πληρώνεται.');
+  }
+  out.replaceChildren(h('h3', null, 'Αποτέλεσμα ' + String(r.month).padStart(2, '0') + '/' + r.year),
+    h('div', { class: 'sim-chips' }, chip('Μικτά', sum(200)), chip('Κρατήσεις', sum(310) + sum(400)), chip('Καθαρά', net), chip('Κόστος εργοδότη', sum(910))),
+    h('div', { class: 'table-wrap' }, h('table', { class: 'sim-out' },
+      h('thead', null, h('tr', null, h('th', null, 'Στοιχείο'), h('th', null, 'Είδος'), parts.map((p) => h('th', { class: 'num' }, p.title)),
+        many ? h('th', { class: 'num' }, 'Σύνολο') : null)),
+      body,
+      h('tfoot', null, h('tr', { class: 'tot' }, td('Καθαρά πληρωτέα'), td(''), nets.map((n) => tdn(money(n))), many ? tdn(money(net)) : null)))),
+    h('label', { class: 'pick' }, all, h('span', null, 'Όλα τα στοιχεία (και τα μηδενικά, τα πληροφοριακά)')),
+    ...notes.map((n) => h('p', { class: 'muted' }, n)),
+    h('p', { class: 'muted' }, 'Με τις φόρμουλες και τις παραμέτρους του έτους (Μοντέλα και φόρμουλες). Ενδεικτικό.'));
+}
+
 async function check() {
   const rows = await py('check');
   return h('div', { class: 'card' }, h('h2', null, 'Έλεγχος μισθοδοσίας'),

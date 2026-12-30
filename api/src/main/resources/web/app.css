@@ -121,6 +121,22 @@ label.pick input { width: auto; margin: 0; }
 table.calc-out { width: 100%; border-collapse: collapse; }
 table.calc-out td { padding: 12px 6px; border-bottom: 1px solid var(--line); }
 table.calc-out tr.tot td { font-weight: 700; font-size: 1.1em; }
+/* the calculator by a type: its payslip, a column of each part (the type, the bonus, the back pay) */
+.calc-grid.sim-grid { grid-template-columns: minmax(0, 360px) minmax(0, 1fr); }
+@media (max-width: 800px) { .calc-grid.sim-grid { grid-template-columns: minmax(0, 1fr); } }
+.sim-inputs details { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; display: grid; gap: 8px; }
+.sim-inputs details[open] > label { margin-top: 8px; display: block; }
+.sim-inputs summary { cursor: pointer; color: var(--accent); }
+.row2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.sim-inputs { display: grid; gap: 8px; } .sim-inputs h4 { margin: 6px 0 0; }
+.sim-sub { display: grid; gap: 8px; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--bg); border-radius: 6px; }
+.sim-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.sim-chip { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 2px; }
+.sim-chip span { color: var(--muted); font-size: 13px; } .sim-chip b { font-size: 1.15em; }
+table.sim-out { width: 100%; border-collapse: collapse; }
+table.sim-out td, table.sim-out th { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+table.sim-out tr.key td { font-weight: 600; }
+table.sim-out tr.tot td { font-weight: 700; font-size: 1.1em; }
 
 /* the general ledger (/ledger/): the chart by its levels, the periods of a year, the lines of an entry */
 a.button { display: inline-block; font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 6px; padding: 7px 12px; text-decoration: none; }
