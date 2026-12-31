@@ -12,8 +12,13 @@
 --   10 extra        έκτακτες παροχές (135): by the scale on the income of the year -- its taxable on the regular one
 --                   of the year (the taxable of the salary x PAYS_YEAR), the tax of both less that of the regular
 --                   alone (as the payslips of the payroll offices)
---   4, 5, 6, 8      gifts, leave allowance, leave not taken: on the income of the year as the regular one (its
---                   taxable x PAYS_YEAR, 14: the gifts in it) -- its average rate (FMY_AVG) on their taxable
+--   4, 5, 6         gifts, leave allowance: as a salary of their month -- their taxable x PAYS_YEAR, its tax of the
+--                   year, / PAYS_YEAR (as the payslips of the payroll offices: the Christmas gift 3.645,81 of a
+--                   salary of 3.500, ΕΦΚΑ 487,44, tax 743,71)
+--   8               leave not taken: on the income of the year as the regular one (its taxable x PAYS_YEAR, 14:
+--                   the gifts in it) -- its average rate (FMY_AVG) on their taxable
+-- Each amount to the cent by the rounding of its item (PY_ITEM.ROUNDING, py_core.set_rounding): T cut, the default
+-- (as the payroll offices: 691,9264 -> 691,92), R rounded; also each ROUND of its formulas
 -- The overtime: the hourly wage (salary / 25 x 6 / hours of the week); υπερεργασία (HOURS_UE) + UE_PCT (20%),
 -- overtime (HOURS) + OVT_PCT (40%) up to OVT_LIMIT (150) hours of the year, + OVT_PCT2 (60%) over it
 -- (OVT_HOURS_YEAR: those before). ΕΦΚΑ on 210, the insured earnings: of a full time employee (HOURS_WEEK >=
@@ -343,7 +348,7 @@ select v.t, v.i, v.f from (values
   (4, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (4, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
   (4, 350, q'[[200] - [310]]'),
-  (4, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (4, 400, q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
   (4, 900, q'[[200] - [310] - [400]]'),
   (4, 910, q'[[200] + [320]]'),
   (5, 150, q'[ROUND(SALARY / 2 * IN('RATIO', 1) * (1 + P('DORA_PROS')), 2)]'),
@@ -352,7 +357,7 @@ select v.t, v.i, v.f from (values
   (5, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (5, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
   (5, 350, q'[[200] - [310]]'),
-  (5, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (5, 400, q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
   (5, 900, q'[[200] - [310] - [400]]'),
   (5, 910, q'[[200] + [320]]'),
   (6, 610, q'[ROUND(GREATEST(BAND('LEAVE_DAYS', SERVICE_CY, C('DAYS_WEEK', 5)) * CASE WHEN SERVICE_CY < 3 THEN CY_MONTHS / 12 ELSE 1 END, BAND('LEAVE_SEN', SERVICE_YEARS, C('DAYS_WEEK', 5)), BAND('LEAVE_TOTAL', SERVICE_YEARS + C('PRIOR_YEARS', 0), C('DAYS_WEEK', 5))), 1)]'),
@@ -362,7 +367,7 @@ select v.t, v.i, v.f from (values
   (6, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (6, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
   (6, 350, q'[[200] - [310]]'),
-  (6, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (6, 400, q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
   (6, 900, q'[[200] - [310] - [400]]'),
   (6, 910, q'[[200] + [320]]'),
   (7, 501, q'[ROUND((SALARY + IN('SEV_EXTRA')) * P('PAYS_YEAR') / 12, 2)]'),
@@ -431,22 +436,26 @@ begin
   (6, 310, q'[ROUND(LEAST([200], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]', q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (6, 320, q'[ROUND(LEAST([200], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]', q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
   (2, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND([350] * P('SEP_TAX'), 2)]'),
-  (4, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
-  (5, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
-  (6, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (4, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+  (5, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+  (6, 400, q'[ROUND([350] * FMY_AVG(SALARY * (1 - P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
   (6, 160, q'[ROUND(SALARY / 2 * IN('RATIO', 1), 2)]', q'[ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [610] * 6 / C('DAYS_WEEK', 5)) * IN('RATIO', 1), 2)]'),
   (1, 615, q'[[610] - [611]]', q'[[610] - ([611] - [613])]'),
   (1, 900, q'[[200] - [310] - [400]]', q'[[200] - [310] - [400] - [260]]'),
   (3, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND([350] * P('BONUS_TAX'), 2)]'),
-  (4, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
-  (5, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
-  (6, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (4, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+  (5, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+  (6, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
   (8, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
   (1, 200, q'[[100] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 200, q'[[100]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 200, q'[[100] + [110] + [120] + [125]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
   (1, 200, q'[[100] + [110] + [120] + [125] + [180] + [185]]', q'[[100] + [110] + [120] + [125] + [180] + [185] + [189] + [190] + [195]]'),
-  (2, 110, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * P('OVT_RATE') * IN('HOURS'), 2)]', q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * (IN('HOURS_UE') * (1 + P('UE_PCT')) + LEAST(IN('HOURS'), GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT')) + GREATEST(0, IN('HOURS') - GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT2'))), 2)]')
+  (2, 110, q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * P('OVT_RATE') * IN('HOURS'), 2)]', q'[ROUND(SALARY / 25 / (HOURS_WEEK / 6) * (IN('HOURS_UE') * (1 + P('UE_PCT')) + LEAST(IN('HOURS'), GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT')) + GREATEST(0, IN('HOURS') - GREATEST(0, P('OVT_LIMIT') - OVT_HOURS_YEAR)) * (1 + P('OVT_PCT2'))), 2)]'),
+  -- (the gifts, the leave allowance: as a salary of their month, as the payslips of the payroll offices)
+  (4, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+  (5, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]'),
+  (6, 400, q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)]')
             ) v (t, i, old_f, new_f)) loop
     update py_type_item set formula = u.new_f where type_code = u.t and item_code = u.i and formula = u.old_f;
   end loop;

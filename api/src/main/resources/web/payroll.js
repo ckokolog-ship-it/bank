@@ -994,12 +994,27 @@ async function type(code) {
 
 // ---------------------------------------------------------------------------------------------
 // the items (a number, a description, a kind) and the parameters of all the models
+const ROUNDING = { T: 'Αποκοπή', R: 'Στρογγυλοποίηση' };
+// the rounding of an item: a select for a manager, else its name
+function rounding(i) {
+  if (!can('MANAGER')) return ROUNDING[i.rounding] || i.rounding;
+  const s = sel('rounding', ROUNDING, i.rounding || 'T');
+  s.addEventListener('change', async () => {
+    try { await py('items/' + i.code + '/rounding', { rounding: s.value }); toast(i.code + ': ' + ROUNDING[s.value]); }
+    catch (e) { s.value = i.rounding; throw e; }
+    i.rounding = s.value;
+  });
+  return s;
+}
+
 async function items() {
   const rows = await py('items');
   const box = h('div');
   box.append(h('div', { class: 'card' }, h('h2', null, 'Στοιχεία'),
     h('p', { class: 'muted' }, 'Ο κατάλογος των στοιχείων όλων των μοντέλων: αποδοχές (E), κρατήσεις (D), εισφορές εργοδότη (C), πληροφοριακά (I). Καθαρά = αποδοχές − κρατήσεις.'),
-    table(['#Κωδ.', 'Περιγραφή', 'Είδος'], rows.map((i) => h('tr', null, tdn(i.code), td(i.descr), td(KIND[i.kind] || i.kind))))));
+    h('p', { class: 'muted' }, 'Στρογγυλοποίηση: πώς πάει στο λεπτό το ποσό του στοιχείου και κάθε ROUND των φορμουλών του. Αποκοπή (προεπιλογή, όπως τα λογιστήρια): 691,9264 → 691,92. Στρογγυλοποίηση: 691,9264 → 691,93.'),
+    table(['#Κωδ.', 'Περιγραφή', 'Είδος', 'Στρογγυλοποίηση'], rows.map((i) => h('tr', null, tdn(i.code), td(i.descr), td(KIND[i.kind] || i.kind),
+      h('td', null, rounding(i)))))));
   if (can('MANAGER')) {
     box.append(h('div', { class: 'card' }, h('h3', null, 'Νέο στοιχείο'), form([
       field('Κωδικός', numInput('code', null, { required: true })),

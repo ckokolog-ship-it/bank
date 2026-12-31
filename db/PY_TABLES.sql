@@ -93,8 +93,10 @@ create table if not exists py_scale (
 create table if not exists py_item (
   code        number(4)     constraint py_item_pk primary key,
   descr       varchar2(60 char) not null,
-  kind        varchar2(1)   not null constraint py_item_kind_ck check (kind in ('E', 'D', 'C', 'I'))
+  kind        varchar2(1)   not null constraint py_item_kind_ck check (kind in ('E', 'D', 'C', 'I')),
   -- E earning, D deduction of the employee, C contribution of the employer, I for information (gross, net ...)
+  rounding    varchar2(1)   default 'T' not null constraint py_item_rounding_ck check (rounding in ('T', 'R'))
+  -- its amount, and each ROUND of its formulas, to the cent: T cut (TRUNC, as the payroll offices), R rounded
 );
 
 create table if not exists py_type (
@@ -223,6 +225,7 @@ begin
   -- (the formulas of a type from a day on: its key with the day; an item out from a day: no formula)
   add_col('py_type_item', 'valid_from', 'date default date ''2000-01-01'' not null');
   add_col('py_result', 'seq', 'number(4)');
+  add_col('py_item', 'rounding', q'[varchar2(1) default 'T' not null constraint py_item_rounding_ck check (rounding in ('T', 'R'))]');
   -- (the hours another system sends, once each: its source, e.g. MM:SHIFT:15 of the mini market)
   add_col('py_time', 'source', 'varchar2(60) constraint py_time_source_uk unique');
   for c in (select count(*) n from user_cons_columns where constraint_name = 'PY_TYPE_ITEM_PK' having count(*) = 2) loop

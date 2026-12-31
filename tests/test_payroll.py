@@ -176,7 +176,10 @@ def test_the_formulas_of_the_base():
     assert by_type[3][400] == "ROUND([350] * P('BONUS_TAX'), 2)"
     # (the έκτακτες παροχές: by the scale on the income of the year, as the payslips of the payroll offices)
     assert by_type[10][135] == "IN('AMOUNT')" and by_type[10][400] == "ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)"
-    for t in (4, 5, 6, 8):
+    # (the gifts, the leave allowance: as a salary of their month)
+    for t in (4, 5, 6):
+        assert by_type[t][400] == by_type[1][400]
+    for t in (8,):
         assert by_type[t][400] == ("ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG'))"
                                    " * P('PAYS_YEAR')), 2)")
     # exempt from ΕΦΚΑ: the increases, of a full time employee
@@ -381,6 +384,7 @@ def to_sql(formula):
     f = re.sub(r"(^|[^A-Z0-9_])SCALE\('([A-Z][A-Z0-9_]{0,29})'\s*,", r"\1py_core.scale_of(:MODEL, :YEAR, '_\2',", f)
     f = re.sub(r"(^|[^A-Z0-9_])BAND\('([A-Z][A-Z0-9_]{0,29})'\s*,", r"\1py_core.band_of(:MODEL, :YEAR, '_\2',", f)
     f = re.sub(r'\[([0-9]{1,4})\]', r':I_\1', f)
+    f = re.sub(r'(^|[^A-Z0-9_:.])ROUND\(', r'\1py_core.rnd(:RMODE, ', f)
     f = re.sub(r'(^|[^A-Z0-9_:])FMY_AVG\(', r'\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ', f)
     f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
     for _ in range(2):
@@ -452,7 +456,7 @@ def test_the_scales_of_a_model():
     """SCALE('X', x[, key]) and BAND('X', x[, key]): a scale of the model, of the year, by a key (the last one up to
     it); the scale of the tax of 2026 as a scale of a model gives what FMY gives before its reduction"""
     assert to_sql("ROUND(SCALE('FMY', [350] * 14, CHILDREN) / 14, 2)") == \
-        "ROUND(py_core.scale_of(:MODEL, :YEAR, '_FMY', :I_350 * 14, :CHILDREN) / 14, 2)"
+        "py_core.rnd(:RMODE, py_core.scale_of(:MODEL, :YEAR, '_FMY', :I_350 * 14, :CHILDREN) / 14, 2)"
     assert to_sql("[200] * BAND('SOL', [200])") == ":I_200 * py_core.band_of(:MODEL, :YEAR, '_SOL', :I_200)"
     tax = [(0, .09), (10000, .20), (20000, .26), (30000, .34), (40000, .39), (60000, .44)]
     x = (1200 - 160.44) * 14
@@ -921,7 +925,7 @@ def test_db_the_calculator_by_a_type(cur):
         s = cur.execute('select py_core.simulate(:1, :2, :3, :4, :5, :6, :7, :8) from dual', list(a)).fetchone()[0]
         return {int(k): float(v) for k, v in (x.split('=') for x in s.split(';'))}
     r = slip(1, 2026, 12, 1500, 40, 0, 5, None)
-    assert (r[200], r[310], r[400], r[900]) == (1500, 200.55, 134.67, 1164.78)
+    assert (r[200], r[310], r[400], r[900]) == (1500, 200.55, 134.66, 1164.79)
     assert r[900] == round(r[200] - r[310] - r[400], 2)
     # backwards: the gross of a net, the net of that gross
     g = float(cur.execute("select py_core.solve(1, 2026, 12, 0, 40, 0, 5, null, 'SALARY', 1100) from dual").fetchone()[0])
@@ -930,9 +934,9 @@ def test_db_the_calculator_by_a_type(cur):
     assert slip(3, 2026, 12, 0, 40, 0, 5, 'AMOUNT=%s' % b)[900] == 500
     # back pay, and less than before: back deductions (all negative)
     r = slip(9, 2026, 12, 1300, 40, 0, 5, 'RETRO_OLD=1200;RETRO_MONTHS=6;RETRO_GIFTS=0.5')
-    assert (r[710], r[310], r[400], r[900]) == (650, 86.91, 112.62, 450.47)
+    assert (r[710], r[310], r[400], r[900]) == (650, 86.9, 112.62, 450.48)
     r = slip(9, 2026, 12, 1400, 40, 0, 5, 'RETRO_OLD=1500;RETRO_MONTHS=3')
-    assert (r[710], r[310], r[400], r[900]) == (-300, -40.11, -51.98, -207.91)
+    assert (r[710], r[310], r[400], r[900]) == (-300, -40.11, -51.97, -207.92)
     for bad in ('X', 'AMOUNT=abc', 'A B=1'):
         with pytest.raises(oracledb.DatabaseError) as e:
             slip(1, 2026, 12, 1500, 40, 0, 5, bad)
@@ -986,9 +990,57 @@ def test_db_the_extra_benefits_by_the_scale_on_the_income_of_the_year(cur):
         s = cur.execute('select py_core.simulate(:1, :2, :3, :4, :5, :6, :7, :8) from dual', list(a)).fetchone()[0]
         return {int(k): float(v) for k, v in (x.split('=') for x in s.split(';'))}
     r, b = slip(1, 2026, 12, 3500, 40, 0, 5, None), slip(10, 2026, 12, 3500, 40, 0, 5, 'AMOUNT=1173.90')
-    assert b[135] == 1173.90 and slip(3, 2026, 12, 3500, 40, 0, 5, 'AMOUNT=1173.90')[400] == round((1173.90 - b[310]) * 0.25, 2)
+    assert b[135] == 1173.90 and slip(3, 2026, 12, 3500, 40, 0, 5, 'AMOUNT=1173.90')[400] == 254.23  # 25% of 1.016,95, cut
     assert round(r[310] + b[310], 2) == 624.90
-    assert round(r[400] + b[400], 2) in (1108.87, 1108.88)
+    assert r[400] == 691.92 and round(r[400] + b[400], 2) == 1108.87
     year = (3500 - 467.95) * 14
     tax = lambda x: float(cur.callfunc('py_core.fmy_annual', float, [x, 2026, 0]))
     assert b[400] == round(tax(year + b[350]) - tax(year), 2)
+
+
+def test_db_the_gift_as_a_salary_of_its_month(cur):
+    """the Christmas gift (type 4, 400): as a salary of its month, its taxable x 14, the tax of the year, / 14, cut to
+    the cent -- as a payslip of a payroll office: a salary of 3.500, the gift 3.645,81, ΕΦΚΑ 487,44, tax 743,71"""
+    s = cur.execute('select py_core.simulate(4, 2026, 12, 3500, 40, 0, 5, null) from dual').fetchone()[0]
+    g = {int(k): float(v) for k, v in (x.split('=') for x in s.split(';'))}
+    assert (g[200], g[310], g[400]) == (3645.81, 487.44, 743.71)
+    assert round(g[200] - g[310] - g[400], 2) == g[900] == 2414.66
+
+
+def test_the_rounding_of_each_item():
+    """PY_ITEM.ROUNDING: T cut (the default, as the payroll offices), R rounded -- each amount to the cent, and each
+    ROUND of its formulas (to_sql: py_core.rnd(:RMODE, ...)); py_core.set_rounding; the API and the page of the items"""
+    t = read('PY_TABLES.sql')
+    assert "rounding    varchar2(1)   default 'T' not null constraint py_item_rounding_ck check (rounding in ('T', 'R'))" in t
+    assert "add_col('py_item', 'rounding'," in t
+    c = read('PY_CORE.sql')
+    for f in ('function rnd(p_mode number, p_x number, p_d number default 0) return number deterministic',
+              'procedure set_rounding(p_item_code number, p_rounding varchar2)'):
+        assert c.count(f) == 2, f
+    assert "f := regexp_replace(f, '(^|[^A-Z0-9_:.])ROUND\\(', '\\1py_core.rnd(:RMODE, ');" in c
+    assert c.count("v(':RMODE') := fs(j).rmode;") == 2 and c.count('rnd(fs(j).rmode, nvl(eval(sq, v), 0), 2)') == 2
+    assert to_sql("ROUND([350] * 0.25, 2)") == 'py_core.rnd(:RMODE, :I_350 * 0.25, 2)'
+    src = os.path.join(HERE, '..', 'api', 'src', 'main', 'java', 'bk', 'api')
+    java = open(os.path.join(src, 'Payroll.java'), encoding='utf-8').read()
+    assert 'py_core.set_rounding(?, ?)' in java
+    js = open(os.path.join(src, '..', '..', '..', 'resources', 'web', 'payroll.js'), encoding='utf-8').read()
+    assert "'Αποκοπή'" in js and "'Στρογγυλοποίηση'" in js
+
+
+def test_db_the_rounding_of_an_item(cur):
+    """the tax of 1.500: 134,6614... cut 134,66 (T, the default), rounded 134,67 (R); all rolled back"""
+    sim = lambda: float(dict(x.split('=') for x in cur.execute(
+        'select py_core.simulate(1, 2026, 12, 1500, 40, 0, 5, null) from dual').fetchone()[0].split(';'))['400'])
+    try:
+        assert cur.execute('select rounding from py_item where code = 400').fetchone()[0] == 'T'
+        assert sim() == 134.66
+        cur.callproc('py_core.set_rounding', [400, 'R'])
+        assert sim() == 134.67
+        assert float(cur.execute('select py_core.rnd(0, 2.999, 2) + py_core.rnd(1, 2.999, 2) from dual').fetchone()[0]) == 5.99
+        try:
+            cur.callproc('py_core.set_rounding', [400, 'X'])
+            assert False
+        except Exception as e:
+            assert 'PY-364' in str(e) or '-20364' in str(e), e
+    finally:
+        cur.connection.rollback()

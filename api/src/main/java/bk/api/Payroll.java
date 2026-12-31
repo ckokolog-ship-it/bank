@@ -32,7 +32,8 @@ import java.util.Map;
  *   GET  /api/payroll/models/{code}/scales?name=&year=   its scales (SCALE, BAND of the formulas)
  *   POST /api/payroll/models/{code}/scales {name, year, key, band_from, rate, descr}   a band (no rate: taken away)
  *                                                 (M)
- *   GET  /api/payroll/items                       the items (code, description, kind E D C I)
+ *   GET  /api/payroll/items                       the items (code, description, kind E D C I, rounding T cut R rounded)
+ *   POST /api/payroll/items/{code}/rounding {rounding: T|R}   the rounding of an item, to the cent (M)
  *   POST /api/payroll/items {code, descr, kind}   a new one (M)
  *   GET  /api/payroll/types?model=                the types of payroll, each with its items and their formulas
  *   POST /api/payroll/types {code, descr, model, net_item}   a new one of a model (M)
@@ -94,13 +95,18 @@ final class Payroll {
             }
             case "items" -> {
                 if (get && p.length == 2) {
-                    return Db.rows(c, "select code, descr, kind from py_item order by code");
+                    return Db.rows(c, "select code, descr, kind, rounding from py_item order by code");
                 }
                 if (!get && p.length == 2) {
                     need(u);
                     Db.exec(c, "begin py_core.new_item(?, ?, ?); end;", Http.decimal(in, "code", null),
                             Http.text(in, "descr", true), Http.text(in, "kind", true));
-                    return Db.rows(c, "select code, descr, kind from py_item order by code");
+                    return Db.rows(c, "select code, descr, kind, rounding from py_item order by code");
+                }
+                if (!get && p.length == 4 && "rounding".equals(p[3])) {
+                    need(u);
+                    Db.exec(c, "begin py_core.set_rounding(?, ?); end;", Http.id(p[2]), Http.text(in, "rounding", true));
+                    return Db.rows(c, "select code, descr, kind, rounding from py_item order by code");
                 }
             }
             case "types" -> {
@@ -327,7 +333,7 @@ final class Payroll {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("format", FORMAT);
         r.put("model", model);
-        r.put("items", Db.rows(c, "select code, descr, kind from py_item i where exists (select 1 from py_type_item ti "
+        r.put("items", Db.rows(c, "select code, descr, kind, rounding from py_item i where exists (select 1 from py_type_item ti "
                 + "join py_type t on t.code = ti.type_code where t.model_code = ? and ti.item_code = i.code) "
                 + "or exists (select 1 from py_type t where t.model_code = ? and t.net_item = i.code) order by code",
                 m, m));
@@ -384,6 +390,10 @@ final class Payroll {
             } else if (!String.valueOf(old.get("kind")).equals(Http.text(i, "kind", true))) {
                 throw new Http.Fail(409, "item_kind", "Το στοιχείο " + i.get("code") + " υπάρχει εδώ με άλλο είδος ("
                         + old.get("kind") + ")");
+            }
+            // (its rounding, of an export that has it)
+            if (i.get("rounding") != null) {
+                Db.exec(c, "begin py_core.set_rounding(?, ?); end;", Http.decimal(i, "code", null), Http.text(i, "rounding", true));
             }
         }
         for (Map<String, Object> x : list(in, "params")) {
