@@ -132,11 +132,15 @@ create or replace package py_core as
   function time_hours(p_employee_id number, p_from date, p_to date, p_kind varchar2 default 'W') return number;
   -- (the formula as SQL: its bind variables, for the tests of the formulas)
   function to_sql(p_formula varchar2) return varchar2;
+  -- ROUND of the formulas (to_sql: py_core.rnd(:RMODE, ...)), by the rounding of the item: 1 rounded, else cut
+  function rnd(p_mode number, p_x number, p_d number default 0) return number deterministic;
+  -- the rounding of an item: T cut (TRUNC), R rounded (ROUND)
+  procedure set_rounding(p_item_code number, p_rounding varchar2);
 end py_core;
 /
 create or replace package body py_core as
   type t_num is table of number index by varchar2(40);
-  type t_formula is record (item_code number, formula varchar2(4000 char));
+  type t_formula is record (item_code number, formula varchar2(4000 char), rmode number);
   type t_formulas is table of t_formula index by pls_integer;
   -- (check_type tries each formula with 1s: a value missing of a table then 0, not an error)
   g_try boolean := false;
@@ -391,6 +395,7 @@ create or replace package body py_core as
     f := regexp_replace(f, q'[(^|[^A-Z0-9_])BAND\('([A-Z][A-Z0-9_]{0,29})'\s*,]',
                         '\1py_core.band_of(:MODEL, :YEAR, ''_\2'',');
     f := regexp_replace(f, '\[([0-9]{1,4})\]', ':I_\1');
+    f := regexp_replace(f, '(^|[^A-Z0-9_:.])ROUND\(', '\1py_core.rnd(:RMODE, ');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY_AVG\(', '\1py_core.fmy_avg_of(:YEAR, :CHILDREN, ');
     f := regexp_replace(f, '(^|[^A-Z0-9_:])FMY\(', '\1py_core.fmy_of(:YEAR, :CHILDREN, ');
     for w in 1 .. 2 loop
@@ -400,6 +405,22 @@ create or replace package body py_core as
                              || '([^A-Z0-9_]|$)', '\1:\2\3');
     end loop;
     return f;
+  end;
+
+  function rnd(p_mode number, p_x number, p_d number default 0) return number deterministic is
+  begin
+    return case when p_mode = 1 then round(p_x, nvl(p_d, 0)) else trunc(p_x, nvl(p_d, 0)) end;
+  end;
+
+  procedure set_rounding(p_item_code number, p_rounding varchar2) is
+  begin
+    if upper(p_rounding) not in ('T', 'R') or p_rounding is null then
+      fail(64, 'Στρογγυλοποίηση: T (αποκοπή) ή R (στρογγυλοποίηση)');
+    end if;
+    update py_item set rounding = upper(p_rounding) where code = p_item_code;
+    if sql%rowcount = 0 then
+      fail(17, 'Δεν υπάρχει το στοιχείο ' || p_item_code);
+    end if;
   end;
 
   -- the binds of a formula as SQL: each name once
@@ -527,6 +548,7 @@ create or replace package body py_core as
           if ok then
             r(r.count + 1).item_code := k;
             r(r.count).formula := f(k);
+            select case max(rounding) when 'R' then 1 else 0 end into r(r.count).rmode from py_item where code = k;
             done(to_char(k)) := r.count;
             moved := true;
           end if;
@@ -1106,7 +1128,8 @@ create or replace package body py_core as
           end if;
         end loop;
         begin
-          a := round(nvl(eval(sq, v), 0), 2);
+          v(':RMODE') := fs(j).rmode;
+          a := rnd(fs(j).rmode, nvl(eval(sq, v), 0), 2);
         exception
           when others then
             fail(23, 'Μισθοδοσία ' || p_run_id || ', εργαζόμενος ' || e.employee_id || ', στοιχείο ' || fs(j).item_code
@@ -1246,7 +1269,8 @@ create or replace package body py_core as
         end if;
       end loop;
       begin
-        v(':I_' || fs(j).item_code) := round(nvl(eval(sq, v), 0), 2);
+        v(':RMODE') := fs(j).rmode;
+        v(':I_' || fs(j).item_code) := rnd(fs(j).rmode, nvl(eval(sq, v), 0), 2);
       exception
         when others then
           fail(23, 'Τύπος ' || p_type_code || ', στοιχείο ' || fs(j).item_code || ': ' || sqlerrm);
