@@ -67,7 +67,7 @@ import java.util.Map;
  *   GET  /api/payroll/check                       the rows of PY_CHECK (none: all is right)
  *   GET  /api/payroll/calc?year=&amount=&from=gross|net&periods=14&children=0&age=&rate=&model=1
  *   GET  /api/payroll/simulate?type=&year=&month=&from=gross|net&amount=&hours=40&children=0&years=0&inputs=
- *        &bonus=&retro_new=&retro_old=&retro_months=&retro_gifts=
+ *        &bonus=&extra=&retro_new=&retro_old=&retro_months=&retro_gifts=
  *                                                 the calculator by a type: its payslip with its own formulas, of
  *        an employee that is not (nothing saved): the amount its salary (of a type of a bonus, IN('AMOUNT'): that),
  *        gross or net (net: the salary that gives it in the regular type of its model); with a bonus, its payslip
@@ -801,17 +801,22 @@ final class Payroll {
             parts.add(part("main", (String) t.get("descr"), type, (String) t.get("descr"), salary, mi,
                     sim(c, type, year, month, salary, hours, children, years, mi), netItem));
         }
-        // the bonus: by the bonus type of the model (gross, or the gross of its net)
-        BigDecimal bonus = amount(q, "bonus", false);
-        if (bonus != null && bonus.signum() > 0) {
-            Long bt = typeWith(c, model, 130);
+        // the bonus (25%), the έκτακτες παροχές (by the scale on the year): by their type of the model (gross, or the
+        // gross of their net)
+        for (Object[] x : new Object[][]{{"bonus", "Bonus", 130}, {"extra", "Έκτακτες παροχές", 135}}) {
+            BigDecimal bonus = amount(q, (String) x[0], false);
+            if (bonus == null || bonus.signum() <= 0) {
+                continue;
+            }
+            Long bt = typeWith(c, model, (Integer) x[2]);
             if (bt == null) {
-                throw new Http.Fail(400, "bad_request", "Το μοντέλο " + model + " δεν έχει τύπο bonus (στοιχείο 130)");
+                throw new Http.Fail(400, "bad_request", "Το μοντέλο " + model + " δεν έχει τύπο " + x[1] + " (στοιχείο "
+                        + x[2] + ")");
             }
             Map<String, Object> b = Db.row(c, "select descr, net_item from py_type where code = ?", bt);
             BigDecimal a = fromNet ? solve(c, bt, year, month, salary, hours, children, years, null, "AMOUNT", bonus) : bonus;
             String bi = "AMOUNT=" + a.toPlainString();
-            parts.add(part("bonus", "Bonus", bt, (String) b.get("descr"), salary, bi,
+            parts.add(part((String) x[0], (String) x[1], bt, (String) b.get("descr"), salary, bi,
                     sim(c, bt, year, month, salary, hours, children, years, bi), ((Number) b.get("net_item")).longValue()));
         }
         // the back pay: the new and the old salary (gross, or the gross of each net), its months and the salaries

@@ -135,6 +135,8 @@ table.calc-out tr.tot td { font-weight: 700; font-size: 1.1em; }
 .sim-chip span { color: var(--muted); font-size: 13px; } .sim-chip b { font-size: 1.15em; }
 table.sim-out { width: 100%; border-collapse: collapse; }
 table.sim-out td, table.sim-out th { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+table.sim-out td.num, table.sim-out th.num { white-space: nowrap; }
+table.sim-out td:first-child { min-width: 9em; }
 table.sim-out tr.key td { font-weight: 600; }
 table.sim-out tr.tot td { font-weight: 700; font-size: 1.1em; }
 
