@@ -16,7 +16,7 @@ def read(name):
 
 
 WORDS = ('ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
-         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|FMY_AVG|FMY')
+         '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|OWED_BACK|FMY_AVG|FMY')
 
 
 def allowed(formula):
@@ -53,12 +53,12 @@ def test_the_steps_of_the_check_are_those_of_the_package():
         assert r in body, r
     assert "'(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'" in body
     assert "'|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'\n" \
-           "                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|FMY_AVG|FMY)'" in body
+           "                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|OWED_BACK|FMY_AVG|FMY)'" in body
     assert r"q'[IN_WY\('[A-Z][A-Z0-9_]{0,29}'\)]', ' '" in body
     sq = s[s.rindex('  function to_sql('):]
     sq = sq[:sq.index('\n  end;')]
     assert "|SUNDAY_HOURS'\n                             || '|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS'\n" \
-           "                             || '|SERVICE_CY|CY_MONTHS|MONTH)'" in sq
+           "                             || '|SERVICE_CY|CY_MONTHS|MONTH|OWED_BACK)'" in sq
     assert r"q'[IN_WY\('([A-Z][A-Z0-9_]{0,29})'\)]', ':W_\1'" in sq
     assert "'([^A-Z0-9_]|$)', '\\1 \\3'" in body
     # (no lookahead: Oracle has none)
@@ -144,9 +144,9 @@ def base_formulas():
 
 def test_the_formulas_of_the_base():
     s, by_type = base_formulas()
-    # the regular 34 items (7 of the sickness, 7 of the maternity, 7 of the leave), the overtime 10, the rest 9
+    # the regular 35 items (7 of the sickness, 7 of the maternity, 7 of the leave, the back deductions kept), the overtime 10, the rest 9
     # (the leave allowance 10: its days of leave), the severance pay 12, the leave not taken 12
-    assert [len(by_type[t]) for t in range(1, 10)] == [34, 10, 9, 9, 9, 10, 12, 12, 11]
+    assert [len(by_type[t]) for t in range(1, 10)] == [35, 10, 9, 9, 9, 10, 12, 12, 11]
     kinds = dict((int(c), k) for c, k in re.findall(r"^  \((\d+), '[^']*', '([EDCI])'\)", s, re.M))
     for t, items in by_type.items():
         for f in items.values():
@@ -163,7 +163,9 @@ def test_the_formulas_of_the_base():
         # the net: its earnings less its deductions; the ΕΦΚΑ on the insured earnings (210)
         earn = [i for i in items if kinds[i] == 'E']
         ded = [i for i in items if kinds[i] == 'D']
-        assert sorted(ded) == [310, 400] and items[900] == '[200] - [310] - [400]'
+        # (the regular: also what it owes of back deductions, 260)
+        assert sorted(ded) == ([260, 310, 400] if t == 1 else [310, 400])
+        assert items[900] == ('[200] - [310] - [400] - [260]' if t == 1 else '[200] - [310] - [400]')
         assert sorted(int(r) for r in re.findall(r'\[(\d+)\]', items[200])) == sorted(earn)
         assert len(earn) == (9 if t == 1 else 2 if t in (7, 8) else 1)
         # (the severance pay: no ΕΦΚΑ)
@@ -381,7 +383,7 @@ def to_sql(formula):
     f = re.sub(r'(^|[^A-Z0-9_:])FMY\(', r'\1py_core.fmy_of(:YEAR, :CHILDREN, ', f)
     for _ in range(2):
         f = re.sub(r'(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
-                   r'|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH)([^A-Z0-9_]|$)', r'\1:\2\3', f)
+                   r'|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|OWED_BACK)([^A-Z0-9_]|$)', r'\1:\2\3', f)
     return f
 
 
@@ -907,6 +909,9 @@ def test_the_calculator_by_a_type():
     assert 'GET  /api/payroll/simulate?' in j
     w = open(os.path.join(HERE, '..', 'api', 'src', 'main', 'resources', 'web', 'payroll.js'), encoding='utf-8').read()
     assert "['sim', 'Υπολογιστής ανά τύπο']" in w and 'async function sim()' in w and "py('simulate?'" in w
+    # back deductions: the regular part again with what it keeps (OWED_BACK), what is below 0 not in what is paid
+    assert '"OWED_BACK=" + owed.toPlainString()' in j and 'main.put("owed_back", owed);' in j
+    assert 'a + Math.max(0, b)' in w and "ins.push('OWED_BACK')" in w
 
 
 def test_db_the_calculator_by_a_type(cur):
@@ -930,3 +935,42 @@ def test_db_the_calculator_by_a_type(cur):
         with pytest.raises(oracledb.DatabaseError) as e:
             slip(1, 2026, 12, 1500, 40, 0, 5, bad)
         assert 'PY-362' in str(e.value), bad
+
+
+def test_db_back_deductions_kept_from_the_regular(cur):
+    """back pay less than before: its net below 0, not paid; kept from the regular runs after it (260: OWED_BACK up to
+    their net, the rest the next month), py_check empty for them. All rolled back."""
+    def slip(run, emp):
+        return {int(i): float(a) for i, a in cur.execute(
+            'select item_code, amount from py_result where run_id = :1 and employee_id = :2', [run, emp])}
+    try:
+        acc = cur.execute('select min(id) from bk_account').fetchone()[0]
+        er, emp = cur.var(int), cur.var(int)
+        cur.execute("insert into py_employer (name, account_id) values ('Εργοδότης (lab)', :1) returning id into :2", [acc, er])
+        cur.execute("insert into py_employee (employer_id, name, children, account_id) values (:1, 'Εργαζόμενος (lab)', 0, :2) "
+                    "returning id into :3", [er.getvalue()[0], acc, emp])
+        er, emp = er.getvalue()[0], emp.getvalue()[0]
+        cur.execute("insert into py_contract (employee_id, valid_from, salary) values (:1, date '2099-01-01', 1400)", [emp])
+        # February: back pay of 30 months at 1.400 instead of 1.500 -- owed 2.079,12
+        r9 = cur.callfunc('py_core.new_run', int, [er, 2099, 2, 9])
+        cur.callproc('py_core.set_input', [r9, emp, 'RETRO_OLD', 1500])
+        cur.callproc('py_core.set_input', [r9, emp, 'RETRO_MONTHS', 30])
+        cur.callproc('py_core.calculate', [r9])
+        owed = -slip(r9, emp)[900]
+        assert slip(r9, emp)[710] == -3000 and owed == 2079.12
+        # March: all its net kept; April: the rest
+        nets = []
+        for m in (3, 4, 5):
+            r1 = cur.callfunc('py_core.new_run', int, [er, 2099, m, 1])
+            cur.callproc('py_core.calculate', [r1])
+            s = slip(r1, emp)
+            before = round(s[200] - s[310] - s[400], 2)
+            nets.append((s[260], s[900], before))
+        (k3, n3, b3), (k4, n4, b4), (k5, n5, b5) = nets
+        assert (k3, n3) == (b3, 0)
+        assert k4 == round(owed - k3, 2) and n4 == round(b4 - k4, 2) > 0
+        assert (k5, n5) == (0, b5)
+        assert cur.execute("select count(*) from py_check where what = 'NET' and ref like :1",
+                           ['%/' + str(emp)]).fetchone()[0] == 0
+    finally:
+        cur.connection.rollback()

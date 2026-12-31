@@ -15,7 +15,7 @@ const INPUTS = { HOURS: 'Ώρες υπερωρίας', HOURS_UE: 'Ώρες υπ�
   LEAVE_D: 'Κανονική άδεια: ημέρες που πάρθηκαν',
   LEAVE_END: 'Αποχώρηση: αποζημίωση αδείας (1)', LEAVE_CARRY: 'Αποχώρηση: ημέρες προηγούμενου έτους που οφείλονται',
   LEAVE_ALW_PAID: 'Αποχώρηση: επίδομα αδείας που πληρώθηκε ήδη', MAT_D: 'Άδεια μητρότητας: ημέρες (του 30)', UNPAID_D: 'Ημέρες χωρίς αποδοχές (του 30)',
-  RETRO_OLD: 'Αναδρομικά: μισθός που πληρώθηκε', RETRO_DIFF: 'Αναδρομικά: διαφορά μηνός',
+  RETRO_OLD: 'Αναδρομικά: μισθός που πληρώθηκε', OWED_BACK: 'Οφειλή αναδρομικών κρατήσεων προς συμψηφισμό', RETRO_DIFF: 'Αναδρομικά: διαφορά μηνός',
   RETRO_MONTHS: 'Αναδρομικά: μήνες', RETRO_GIFTS: 'Αναδρομικά: μισθοί δώρων/επιδόματος (π.χ. 0,5)',
   SEV: 'Απόλυση χωρίς προειδοποίηση (1)', SEV_NOTICE: 'Απόλυση με προειδοποίηση (1)',
   SEV_EXTRA: 'Αποζημίωση: άλλες τακτικές αποδοχές μήνα', SEV_OLD_MONTHS: 'Πρόσθετη αποζημίωση: μισθοί',
@@ -633,6 +633,7 @@ async function sim() {
     amountLabel.textContent = byAmount ? 'Ποσό (' + t.descr + ')' : 'Μισθός μήνα';
     salaryBox.classList.toggle('hidden', !byAmount);
     const ins = [...new Set([...text.matchAll(/(^|[^A-Z0-9_])IN\('([A-Z][A-Z0-9_]*)'/g)].map((m) => m[2]))].filter((n) => !(byAmount && n === 'AMOUNT'));
+    if (/(^|[^A-Z0-9_])OWED_BACK([^A-Z0-9_]|$)/.test(text)) ins.push('OWED_BACK');
     const cs = {};
     for (const m of text.matchAll(/(^|[^A-Z0-9_])C\('([A-Z][A-Z0-9_]*)'(\s*,\s*([0-9.]+))?\)/g)) cs[m[2]] = m[4] ?? cs[m[2]] ?? '';
     const n = ins.length + Object.keys(cs).length;
@@ -704,7 +705,8 @@ function showSim(out, r) {
   all.addEventListener('change', fill);
   fill();
   const chip = (k, v) => h('div', { class: 'sim-chip' }, h('span', null, k), h('b', null, money(v) + ' €'));
-  const net = nets.reduce((a, b) => a + b, 0);
+  // (a net below 0 is not paid: the regular keeps it, 260)
+  const net = nets.reduce((a, b) => a + Math.max(0, b), 0);
   const notes = [];
   if (r.from === 'net' && !r.by_amount) notes.push('Ο μικτός μισθός που δίνει τα καθαρά (τύπος ' + r.regular_type + '): ' + money(r.salary) + ' €.');
   for (const p of parts) {
@@ -714,10 +716,13 @@ function showSim(out, r) {
         + money(p.new_salary - p.old_salary) + ' € × ' + num(amountOf(p, 705)) + ' μισθοί). Φόρος παρακράτησης του τύπου· ο τελικός στο έτος που αφορούν.');
     }
     if ((amountOf(p, p.net_item) || 0) < 0) notes.push(p.title + ': αρνητικό καθαρό, αναδρομικές κρατήσεις (ο εργαζόμενος επιστρέφει '
-      + money(-amountOf(p, p.net_item)) + ' €· οι εισφορές και ο φόρος του γυρίζουν πίσω). Σε μισθοδοσία ένα αρνητικό καθαρό δεν πληρώνεται.');
+      + money(-amountOf(p, p.net_item)) + ' €· οι εισφορές και ο φόρος του γυρίζουν πίσω). Δεν πληρώνεται: το κρατά η τακτική μισθοδοσία '
+      + '(260 Συμψηφισμός αναδρομικών) έως τα καθαρά της, το υπόλοιπο τον επόμενο μήνα.');
+    if (p.owed_back != null) notes.push(p.title + ': κρατούνται ' + money(amountOf(p, 260)) + ' € από ' + money(p.owed_back)
+      + ' € αναδρομικών κρατήσεων' + (amountOf(p, 260) < p.owed_back ? ' (μένουν ' + money(p.owed_back - amountOf(p, 260)) + ' € για τον επόμενο μήνα).' : '.'));
   }
   out.replaceChildren(h('h3', null, 'Αποτέλεσμα ' + String(r.month).padStart(2, '0') + '/' + r.year),
-    h('div', { class: 'sim-chips' }, chip('Μικτά', sum(200)), chip('Κρατήσεις', sum(310) + sum(400)), chip('Καθαρά', net), chip('Κόστος εργοδότη', sum(910))),
+    h('div', { class: 'sim-chips' }, chip('Μικτά', sum(200)), chip('Κρατήσεις', sum(310) + sum(400) + sum(260)), chip('Καθαρά', net), chip('Κόστος εργοδότη', sum(910))),
     h('div', { class: 'table-wrap' }, h('table', { class: 'sim-out' },
       h('thead', null, h('tr', null, h('th', null, 'Στοιχείο'), h('th', null, 'Είδος'), parts.map((p) => h('th', { class: 'num' }, p.title)),
         many ? h('th', { class: 'num' }, 'Σύνολο') : null)),
@@ -903,6 +908,7 @@ const HELP = [
   ["SCALE('X', x[, k]), BAND('X', x[, k])", 'κλίμακα του μοντέλου: κατά κλιμάκιο, ή ο συντελεστής του κλιμακίου του x'],
   ['FMY(x), FMY_AVG(x)', 'ο φόρος της κλίμακας σε ετήσιο ποσό, ο μέσος συντελεστής'],
   ['WORKED_HOURS, NIGHT_HOURS, SUNDAY_HOURS, OVT_HOURS_YEAR', 'ώρες του μήνα (PY_TIME), υπερωρίες του έτους πριν'],
+  ['OWED_BACK', 'όσα χρωστά από πριν: αρνητικά καθαρά (αναδρομικές κρατήσεις) μείον όσα κρατήθηκαν (260)'],
   ['+ - * / ( ), ROUND LEAST GREATEST ABS TRUNC NVL, CASE WHEN ... THEN ... ELSE ... END', '']];
 
 async function type(code) {

@@ -717,6 +717,16 @@ final class Payroll {
         return (BigDecimal) r.get("v");
     }
 
+    private static BigDecimal netOf(Map<String, Object> part) {
+        for (Object o : (List<?>) part.get("payslip")) {
+            Map<?, ?> i = (Map<?, ?>) o;
+            if (((Number) i.get("item_code")).longValue() == ((Number) part.get("net_item")).longValue()) {
+                return (BigDecimal) i.get("amount");
+            }
+        }
+        return BigDecimal.ZERO;
+    }
+
     private static String inputs(String base, String more) {
         String b = base == null ? "" : base.trim();
         return b.isEmpty() ? more : more.isEmpty() ? b : b + ";" + more;
@@ -826,6 +836,25 @@ final class Payroll {
             rp.put("old_salary", od);
             rp.put("new_salary", nw);
             parts.add(rp);
+            // less than before: its net below 0 is not paid, the regular keeps it (OWED_BACK, 260) -- the main
+            // part again with it, when its type keeps it
+            BigDecimal net = netOf(rp);
+            Map<String, Object> main = parts.get(0);
+            if (net.signum() < 0 && "main".equals(main.get("key")) && Db.row(c, "select 1 from py_type_item where type_code = ? "
+                    + "and upper(formula) like '%OWED_BACK%'", main.get("type")) != null) {
+                BigDecimal owed = net.negate();
+                String mi = (String) main.get("inputs");
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(^|;)\\s*OWED_BACK\\s*=\\s*([0-9.]+)")
+                        .matcher(mi == null ? "" : mi.toUpperCase());
+                if (m.find()) {
+                    owed = owed.add(new BigDecimal(m.group(2)));
+                }
+                mi = inputs(mi == null ? null : mi.replaceAll("(?i)(^|;)\\s*OWED_BACK\\s*=[^;]*", ""), "OWED_BACK=" + owed.toPlainString());
+                main.put("inputs", mi);
+                main.put("payslip", sim(c, ((Number) main.get("type")).longValue(), year, month, (BigDecimal) main.get("salary"),
+                        hours, children, years, mi));
+                main.put("owed_back", owed);
+            }
         }
         if (parts.isEmpty()) {
             throw new Http.Fail(400, "bad_request", "Δώσε ποσό, bonus ή αναδρομικά");
