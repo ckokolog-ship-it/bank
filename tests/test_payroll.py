@@ -173,7 +173,8 @@ def test_the_formulas_of_the_base():
     # the tax of each type: by the scale (1), 20% apart (overtime), 25% (bonus), the gifts on the income of the year
     assert by_type[1][400] == "ROUND(FMY([350] * P('PAYS_YEAR')) / P('PAYS_YEAR'), 2)"
     assert by_type[2][400] == "ROUND([350] * P('SEP_TAX'), 2)"
-    assert by_type[3][400] == "ROUND([350] * P('BONUS_TAX'), 2)"
+    # (the bonus: by the scale on the income of the year, as the payslips of the payroll offices)
+    assert by_type[3][400] == "ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)"
     for t in (4, 5, 6, 8):
         assert by_type[t][400] == ("ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG'))"
                                    " * P('PAYS_YEAR')), 2)")
@@ -974,3 +975,18 @@ def test_db_back_deductions_kept_from_the_regular(cur):
                            ['%/' + str(emp)]).fetchone()[0] == 0
     finally:
         cur.connection.rollback()
+
+
+def test_db_the_bonus_by_the_scale_on_the_income_of_the_year(cur):
+    """the bonus (type 3, 400): the tax of the year with it less without it, on the regular of the year (salary less its
+    ΕΦΚΑ, x 14) -- as a payslip of a payroll office: 3.500 and a bonus of 1.173,90 in a month, ΕΦΚΑ 624,90, tax
+    1.108,87 there (1.108,88 here: a cent of rounding)"""
+    def slip(*a):
+        s = cur.execute('select py_core.simulate(:1, :2, :3, :4, :5, :6, :7, :8) from dual', list(a)).fetchone()[0]
+        return {int(k): float(v) for k, v in (x.split('=') for x in s.split(';'))}
+    r, b = slip(1, 2026, 12, 3500, 40, 0, 5, None), slip(3, 2026, 12, 3500, 40, 0, 5, 'AMOUNT=1173.90')
+    assert round(r[310] + b[310], 2) == 624.90
+    assert round(r[400] + b[400], 2) in (1108.87, 1108.88)
+    year = (3500 - 467.95) * 14
+    tax = lambda x: float(cur.callfunc('py_core.fmy_annual', float, [x, 2026, 0]))
+    assert b[400] == round(tax(year + b[350]) - tax(year), 2)

@@ -769,7 +769,8 @@ final class Payroll {
         }
         long model = ((Number) t.get("model_code")).longValue();
         Long regular = typeWith(c, model, 100);
-        boolean byAmount = ((Number) t.get("uses_salary")).intValue() == 0 && ((Number) t.get("uses_amount")).intValue() > 0;
+        // (a type of an amount, as the bonus: its amount IN('AMOUNT'), the salary beside it, for its tax)
+        boolean byAmount = ((Number) t.get("uses_amount")).intValue() > 0;
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("year", year);
         r.put("month", month);

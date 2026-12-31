@@ -613,7 +613,7 @@ async function sim() {
   const typeSel = sel('type', Object.fromEntries(types.map((t) => [t.code, t.code + ' · ' + t.descr])), 1);
   const radio = (name, value, text, on) => h('label', { class: 'pick' }, h('input', { type: 'radio', name, value, checked: on }), h('span', null, text));
   const amountLabel = h('span', null, 'Μισθός μήνα');
-  const salaryBox = h('div', { class: 'hidden' }, field('Μισθός μήνα (μικτός, για τα δώρα του τύπου)', numInput('salary', null, { placeholder: '1.200,00' })));
+  const salaryBox = h('div', { class: 'hidden' }, field('Μισθός μήνα (μικτός: ο φόρος του πάνω στο ετήσιο εισόδημα)', numInput('salary', null, { placeholder: '1.200,00' })));
   const inputsBox = h('div', { class: 'sim-inputs' });
   const bonusOn = h('input', { type: 'checkbox', name: 'bonus_on' });
   const bonusBox = h('div', { class: 'hidden sim-sub' }, field('Ποσό bonus', numInput('bonus', null, { placeholder: '500,00' })));
@@ -629,7 +629,7 @@ async function sim() {
   const showInputs = () => {
     const t = types.find((x) => String(x.code) === typeSel.value) || { items: [] };
     const text = t.items.map((i) => i.formula || '').join(' ').toUpperCase();
-    const byAmount = !/SALARY/.test(text) && /IN\('AMOUNT'/.test(text);
+    const byAmount = /IN\('AMOUNT'/.test(text);
     amountLabel.textContent = byAmount ? 'Ποσό (' + t.descr + ')' : 'Μισθός μήνα';
     salaryBox.classList.toggle('hidden', !byAmount);
     const ins = [...new Set([...text.matchAll(/(^|[^A-Z0-9_])IN\('([A-Z][A-Z0-9_]*)'/g)].map((m) => m[2]))].filter((n) => !(byAmount && n === 'AMOUNT'));
