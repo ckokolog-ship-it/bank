@@ -8,9 +8,10 @@
 --                   the increase of its hours of night and of Sundays (PY_TIME: NIGHT_HOURS, SUNDAY_HOURS) and its
 --                   overtime paid with it (inputs HOURS_UE, HOURS: on the scale with the salary)
 --   2 overtime      paid apart: SEP_TAX (20%) of its taxable (its amount less its ΕΦΚΑ)
---   3 bonus         by the scale on the income of the year: its taxable on the regular one of the year (the taxable
---                   of the salary x PAYS_YEAR), the tax of both less that of the regular alone (as the payslips of
---                   the payroll offices; BONUS_TAX, 25% flat, no more in its formula)
+--   3 bonus         BONUS_TAX (25%) of its taxable
+--   10 extra        έκτακτες παροχές (135): by the scale on the income of the year -- its taxable on the regular one
+--                   of the year (the taxable of the salary x PAYS_YEAR), the tax of both less that of the regular
+--                   alone (as the payslips of the payroll offices)
 --   4, 5, 6, 8      gifts, leave allowance, leave not taken: on the income of the year as the regular one (its
 --                   taxable x PAYS_YEAR, 14: the gifts in it) -- its average rate (FMY_AVG) on their taxable
 -- The overtime: the hourly wage (salary / 25 x 6 / hours of the week); υπερεργασία (HOURS_UE) + UE_PCT (20%),
@@ -57,7 +58,7 @@ select v.name, 2026, v.value, v.descr, v.source from (values
   ('EFKA_ERG', 0.1337, 'ΕΦΚΑ εργαζομένου (μισθωτοί ιδιωτικού τομέα)', 'e-ΕΦΚΑ, αναπροσαρμογή εισφορών από 1/1/2026 (e-forologia.gr id=237776; katharosmisthos.gr) -- να επιβεβαιωθεί'),
   ('EFKA_ERGOD', 0.2179, 'ΕΦΚΑ εργοδότη (μισθωτοί ιδιωτικού τομέα)', 'e-ΕΦΚΑ, αναπροσαρμογή εισφορών από 1/1/2026 (e-forologia.gr id=237776; katharosmisthos.gr) -- να επιβεβαιωθεί'),
   ('EFKA_CEIL', 7761.94, 'Ανώτατο όριο ασφαλιστέων αποδοχών μηνός (πλαφόν)', 'e-ΕΦΚΑ, αναπροσαρμογή εισφορών από 1/1/2026 (e-forologia.gr id=237776; katharosmisthos.gr) -- να επιβεβαιωθεί'),
-  ('BONUS_TAX', 0.25, 'Φόρος bonus σταθερός (όχι πια στη φόρμουλα του τύπου 3: με την κλίμακα)', 'απόφαση της μισθοδοσίας'),
+  ('BONUS_TAX', 0.25, 'Φόρος bonus (σταθερός)', 'απόφαση της μισθοδοσίας'),
   ('DORA_PROS', 0.04166, 'Προσαύξηση δώρων Χριστουγέννων και Πάσχα (1/24)', 'απόφαση της μισθοδοσίας'),
   ('UE_PCT', 0.2, 'Προσαύξηση υπερεργασίας', 'εργατική νομοθεσία (υπερεργασία +20%; kepea.gr) -- να επιβεβαιωθεί'),
   ('OVT_PCT', 0.4, 'Προσαύξηση νόμιμης υπερωρίας έως OVT_LIMIT ώρες του έτους', 'εργατική νομοθεσία (υπερωρία +40% έως 150 ώρες/έτος, +60% πάνω; kepea.gr) -- να επιβεβαιωθεί'),
@@ -216,6 +217,7 @@ select v.code, v.descr, v.kind from (values
   (120, 'Νυχτερινή προσαύξηση', 'E'),
   (125, 'Προσαύξηση Κυριακών', 'E'),
   (130, 'Bonus', 'E'),
+  (135, 'Έκτακτες παροχές', 'E'),
   (140, 'Δώρο Χριστουγέννων', 'E'),
   (150, 'Δώρο Πάσχα', 'E'),
   (160, 'Επίδομα αδείας', 'E'),
@@ -274,7 +276,8 @@ select v.code, v.descr from (values
   (6, 'Επίδομα αδείας'),
   (7, 'Αποζημίωση απόλυσης'),
   (8, 'Αποζημίωση αδείας (αποχώρηση)'),
-  (9, 'Αναδρομικά')
+  (9, 'Αναδρομικά'),
+  (10, 'Έκτακτες παροχές')
 ) v (code, descr)
 where not exists (select 1 from py_type t where t.code = v.code);
 
@@ -331,7 +334,7 @@ select v.t, v.i, v.f from (values
   (3, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
   (3, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
   (3, 350, q'[[200] - [310]]'),
-  (3, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (3, 400, q'[ROUND([350] * P('BONUS_TAX'), 2)]'),
   (3, 900, q'[[200] - [310] - [400]]'),
   (3, 910, q'[[200] + [320]]'),
   (4, 140, q'[ROUND(SALARY * IN('RATIO', 1) * (1 + P('DORA_PROS')), 2)]'),
@@ -396,9 +399,20 @@ select v.t, v.i, v.f from (values
   (9, 350, q'[[200] - [310]]'),
   (9, 400, q'[ROUND([350] * P('RETRO_TAX'), 2)]'),
   (9, 900, q'[[200] - [310] - [400]]'),
-  (9, 910, q'[[200] + [320]]')
+  (9, 910, q'[[200] + [320]]'),
+  (10, 135, q'[IN('AMOUNT')]'),
+  (10, 200, q'[[135]]'),
+  (10, 210, q'[[200]]'),
+  (10, 310, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERG'), 2)]'),
+  (10, 320, q'[ROUND(LEAST([210], P('EFKA_CEIL')) * P('EFKA_ERGOD'), 2)]'),
+  (10, 350, q'[[200] - [310]]'),
+  (10, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (10, 900, q'[[200] - [310] - [400]]'),
+  (10, 910, q'[[200] + [320]]')
 ) v (t, i, f)
-where not exists (select 1 from py_type_item x where x.type_code = v.t and x.item_code = v.i);
+where not exists (select 1 from py_type_item x where x.type_code = v.t and x.item_code = v.i)
+  -- (the type 10 only when it is that of έκτακτες παροχές: a type 10 of its own, made before, stays as it is)
+  and (v.t <> 10 or exists (select 1 from py_type t where t.code = 10 and t.descr = 'Έκτακτες παροχές'));
 
 -- (the formulas of before, where nobody changed them since: to those of now -- the ΕΦΚΑ on 210, the overtime of
 -- the law, its tax and that of the gifts)
@@ -423,7 +437,7 @@ begin
   (6, 160, q'[ROUND(SALARY / 2 * IN('RATIO', 1), 2)]', q'[ROUND(LEAST(SALARY * P('LEAVE_ALW_MAX'), SALARY / 25 * [610] * 6 / C('DAYS_WEEK', 5)) * IN('RATIO', 1), 2)]'),
   (1, 615, q'[[610] - [611]]', q'[[610] - ([611] - [613])]'),
   (1, 900, q'[[200] - [310] - [400]]', q'[[200] - [310] - [400] - [260]]'),
-  (3, 400, q'[ROUND([350] * P('BONUS_TAX'), 2)]', q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
+  (3, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]', q'[ROUND([350] * P('BONUS_TAX'), 2)]'),
   (4, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
   (5, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
   (6, 400, q'[ROUND(FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS') + [350]) - FMY((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('REG_MONTHS')), 2)]', q'[ROUND([350] * FMY_AVG((SALARY - LEAST(SALARY, P('EFKA_CEIL')) * P('EFKA_ERG')) * P('PAYS_YEAR')), 2)]'),
