@@ -22,6 +22,9 @@
 --                          month: of its runs of the months up to it
 --   LAST_Y(615)            the amount of the item 615 in its last run of the same type of the year before (0: none)
 --   MONTH                  the month of the run
+--   OWED_BACK              what the employee still owes from its runs before this one (calculated or paid): their
+--                          nets below 0 (back pay less than before: back deductions, not paid) less what was kept
+--                          of it since (the item 260 of its runs, Συμψηφισμός αναδρομικών)
 --   IN_12M('MAT_D')        the same of its runs of the 12 months before the month of this run (and of this month,
 --                          before it)
 --   P('EFKA_ERG')          a parameter of the year of the run (of its model, PY_MODEL_PARAM; else PY_PARAM)
@@ -102,7 +105,7 @@ create or replace package py_core as
   procedure pay(p_run_id number);
   -- the calculator: a type on an employee that is not (no run, nothing saved): its salary, hours of the week,
   -- children, years of service, what the month gives it as 'NAME=value;...' (IN('NAME'); C.NAME a value of its
-  -- contract; NIGHT_HOURS, SUNDAY_HOURS, WORKED_HOURS, OVT_HOURS_YEAR, SERVICE_DAYS, SERVICE_CY, CY_MONTHS
+  -- contract; NIGHT_HOURS, SUNDAY_HOURS, WORKED_HOURS, OVT_HOURS_YEAR, SERVICE_DAYS, SERVICE_CY, CY_MONTHS, OWED_BACK
   -- themselves; IN_Y.NAME, IN_WY.NAME, IN_12M.NAME, LAST_Y.n its runs before: none given, 0). Its payslip as
   -- 'item=amount;...' in the order of the type
   function simulate(p_type_code number, p_year number, p_month number, p_salary number, p_hours_week number,
@@ -351,7 +354,7 @@ create or replace package body py_core as
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_])(ROUND|LEAST|GREATEST|ABS|TRUNC|NVL|CASE|WHEN|THEN|ELSE|END|AND|OR|NOT'
                              || '|SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS|OVT_HOURS_YEAR'
-                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|FMY_AVG|FMY)'
+                             || '|SERVICE_DAYS|SERVICE_YEARS|SERVICE_CY|CY_MONTHS|MONTH|OWED_BACK|FMY_AVG|FMY)'
                              || '([^A-Z0-9_]|$)', '\1 \3');
     end loop;
     f := regexp_replace(f, '[0-9]+(\.[0-9]+)?', ' ');
@@ -393,7 +396,7 @@ create or replace package body py_core as
     for w in 1 .. 2 loop
       f := regexp_replace(f, '(^|[^A-Z0-9_:])(SALARY|HOURS_WEEK|CHILDREN|WORKED_HOURS|NIGHT_HOURS|SUNDAY_HOURS'
                              || '|OVT_HOURS_YEAR|SERVICE_DAYS|SERVICE_YEARS'
-                             || '|SERVICE_CY|CY_MONTHS|MONTH)'
+                             || '|SERVICE_CY|CY_MONTHS|MONTH|OWED_BACK)'
                              || '([^A-Z0-9_]|$)', '\1:\2\3');
     end loop;
     return f;
@@ -1032,6 +1035,14 @@ create or replace package body py_core as
       where i.employee_id = e.employee_id and i.name = 'HOURS' and x.year = r.year and x.id <> p_run_id
         and x.status in ('C', 'P') and (x.month < r.month or (x.month = r.month and x.id < p_run_id));
       v(':OVT_HOURS_YEAR') := a;
+      -- what it owes from its runs before (their nets below 0) less what was kept of it since (the item 260)
+      select nvl(sum(case when res.item_code = t.net_item and res.amount < 0 then -res.amount
+                          when res.item_code = 260 and res.item_code <> t.net_item then -res.amount else 0 end), 0)
+      into a
+      from py_result res join py_run x on x.id = res.run_id join py_type t on t.code = x.type_code
+      where res.employee_id = e.employee_id and x.id <> p_run_id and x.status in ('C', 'P')
+        and (x.year < r.year or (x.year = r.year and (x.month < r.month or (x.month = r.month and x.id < p_run_id))));
+      v(':OWED_BACK') := greatest(0, a);
       -- its service: from its first contract to the end of the month (or of its contract, if before it); its
       -- working year from the last anniversary
       select min(valid_from) into s1 from py_contract where employee_id = e.employee_id;
@@ -1170,6 +1181,7 @@ create or replace package body py_core as
     v(':NIGHT_HOURS') := 0;
     v(':SUNDAY_HOURS') := 0;
     v(':OVT_HOURS_YEAR') := 0;
+    v(':OWED_BACK') := 0;
     v(':SERVICE_YEARS') := trunc(y);
     v(':SERVICE_DAYS') := round(y * 365.25);
     v(':SERVICE_CY') := trunc(y) + 1;
@@ -1205,7 +1217,7 @@ create or replace package body py_core as
       elsif k like 'LAST\_Y.%' escape '\' then
         v(':L_' || substr(k, 8)) := x;
       elsif k in ('WORKED_HOURS', 'NIGHT_HOURS', 'SUNDAY_HOURS', 'OVT_HOURS_YEAR', 'SERVICE_DAYS', 'SERVICE_CY',
-                  'CY_MONTHS') then
+                  'CY_MONTHS', 'OWED_BACK') then
         v(':' || k) := x;
       else
         v(':N_' || k) := x;
